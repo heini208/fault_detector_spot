@@ -70,10 +70,7 @@ def test_processing_delay_beyond_capture_limit_is_rejected(rig):
 def test_stopped_or_replayed_results_cannot_keep_capture_alive(rig, clock):
     arrive(rig)
     message = deepcopy(rig.source._landmark_localization)
-    if clock == "ros":
-        rig.clock.set_ros_time_override(Time(nanoseconds=rig.clock.now().nanoseconds + 1_600_000_000))
-    else:
-        rig.advance(1.6, ros=clock == "both")
+    rig.advance(1.6, ros=clock != "steady", steady_time=clock != "ros")
     received = rig.source._localization_received_at
     rig.source._receive_localization_pose(message)
     assert rig.source._localization_received_at == received

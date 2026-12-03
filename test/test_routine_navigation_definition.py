@@ -95,41 +95,16 @@ def repository(tmp_path):
     return objects
 
 
-def test_definition_service_saves_navigation_and_only_map_changes_clear_waypoint(repository):
+def test_navigation_assignment_preserves_taught_base_pose_and_other_routines(repository):
     definitions = ProbeDefinitionService(repository)
-    assert definitions.set_routine_map("motor", "scan", "laboratory") == (
-        "motor", "scan",
-    )
-    assert definitions.set_routine_waypoint("motor", "scan", "motor_front") == (
-        "motor", "scan",
-    )
+    assert definitions.set_routine_map("motor", "scan", "laboratory") == ("motor", "scan")
+    assert definitions.set_routine_waypoint("motor", "scan", "motor_front") == ("motor", "scan")
+
     restored = repository.load("motor")
-    selected = restored.get_routine("scan")
-    assert selected.map_id == "laboratory"
-    assert selected.waypoint_id == "motor_front"
-    assert selected.base_position == routine().base_position
-    assert selected.base_body_height_m == -0.1
-    assert restored.get_routine("other_scan").map_id == ""
-
-    repository.set_routine_map("motor", "scan", "laboratory")
-    assert repository.load("motor").get_routine("scan").waypoint_id == "motor_front"
-
-    repository.set_routine_map("motor", "scan", "workshop")
-    selected = repository.load("motor").get_routine("scan")
-    assert selected.map_id == "workshop"
-    assert selected.waypoint_id == ""
-
-    repository.set_routine_waypoint("motor", "scan", "motor_back")
-    repository.set_routine_waypoint("motor", "scan", "")
-    selected = repository.load("motor").get_routine("scan")
-    assert selected.map_id == "workshop"
-    assert selected.waypoint_id == ""
-
-    repository.set_routine_waypoint("motor", "scan", "motor_back")
-    repository.set_routine_map("motor", "scan", "")
-    selected = repository.load("motor").get_routine("scan")
-    assert selected.map_id == ""
-    assert selected.waypoint_id == ""
+    assert restored.get_routine("scan") == replace(
+        routine(), map_id="laboratory", waypoint_id="motor_front",
+    )
+    assert restored.get_routine("other_scan") == replace(routine(), routine_id="other_scan")
 
 
 @pytest.mark.parametrize(

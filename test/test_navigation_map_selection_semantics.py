@@ -1,98 +1,51 @@
 """Tests for navigation map selection semantics."""
 
-from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+from PyQt5.QtCore import QCoreApplication, QEvent
+from PyQt5.QtWidgets import QApplication
 from fault_detector_msgs.msg import NavigationSetupIntent
-from geometry_msgs.msg import PoseStamped
-
-from fault_detector_spot.application.coordinators.navigation_setup_coordinator import (
-    MODE_MAPPING,
-    NavigationSetupCoordinator,
-)
-from fault_detector_spot.application.coordinators.setup_coordinator import (
-    SetupCoordinator,
-)
-from fault_detector_spot.mapping.repository.map_artifact_store import (
-    MapArtifactStore,
-)
-from fault_detector_spot.mapping.repository.map_repository import MapRepository
+from fault_detector_spot.application.coordinators.navigation_setup_coordinator import MODE_MAPPING, MODE_LOCALIZATION
+from navigation_setup_test_support import coordinator
 
 
-class FakeCommandController:
-    def __init__(self):
-        self.listeners = []
-        self.submitted = []
-
-    def add_status_listener(self, listener):
-        self.listeners.append(listener)
-
-    def remove_status_listener(self, listener):
-        self.listeners.remove(listener)
-
-    def submit(self, request):
-        self.submitted.append(request)
-        return request.request_id
-
-    def cancel(self, request_id):
-        return request_id
+@pytest.fixture
+def application():
+    app = QApplication.instance() or QApplication([])
+    previous_widgets = set(app.topLevelWidgets())
+    yield app
+    for widget in set(app.topLevelWidgets()) - previous_widgets:
+        widget.hide()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
-def _pose():
-    pose = PoseStamped()
-    pose.header.frame_id = "map"
-    pose.pose.orientation.w = 1.0
-    return pose
-
-
-def _coordinator(tmp_path: Path):
-    command_controller = FakeCommandController()
-    setup = SetupCoordinator(command_controller)
-    coordinator = NavigationSetupCoordinator(
-        setup_coordinator=setup,
-        map_repository=MapRepository(tmp_path),
-        map_artifacts=MapArtifactStore(tmp_path),
-        current_pose=_pose,
-        visible_tag_pose=lambda _tag_id: _pose(),
-    )
-    return coordinator, command_controller
-
-
-def test_select_map_while_runtime_is_stopped_is_not_a_robot_command(tmp_path):
-    navigation, command_controller = _coordinator(tmp_path)
+@pytest.mark.parametrize("create_and_select", [False, True], ids=["select-existing", "create-and-select"])
+def test_selecting_a_map_while_stopped_does_not_command_the_robot(tmp_path, create_and_select):
+    navigation, commands = coordinator(tmp_path)
     context = navigation.open_context("navigation-ui").context
-    created = navigation.create_map_definition(context, "plant")
-
-    selected = navigation.select_map(created.context, "plant")
-
+    if create_and_select:
+        selected = navigation.create_and_select_map(context, "plant")
+    else:
+        created = navigation.create_map_definition(context, "plant")
+        selected = navigation.select_map(created.context, "plant")
     assert selected.active_map == "plant"
     assert selected.map_names == ("plant",)
-    assert command_controller.submitted == []
+    assert commands.submitted == []
 
 
-def test_create_and_select_map_makes_new_map_current(tmp_path):
-    navigation, command_controller = _coordinator(tmp_path)
+
+@pytest.mark.parametrize("mode", [MODE_MAPPING, MODE_LOCALIZATION])
+def test_select_map_requires_stopped_runtime(tmp_path, mode):
+    navigation, commands = coordinator(tmp_path)
     context = navigation.open_context("navigation-ui").context
-
-    state = navigation.create_and_select_map(context, "new_map")
-
-    assert state.active_map == "new_map"
-    assert state.map_names == ("new_map",)
-    assert command_controller.submitted == []
-
-
-def test_select_map_requires_runtime_to_be_stopped(tmp_path):
-    navigation, _ = _coordinator(tmp_path)
-    context = navigation.open_context("navigation-ui").context
-    created = navigation.create_map_definition(context, "plant")
-    navigation._mode = MODE_MAPPING
-
-    try:
-        navigation.select_map(created.context, "plant")
-    except RuntimeError as exception:
-        assert "Stop mapping or localization" in str(exception)
-    else:
-        raise AssertionError("Expected selection to reject active runtime")
+    navigation.create_and_select_map(context, "plant")
+    navigation.observe_runtime(mode, "plant")
+    context = navigation.context(context.context_id, context.client_id)
+    with pytest.raises(RuntimeError, match="Stop mapping or localization"):
+        navigation.select_map(context, "plant")
+    assert commands.submitted == []
 
 
 def test_select_map_is_not_a_runtime_navigation_operation():
@@ -104,11 +57,9 @@ def test_select_map_is_not_a_runtime_navigation_operation():
     )
 
 
-def test_navigation_lists_preserve_selected_destination_and_disable_empty_actions():
-    from PyQt5.QtWidgets import QApplication
+def test_navigation_lists_preserve_selected_destination_and_disable_empty_actions(application):
     from fault_detector_msgs.msg import NavigationSetupState
     from fault_detector_spot.ui.navigation.controls import NavigationControls
-    app = QApplication.instance() or QApplication([])
     sent = []
     ui = SimpleNamespace(
         node=None, visible_tags=[5],
@@ -141,18 +92,16 @@ def test_navigation_lists_preserve_selected_destination_and_disable_empty_action
     assert not controls.delete_waypoint_button.isEnabled()
     assert not controls.delete_landmark_button.isEnabled()
     assert not controls.add_landmark_button.isEnabled()
-    assert app is not None
 
 
-def test_add_current_pose_click_submits_and_keeps_save_feedback_visible():
+def test_add_current_pose_click_submits_and_keeps_save_feedback_visible(application):
     from PyQt5.QtCore import Qt
     from PyQt5.QtTest import QTest
-    from PyQt5.QtWidgets import QApplication, QVBoxLayout, QWidget
+    from PyQt5.QtWidgets import QVBoxLayout, QWidget
     from unittest.mock import Mock
     from fault_detector_msgs.msg import NavigationSetupState
     from fault_detector_spot.ui.navigation.controls import NavigationControls
 
-    app = QApplication.instance() or QApplication([])
     submit = Mock(return_value='request')
     ui = SimpleNamespace(
         node=None, visible_tags=[],
@@ -170,7 +119,7 @@ def test_add_current_pose_click_submits_and_keeps_save_feedback_visible():
     controls.apply_setup_state(state)
     controls.poi_name_field.setText(' motor_front ')
     widget.show()
-    app.processEvents()
+    application.processEvents()
     QTest.mouseClick(controls.add_waypoint_button, Qt.LeftButton)
     intent = submit.call_args.args[0]
     assert intent.operation == NavigationSetupIntent.OPERATION_ADD_CURRENT_WAYPOINT

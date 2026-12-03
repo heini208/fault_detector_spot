@@ -12,7 +12,7 @@ from rclpy.clock import ROSClock
 from rclpy.time import Time
 from rclpy.time_source import TimeSource
 from std_msgs.msg import String
-from tf2_ros import Buffer, TransformException
+from tf2_ros import Buffer
 
 from fault_detector_spot.navigation.landmark_observations import LandmarkPoseWindow
 from fault_detector_spot.navigation.setup import navigation_setup_state_source as module
@@ -76,8 +76,9 @@ def rig(monkeypatch):
     clock.set_ros_time_override(Time(seconds=10.0))
     steady[0] += 0.1
 
-    def advance(seconds, *, ros=True):
-        steady[0] += seconds
+    def advance(seconds, *, ros=True, steady_time=True):
+        if steady_time:
+            steady[0] += seconds
         if ros:
             clock.set_ros_time_override(Time(nanoseconds=clock.now().nanoseconds + int(seconds * 1e9)))
 
@@ -139,32 +140,15 @@ def test_save_uses_fresh_qualified_capture_until_new_transform_is_evaluated(rig)
         rig.source.visible_tag_pose(7)
 
 
-def test_delayed_tags_from_before_localization_recovery_cannot_be_saved(rig):
+@pytest.mark.parametrize("interruption", ["bad_covariance", "both", "ros", "steady"])
+def test_localization_recovery_rejects_tags_acquired_before_its_new_boundary(rig, interruption):
     rig.qualify()
-    bad_stamp = rig.clock.now().nanoseconds / 1e9
-    rig.source._receive_localization_pose(localization(bad_stamp, 9999.0))
-    rig.advance(0.5)
-    recovered_stamp = rig.clock.now().nanoseconds / 1e9
-    rig.source._receive_localization_pose(localization(recovered_stamp))
-    rig.buffer.transform.reset_mock()
-
-    for offset in (0.1, 0.2, 0.3):
-        rig.source._receive_visible_tags(TagElementArray(elements=[tag(bad_stamp + offset)]))
-    with pytest.raises(ValueError, match="after trustworthy localization resumed"):
-        rig.source.visible_tag_pose(7)
-    rig.buffer.transform.assert_not_called()
-
-    rig.qualify()
-    assert rig.source.visible_tag_pose(7).position.x == 11.0
-
-
-@pytest.mark.parametrize("gap_clock", ["both", "ros", "steady"])
-def test_localization_gap_restarts_capture_boundary_without_intervening_save(rig, gap_clock):
-    rig.qualify()
-    if gap_clock == "ros":
-        rig.clock.set_ros_time_override(Time(nanoseconds=rig.clock.now().nanoseconds + 1_600_000_000))
+    if interruption == "bad_covariance":
+        now = rig.clock.now().nanoseconds / 1e9
+        rig.source._receive_localization_pose(localization(now, 9999.0))
+        rig.advance(0.5)
     else:
-        rig.advance(1.6, ros=gap_clock == "both")
+        rig.advance(1.6, ros=interruption != "steady", steady_time=interruption != "ros")
     recovered_stamp = rig.clock.now().nanoseconds / 1e9
     rig.source._receive_localization_pose(localization(recovered_stamp))
     rig.buffer.transform.reset_mock()
@@ -174,7 +158,6 @@ def test_localization_gap_restarts_capture_boundary_without_intervening_save(rig
     with pytest.raises(ValueError, match="after trustworthy localization resumed"):
         rig.source.visible_tag_pose(7)
     rig.buffer.transform.assert_not_called()
-
     rig.qualify()
     assert rig.source.visible_tag_pose(7).position.x == 11.0
 
@@ -281,25 +264,6 @@ def test_invalid_tag_acquisition_is_not_transformed(rig, fault):
 
 
 @pytest.mark.parametrize("change", ["map", "clock"])
-def test_map_or_clock_change_clears_visible_tags_and_qualified_samples(rig, change):
-    rig.qualify()
-    if change == "map":
-        rig.source._receive_active_map(String(data="map_b"))
-    else:
-        rig.clock.set_ros_time_override(Time(seconds=5.0))
-    now = rig.clock.now().nanoseconds / 1e9
-    rig.source._receive_localization_pose(localization(now))
-    with pytest.raises(ValueError, match="Map or clock changed"):
-        rig.source.visible_tag_pose(7)
-    assert not rig.source._landmark_windows
-    rig.source.finish_landmark_capture(rig.capture_token)
-    rig.capture_token = rig.source.begin_landmark_capture(7)
-    rig.advance(0.1)
-    rig.qualify()
-    assert rig.source.visible_tag_pose(7).position.x == 11.0
-
-
-@pytest.mark.parametrize("change", ["map", "clock"])
 def test_map_or_clock_change_during_transform_cannot_cache_old_pose(rig, change):
     def changing_transform(source, target, **kwargs):
         if change == "map":
@@ -321,17 +285,6 @@ def test_full_3d_instability_restarts_save_window(rig, variation):
     with pytest.raises(ValueError, match="unstable"):
         rig.source.visible_tag_pose(7)
     assert rig.source._landmark_windows[7].sample_count == 1
-
-
-def test_tag_loss_discards_qualification_but_brief_tf_delay_retains_it(rig):
-    rig.qualify()
-    rig.source._receive_visible_tags(TagElementArray())
-    with pytest.raises(ValueError, match="not currently visible"):
-        rig.source.visible_tag_pose(7)
-    rig.qualify()
-    rig.buffer.transform.side_effect = TransformException("no transform at capture")
-    rig.observe()
-    assert rig.source.visible_tag_pose(7).position.x == 11.0
 
 
 def test_window_restarts_on_frame_change_or_backward_stamp_and_expires_samples():

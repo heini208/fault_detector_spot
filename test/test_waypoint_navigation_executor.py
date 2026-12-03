@@ -167,39 +167,6 @@ def test_cancellation_reaches_owned_operation_in_every_phase(phase):
     assert not executor.active
 
 
-def test_goal_response_timeout_cancels_late_acceptance():
-    executor, arm, base, client, send, clock, pose, events = rig()
-    prepare(executor, arm, base, pose)
-    clock.now = 2.1
-    assert executor.poll().outcome is Outcome.RUNNING
-    assert executor.active
-    handle = FakeGoalHandle(ManualFuture())
-    send.set_result(handle)
-    assert handle.cancel_calls == 1
-
-
-@pytest.mark.parametrize("success", [False, True])
-def test_nav2_result_is_propagated(success):
-    executor, arm, base, client, send, clock, pose, events = rig()
-    prepare(executor, arm, base, pose)
-    result = ManualFuture()
-    handle = FakeGoalHandle(result)
-    send.set_result(handle)
-    assert executor.poll().outcome is Outcome.RUNNING
-    result.set_result(SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED if success else GoalStatus.STATUS_ABORTED))
-    if success:
-        assert executor.poll().outcome is Outcome.SUCCESS
-        assert executor.execution_idle
-        assert not base.active
-        assert handle.cancel_calls == 0
-        client.send_goal_async.assert_called_once()
-    else:
-        assert executor.poll().outcome is Outcome.RUNNING
-        settle_cancel(executor, clock)
-    assert "finish_walking" not in events
-    assert not executor.active
-
-
 @pytest.mark.parametrize("feedback", [None, "stale"])
 def test_nav2_success_does_not_require_hold_or_pose_feedback(feedback):
     executor, arm, base, client, send, clock, pose, events = rig()
@@ -209,11 +176,16 @@ def test_nav2_success_does_not_require_hold_or_pose_feedback(feedback):
     ))
     base.finish_walking = Mock(side_effect=AssertionError("No hold after Nav2 success"))
     result = ManualFuture()
-    send.set_result(FakeGoalHandle(result))
+    handle = FakeGoalHandle(result)
+    send.set_result(handle)
+    assert executor.poll().outcome is Outcome.RUNNING
     executor._receive_velocity(Twist())
     result.set_result(SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED))
     assert executor.poll().outcome is Outcome.SUCCESS
     assert executor.execution_idle
+    assert not executor.active and not base.active
+    assert handle.cancel_calls == 0
+    client.send_goal_async.assert_called_once()
     base.finish_walking.assert_not_called()
     base.base_pose_source.sample.assert_not_called()
 
@@ -288,6 +260,8 @@ def test_retry_permission_requires_confirmed_failure_stop(external_cancel):
     assert not first.retry_safe
     stopped = settle_cancel(executor, clock)
     assert stopped.retry_safe is (not external_cancel)
+    assert not executor.active
+    assert "finish_walking" not in events
 
 
 def test_cancel_without_result_or_fresh_pose_keeps_ownership():
@@ -308,11 +282,7 @@ def test_cancel_without_result_or_fresh_pose_keeps_ownership():
 
 def test_cancel_monitor_finishes_without_further_bt_ticks():
     executor, arm, base, client, send, clock, pose, events = rig()
-    timer = SimpleNamespace(cancel=Mock(), reset=Mock())
-    def create_timer(_period, callback, **_options):
-        timer.callback = callback
-        return timer
-    executor._node = SimpleNamespace(create_timer=create_timer)
+    timer = attach_monitor(executor)
     prepare(executor, arm, base, pose)
     result = ManualFuture()
     send.set_result(FakeGoalHandle(result))
@@ -376,15 +346,20 @@ def test_stow_guard_cancels_without_bt_ticks_and_preserves_failure(state, accept
     assert executor.poll().outcome is Outcome.RUNNING
 
 
-def test_goal_response_watchdog_runs_without_bt_ticks():
+@pytest.mark.parametrize("monitor", [False, True], ids=["poll", "without-bt-ticks"])
+def test_goal_response_timeout_cancels_late_acceptance(monitor):
     executor, arm, base, client, send, clock, pose, events = rig()
-    timer = attach_monitor(executor)
+    timer = attach_monitor(executor) if monitor else None
     prepare(executor, arm, base, pose)
-    timer.callback()
+    check = timer.callback if monitor else executor.poll
+    check()
     assert not executor.cancelling
     clock.now = 2.1
-    timer.callback()
+    update = check()
+    if not monitor:
+        assert update.outcome is Outcome.RUNNING
     assert executor.cancelling
+    assert executor.active
     handle = FakeGoalHandle(ManualFuture())
     send.set_result(handle)
     assert handle.cancel_calls == 1
@@ -400,6 +375,10 @@ def test_navigation_monitor_stops_on_success_and_shutdown():
     result.set_result(SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED))
     assert executor.poll().outcome is Outcome.SUCCESS
     timer.cancel.assert_called_once()
+    executor.cancel()
+    assert base.cancel_calls == 0
+    assert executor.execution_idle
+    assert "finish_walking" not in events
     arm.state = ArmStowState.DEPLOYED
     timer.callback()
     assert handle.cancel_calls == 0
@@ -496,16 +475,6 @@ def test_failed_height_preparation_retains_owner_until_base_stop_is_confirmed():
     assert executor.execution_idle
     base.next = BaseOutcome.SUCCESS
     assert executor.navigate(pose).outcome is Outcome.RUNNING
-
-
-def test_cancel_after_success_does_not_start_base_completion():
-    executor, _, base, _, send, clock, _, events = completed_nav2()
-    assert executor.poll().outcome is Outcome.SUCCESS
-    executor.cancel()
-    assert base.cancel_calls == 0
-    assert send.result().cancel_calls == 0
-    assert executor.execution_idle
-    assert "finish_walking" not in events
 
 
 def test_velocity_resuming_during_cancellation_restarts_stationary_confirmation():

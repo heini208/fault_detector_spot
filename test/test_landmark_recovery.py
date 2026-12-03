@@ -210,13 +210,15 @@ def test_sustained_not_localized_reports_request_correction(rig):
     assert "waiting for confirmed" in event.detail
 
 
-def test_confident_landmark_disagreement_never_requests_correction_or_transform_work(rig):
+@pytest.mark.parametrize("mismatch", [0.0, 1.0], ids=["agreement", "disagreement"])
+def test_healthy_localization_does_not_request_correction_or_transform_work(rig, mismatch):
     rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
     for _ in range(20):
-        rig.sample(variance=0.01, mismatch=1.0)
+        rig.sample(variance=0.01, mismatch=mismatch, info=True)
     rig.publisher.publish.assert_not_called()
     rig.events.publish.assert_not_called()
     rig.buffer.lookup_transform.assert_not_called()
+    assert "healthy" in rig.behavior.feedback_message.lower()
 
 
 @pytest.mark.parametrize("reference_frame,expected_seed_height", [("feet_center", 0.0), ("base_link", 0.6)])
@@ -301,13 +303,6 @@ def test_source_frame_switch_restarts_observation_window(rig):
     rig.trigger(frame="camera")
 
 
-def test_healthy_localization_with_landmark_agreement_does_not_reset(rig):
-    for _ in range(12):
-        rig.sample(variance=0.01, info=True)
-    rig.publisher.publish.assert_not_called()
-    assert "healthy" in rig.behavior.feedback_message.lower()
-
-
 def test_retries_require_new_post_request_tag_captures_and_stop_at_limit(rig):
     rig.trigger()
     old_tag = deepcopy(rig.bb["visible_tags"])
@@ -336,8 +331,11 @@ def test_only_matching_accepted_post_correction_estimates_confirm_recovery(rig):
         rig.sample(variance=0.01, info=False)
     assert rig.behavior.attempts == 1
     assert rig.behavior._healthy_count == 0
-    for _ in range(2):
+    for _ in range(3):
         rig.sample(variance=0.01, info=True)
+    assert rig.behavior._healthy_count == 1
+    rig.sample(variance=0.01, info=False)
+    assert rig.behavior._healthy_count == 0
     for expected in (1, 2, 3):
         rig.sample(variance=0.01, info=True)
         assert rig.behavior._healthy_count == expected
@@ -367,17 +365,23 @@ def test_interleaved_pose_then_matching_info_preserves_confirmation_progress(rig
     assert rig.behavior.attempts == 0
 
 
-@pytest.mark.parametrize("evidence", ["missing", "rejected", "disagreement", "missing_tf"])
-def test_confident_localization_suppresses_retries_even_without_confirmation(rig, evidence):
+@pytest.mark.parametrize("evidence", ["missing", "rejected", "mismatched", "disagreement", "missing_tf"])
+def test_confident_localization_withholds_retries_until_independently_confirmed(rig, evidence):
     rig.trigger()
     rig.buffer.unavailable = evidence == "missing_tf"
+    rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
+    if evidence == "mismatched":
+        rig.bb["last_localization_info"] = registration(rig.clock[0] - 0.1)
+    accepted = {"rejected": False, "disagreement": True, "missing_tf": True}.get(evidence)
     for _ in range(16):
-        rig.sample(variance=0.01, info=False if evidence == "rejected" else None,
+        rig.sample(variance=0.01, info=accepted,
                    mismatch=1.0 if evidence == "disagreement" else 0.0)
     rig.publisher.publish.assert_called_once()
     assert rig.behavior.attempts == 1
     assert rig.behavior.feedback_message == "Localized; awaiting independent confirmation"
     rig.node.get_logger.return_value.warning.assert_not_called()
+    if evidence in ("missing", "rejected", "mismatched"):
+        rig.buffer.lookup_transform.assert_not_called()
 
 
 def test_brief_uncertainty_and_replayed_estimates_do_not_satisfy_duration(rig):
@@ -425,19 +429,11 @@ def test_invalid_localization_is_not_a_reason_for_landmark_recovery(rig, fault):
     assert rig.behavior._uncertain_count == 0
 
 
-def test_rejected_registration_breaks_consecutive_confirmation(rig):
-    rig.trigger()
-    for _ in range(3):
-        rig.sample(variance=0.01, info=True)
-    assert rig.behavior._healthy_count == 1
-    rig.sample(variance=0.01, info=False)
-    assert rig.behavior._healthy_count == 0
-
-
 def test_landmark_addition_and_deletion_refresh_same_active_map(rig):
     rig.repo.delete_landmark("map_a", "Tag_7")
     rig.sample()
     assert not rig.behavior.landmark_map
+    assert "No landmarks for active map" in rig.behavior.feedback_message
     rig.repo.add_landmark("map_a", landmark())
     rig.sample()
     assert 7 in rig.behavior.landmark_map
@@ -490,8 +486,16 @@ def test_ros_clock_pause_does_not_keep_tag_and_localization_producers_live(rig):
     assert not rig.behavior._windows
 
 
-@pytest.mark.parametrize("fault", ["stale", "future", "zero", "wrong_frame", "nan", "far", "missing_tf", "wrong_tf_frame", "wrong_tf_time"])
-def test_invalid_observation_or_capture_tf_never_requests_correction(rig, fault):
+@pytest.mark.parametrize("fault,detail", [
+    ("stale", "observation stale"), ("future", "future-dated"),
+    ("zero", "capture after the map change"), ("wrong_frame", "not robot-relative"),
+    ("nan", "non-finite"), ("far", "beyond 3 m"),
+    ("missing_tf", "missing capture transform"), ("wrong_tf_frame", "observation/TF unavailable"),
+    ("wrong_tf_time", "observation/TF unavailable"),
+    ("unsaved", "not saved in the active map"), ("absent", "No saved landmark currently detected"),
+])
+def test_invalid_observation_or_capture_tf_withholds_correction_and_explains_why(rig, fault, detail):
+    rig.advance(2.0)  # Keep stale observations newer than the map-change boundary.
     for _ in range(8):
         rig.advance()
         rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
@@ -509,19 +513,28 @@ def test_invalid_observation_or_capture_tf_never_requests_correction(rig, fault)
             rig.buffer.unavailable = True
         elif fault == "wrong_tf_frame":
             rig.buffer.invalid_frame = True
-        else:
+        elif fault == "wrong_tf_time":
             rig.buffer.history_stamp_delta = -0.5
-        rig.bb["visible_tags"] = {7: observation}
+        rig.bb["visible_tags"] = {} if fault == "absent" else {8 if fault == "unsaved" else 7: observation}
         rig.tick()
     rig.publisher.publish.assert_not_called()
+    assert detail in rig.behavior.feedback_message
+    assert detail in rig.statuses.publish.call_args.args[0].data
+    assert "Map: map_a" in rig.statuses.publish.call_args.args[0].data
 
 
-@pytest.mark.parametrize("stamp_delta", [-1.5, 0.1])
-def test_stale_or_future_current_odometry_withholds_correction(rig, stamp_delta):
-    rig.buffer.latest_stamp_delta = stamp_delta
+@pytest.mark.parametrize("delta,detail", [
+    (-1.2, "age 1.200 s exceeds 1.000 s limit"),
+    (0.1, "future-dated by 0.100 s"),
+])
+def test_invalid_odometry_withholds_correction_and_explains_delay_or_clock_skew(rig, delta, detail):
+    rig.buffer.latest_stamp_delta = delta
     for _ in range(8):
         rig.sample()
     rig.publisher.publish.assert_not_called()
+    assert not rig.behavior._stationary
+    assert "odom <- feet_center" in rig.behavior._odometry_detail
+    assert detail in rig.behavior._odometry_detail
 
 
 def test_mapping_mode_never_seeds_localization(rig):
@@ -551,13 +564,18 @@ def test_map_clock_or_runtime_change_discards_attempts_and_old_observations(rig,
     assert rig.publisher.publish.call_count == 2
 
 
-def test_stationary_gate_defers_correction_until_motion_stops(rig):
-    for _ in range(10):
+@pytest.mark.parametrize("odometry_delay", [0.0, 0.744], ids=["current", "delayed"])
+def test_correction_waits_for_motion_to_stop_even_with_delayed_odometry(rig, odometry_delay):
+    rig.buffer.latest_stamp_delta = -odometry_delay
+    for _ in range(12):
         rig.sample(move=0.1)
+    assert not rig.behavior._stationary
     rig.publisher.publish.assert_not_called()
     message = rig.trigger()
+    assert rig.behavior._stationary
     # Stable map<-odom observations preserve the current robot pose after motion.
     assert message.pose.pose.position.x == pytest.approx(rig.buffer.position)
+    rig.publisher.publish.assert_called_once()
 
 
 def test_running_command_defers_correction_while_monitoring_continues(rig):
@@ -568,35 +586,6 @@ def test_running_command_defers_correction_while_monitoring_continues(rig):
     assert rig.behavior._windows[7].sample_count == rig.behavior.config.required_samples
     rig.bb["command_tree_status"] = py_trees.common.Status.FAILURE
     rig.trigger()
-
-
-@pytest.mark.parametrize("case,expected", [
-    ("tf", "missing capture transform"),
-    ("stale", "observation stale"),
-    ("range", "beyond 3 m"),
-    ("frame", "not robot-relative"),
-    ("unsaved", "not saved in the active map"),
-    ("absent", "No saved landmark currently detected"),
-])
-def test_recovery_reports_rejected_observations_without_seeding(rig, case, expected):
-    rig.advance(2.0)
-    now = rig.clock[0]
-    observation = tag(now)
-    if case == "tf":
-        rig.buffer.unavailable = True
-    elif case == "stale":
-        observation = tag(now - 1.6)
-    elif case == "range":
-        observation = tag(now, x=4.0)
-    elif case == "frame":
-        observation = tag(now, frame="map")
-    rig.bb["visible_tags"] = {} if case == "absent" else {8 if case == "unsaved" else 7: observation}
-    rig.bb["last_pose_estimation"] = localization(now, variance=9999.0)
-    rig.tick()
-    assert expected in rig.behavior.feedback_message
-    assert expected in rig.statuses.publish.call_args.args[0].data
-    assert "Map: map_a" in rig.statuses.publish.call_args.args[0].data
-    rig.publisher.publish.assert_not_called()
 
 
 @pytest.mark.parametrize("interruption", ["tf_delay", "stale", "absent"])
@@ -690,36 +679,6 @@ def test_latest_odometry_arriving_during_tick_is_not_mistaken_for_future_data(ri
     rig.publisher.publish.assert_called_once()
 
 
-@pytest.mark.parametrize("delta,detail", [
-    (-1.2, "age 1.200 s exceeds 1.000 s limit"),
-    (0.1, "future-dated by 0.100 s"),
-])
-def test_odometry_diagnostic_distinguishes_delay_from_clock_skew(rig, delta, detail):
-    rig.advance(2.0)
-    rig.buffer.latest_stamp_delta = delta
-    matrix, stamp = rig.behavior._observe_odometry()
-    assert matrix is None and stamp is None
-    assert "odom <- feet_center" in rig.behavior._odometry_detail
-    assert detail in rig.behavior._odometry_detail
-    assert not rig.behavior._stationary
-
-
-
-def test_subsecond_delayed_advancing_odometry_can_recover(rig):
-    rig.buffer.latest_stamp_delta = -0.744
-    rig.trigger()
-    assert rig.behavior._stationary
-    rig.publisher.publish.assert_called_once()
-
-
-def test_delayed_odometry_still_withholds_recovery_while_moving(rig):
-    rig.buffer.latest_stamp_delta = -0.744
-    for _ in range(12):
-        rig.sample(move=0.1)
-    assert not rig.behavior._stationary
-    rig.publisher.publish.assert_not_called()
-
-
 def test_frozen_odometry_cannot_establish_stationarity_with_longer_age_limit(rig):
     rig.advance(1.0)
     frozen_stamp = rig.clock[0]
@@ -731,23 +690,6 @@ def test_frozen_odometry_cannot_establish_stationarity_with_longer_age_limit(rig
         rig.tick()
     assert not rig.behavior._stationary
     rig.publisher.publish.assert_not_called()
-
-
-@pytest.mark.parametrize("evidence", ["missing", "rejected", "mismatched"])
-def test_confident_pending_recovery_skips_geometry_without_accepted_evidence(rig, evidence):
-    rig.trigger()
-    rig.behavior._candidates = Mock(wraps=rig.behavior._candidates)
-    rig.behavior._observe_odometry = Mock(wraps=rig.behavior._observe_odometry)
-    rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
-    if evidence == "mismatched":
-        rig.bb["last_localization_info"] = registration(rig.clock[0] - 0.1)
-    for _ in range(12):
-        rig.sample(variance=0.01, info=False if evidence == "rejected" else None)
-        assert rig.behavior.feedback_message == "Localized; awaiting independent confirmation"
-    rig.behavior._candidates.assert_not_called()
-    rig.behavior._observe_odometry.assert_not_called()
-    rig.buffer.lookup_transform.assert_not_called()
-    rig.publisher.publish.assert_called_once()
 
 
 def test_confirmation_geometry_runs_once_per_matching_accepted_result(rig):

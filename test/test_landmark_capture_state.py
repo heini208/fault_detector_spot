@@ -127,6 +127,12 @@ def test_context_change_aborts_capture_instead_of_waiting_or_resuming(rig, chang
     with pytest.raises(ValueError, match="Map or clock changed") as error:
         rig.source.visible_tag_pose(7)
     assert not isinstance(error.value, LandmarkObservationPending)
+    assert not rig.source._landmark_windows and not rig.source._qualified_landmarks
+    rig.source.finish_landmark_capture(rig.capture_token)
+    rig.capture_token = rig.source.begin_landmark_capture(7)
+    rig.advance(0.1)
+    rig.qualify()
+    assert rig.source.visible_tag_pose(7).position.x == 11.0
 
 
 @pytest.mark.parametrize("invalid_id", [True, -1, "7", None])

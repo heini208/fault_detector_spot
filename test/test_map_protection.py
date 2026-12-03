@@ -65,7 +65,8 @@ def test_mapping_requires_matching_session_and_one_confident_pose():
     assert not tracker.can_extend("plant", object())[0]
 
 
-def test_seed_revokes_permission_but_pose_age_only_changes_diagnostics():
+@pytest.mark.parametrize("later", [18, 20], ids=["pose-old", "stream-lost"])
+def test_seed_revokes_permission_but_pose_age_only_changes_diagnostics(later):
     tracker, process, now, steady, sample = harness()
     for second in (11, 12, 13):
         sample(second)
@@ -75,32 +76,46 @@ def test_seed_revokes_permission_but_pose_age_only_changes_diagnostics():
     for second in (14, 15, 16):
         sample(second)
     assert tracker.can_extend("plant", process)[0]
-    steady[0] = 20.0
-    now[0] = 20
-    assert tracker.snapshot()[0] == LocalizationState.LOST
+    steady[0] = float(later)
+    now[0] = later
+    if later == 20:
+        assert tracker.snapshot()[0] == LocalizationState.LOST
     assert tracker.can_extend("plant", process)[0]
 
 
-def test_runtime_rejects_saved_map_without_localization(runtime, tmp_path):
+@pytest.mark.parametrize("active_map", [None, "plant", "other"],
+                         ids=["not-localized", "no-confident-pose", "wrong-map"])
+def test_saved_map_requires_matching_confident_localization(runtime, tmp_path, active_map):
     manager, launches, stops = runtime
+    database = tmp_path / "plant.db"
+    database.write_bytes(b"saved map")
+    if active_map:
+        (tmp_path / f"{active_map}.db").touch()
+        manager.start_localization(active_map)
+    previous = manager.process
+    with pytest.raises(RuntimeError, match="Cannot extend existing map"):
+        manager.start_mapping(None if active_map == "plant" else "plant")
+    assert manager.process is previous
+    assert manager.is_localization_running() is bool(active_map)
+    assert manager.nav2_runtime.is_running() is bool(active_map)
+    assert len(launches) == (2 if active_map else 0)
+    assert stops == []
+    manager._call_service.assert_not_called()
+    assert database.read_bytes() == b"saved map"
+
+
+def localized_map_with_confident_pose(manager, tmp_path):
     (tmp_path / "plant.db").touch()
-    with pytest.raises(RuntimeError, match="Cannot extend existing map"):
-        manager.start_mapping("plant")
-    assert not launches
-    manager.start_localization("plant")
-    with pytest.raises(RuntimeError, match="Cannot extend existing map"):
-        manager.start_mapping("plant")
-    assert manager.is_localization_running()
-    assert len(launches) == 2
+    process = manager.start_localization("plant")
+    manager.node.get_clock.return_value.now.return_value.nanoseconds = 11_000_000_000
+    manager._safety.tracker.observe_pose(pose(11))
+    return process
 
 
 @pytest.mark.parametrize("registration_result", ["missing", "rejected"])
 def test_runtime_enters_mapping_with_confident_pose_without_registration(runtime, tmp_path, registration_result):
     manager, launches, stops = runtime
-    (tmp_path / "plant.db").touch()
-    process = manager.start_localization("plant")
-    manager.node.get_clock.return_value.now.return_value.nanoseconds = 11_000_000_000
-    manager._safety.tracker.observe_pose(pose(11))
+    process = localized_map_with_confident_pose(manager, tmp_path)
     if registration_result == "rejected":
         manager._safety.tracker.observe_info(registration(11, accepted=False))
     assert manager.start_mapping("plant") is process
@@ -115,13 +130,7 @@ def test_stopped_localization_cannot_reuse_verified_evidence(runtime, tmp_path, 
     manager, launches, stops = runtime
     database = tmp_path / "plant.db"
     database.write_bytes(b"saved map")
-    process = manager.start_localization("plant")
-    for stamp in (11, 12, 13):
-        manager.node.get_clock.return_value.now.return_value.nanoseconds = (
-            stamp * 1_000_000_000
-        )
-        manager._safety.tracker.observe_pose(pose(stamp))
-        manager._safety.tracker.observe_info(registration(stamp))
+    process = localized_map_with_confident_pose(manager, tmp_path)
     assert manager._safety.tracker.can_extend("plant", process)[0]
 
     # An unexpected exit retains the process reference and localization evidence.
@@ -136,23 +145,6 @@ def test_stopped_localization_cannot_reuse_verified_evidence(runtime, tmp_path, 
     assert len(launches) == 2
     assert stops == []
     assert database.read_bytes() == b"saved map"
-
-
-def test_existing_map_requires_localization_of_the_same_active_map(runtime, tmp_path):
-    manager, launches, stops = runtime
-    (tmp_path / "plant.db").touch()
-    (tmp_path / "other.db").touch()
-    process = manager.start_localization("other")
-    manager._call_service.reset_mock()
-
-    with pytest.raises(RuntimeError, match="start localization for this map"):
-        manager.start_mapping("plant")
-
-    manager._call_service.assert_not_called()
-    assert manager.process is process
-    assert manager.is_localization_running()
-    assert len(launches) == 2
-    assert stops == []
 
 
 def test_repeated_start_mapping_preserves_the_active_saved_map(runtime, tmp_path):
@@ -178,13 +170,6 @@ def test_runtime_never_deletes_saved_database_through_start_mapping(runtime, tmp
     assert not launches
 
 
-def test_new_map_remains_creatable_without_prior_localization(runtime):
-    manager, launches, stops = runtime
-    manager.start_mapping("brand_new")
-    assert manager.is_mapping_running()
-    assert "extend_map:=true" in launches[0]
-
-
 def test_rejected_registration_diagnostic_does_not_block_confident_pose():
     tracker, process, now, steady, sample = harness()
     for second in (11, 12, 13, 14):
@@ -193,34 +178,18 @@ def test_rejected_registration_diagnostic_does_not_block_confident_pose():
     assert tracker.can_extend("plant", process)[0]
 
 
-def test_seed_during_mapping_invalidates_alignment():
+@pytest.mark.parametrize("before_transition", [True, False])
+def test_seed_before_or_during_mapping_invalidates_alignment(before_transition):
     tracker, process, now, steady, sample = harness()
     for second in (11, 12, 13):
         sample(second)
+    if before_transition:
+        tracker.observe_seed(pose(13))
     tracker.begin_mapping("plant", process, existing_map=True)
-    tracker.observe_seed(pose(13))
+    if not before_transition:
+        tracker.observe_seed(pose(13))
     assert tracker.snapshot()[0] == LocalizationState.LOST
     assert not tracker.snapshot()[2]
-
-
-def test_lost_alignment_during_mode_transition_is_latched():
-    tracker, process, now, steady, sample = harness()
-    for second in (11, 12, 13):
-        sample(second)
-    tracker.observe_seed(pose(13))
-    tracker.begin_mapping("plant", process, existing_map=True)
-    assert tracker.snapshot()[0] == LocalizationState.LOST
-    assert not tracker.snapshot()[2]
-
-
-def test_map_extension_accepts_confident_latest_pose_older_than_quality_limit():
-    tracker, process, now, steady, sample = harness()
-    for second in (11, 12, 13):
-        sample(second)
-    # Still within the three-second stream timeout, but beyond pose freshness.
-    now[0] = 15
-    steady[0] = 15.0
-    assert tracker.can_extend("plant", process)[0]
 
 
 @pytest.mark.parametrize("observation", ["missing", "stale", "invalid", "seed"])
@@ -270,10 +239,7 @@ def test_latest_low_confidence_pose_replaces_previous_good_estimate():
 
 def test_nav2_shutdown_delay_does_not_expire_mapping_admission(runtime, tmp_path, monkeypatch):
     manager, _, _ = runtime
-    (tmp_path / "plant.db").touch()
-    process = manager.start_localization("plant")
-    manager.node.get_clock.return_value.now.return_value.nanoseconds = 11_000_000_000
-    manager._safety.tracker.observe_pose(pose(11))
+    process = localized_map_with_confident_pose(manager, tmp_path)
     stop = manager.nav2_runtime.stop
 
     def delayed_stop():
@@ -290,10 +256,7 @@ def test_failed_mapping_transition_restores_nav2_and_rviz_toggle_preserves_it(
     runtime, tmp_path, monkeypatch, failure,
 ):
     manager, _, _ = runtime
-    (tmp_path / "plant.db").touch()
-    process = manager.start_localization("plant")
-    manager.node.get_clock.return_value.now.return_value.nanoseconds = 11_000_000_000
-    manager._safety.tracker.observe_pose(pose(11))
+    process = localized_map_with_confident_pose(manager, tmp_path)
     stop = manager.nav2_runtime.stop
 
     def stop_with_changed_evidence():

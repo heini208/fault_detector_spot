@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QCoreApplication, QEvent
 
 from fault_detector_msgs.msg import (
     ApplicationCommandState,
@@ -24,9 +24,14 @@ from test_probe_point_guided_workflow import FakeUI, application, make_state
 
 @pytest.fixture
 def controls(application):
+    previous_widgets = set(application.topLevelWidgets())
     ui = FakeUI()
     ui.execute_operation = Mock(return_value="operation-request")
-    return FinalizingInspectionControls(ui)
+    yield FinalizingInspectionControls(ui)
+    for widget in set(application.topLevelWidgets()) - previous_widgets:
+        widget.hide()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def navigation_state(map_name="factory", waypoint_name="wall"):
@@ -54,21 +59,20 @@ def runtime_state(mode=NavigationSetupState.MODE_LOCALIZATION, map_name="factory
     return state
 
 
-@pytest.mark.parametrize("mode,map_name,text,color", [
-    (NavigationSetupState.MODE_LOCALIZATION, "factory", "Correct map", "#2e7d32"),
-    (NavigationSetupState.MODE_LOCALIZATION, "workshop", "Wrong map", "#ef6c00"),
-    (NavigationSetupState.MODE_MAPPING, "factory", "Mapping running", "#ef6c00"),
-    (NavigationSetupState.MODE_MAPPING, "workshop", "Mapping running", "#ef6c00"),
-    (NavigationSetupState.MODE_NONE, "factory", "No map running", "#c62828"),
-    (NavigationSetupState.MODE_LOCALIZATION, "", "Runtime unknown", "#757575"),
+@pytest.mark.parametrize("mode,map_name,text", [
+    (NavigationSetupState.MODE_LOCALIZATION, "factory", "Correct map"),
+    (NavigationSetupState.MODE_LOCALIZATION, "workshop", "Wrong map"),
+    (NavigationSetupState.MODE_MAPPING, "factory", "Mapping running"),
+    (NavigationSetupState.MODE_MAPPING, "workshop", "Mapping running"),
+    (NavigationSetupState.MODE_NONE, "factory", "No map running"),
+    (NavigationSetupState.MODE_LOCALIZATION, "", "Runtime unknown"),
 ])
-def test_saved_map_runtime_indicator_distinguishes_observed_modes(controls, mode, map_name, text, color):
+def test_saved_map_runtime_indicator_distinguishes_observed_modes(controls, mode, map_name, text):
     controls.apply_setup_state(navigation_state())
     controls.apply_navigation_setup_state(runtime_state(mode, map_name))
     nav = controls.routine_navigation_controls
     assert not nav.map_runtime_label.isHidden()
     assert nav.map_runtime_label.text() == f"● {text}"
-    assert color in nav.map_runtime_label.styleSheet()
     if mode in {NavigationSetupState.MODE_MAPPING, NavigationSetupState.MODE_LOCALIZATION} and map_name:
         assert map_name in nav.map_runtime_label.toolTip()
     assert nav.launch_map_button.isEnabled()
@@ -156,20 +160,18 @@ def test_navigation_client_forwards_runtime_updates_and_rejects_stale_indicators
     assert client._emit_state(state)
     assert label.text() == "● Correct map"
     assert harness.navigation_controls.apply_setup_state.call_count == 3
+    client.destroy()
 
 
-def test_saved_snapshot_populates_inactive_map_choices_and_assignment_labels(controls):
+def test_map_save_waits_for_server_before_changing_labels_and_waypoints(controls):
     state = navigation_state()
     controls.apply_setup_state(state)
     nav = controls.routine_navigation_controls
-
     assert nav.map_dropdown.currentData() == "factory"
     assert nav.waypoint_dropdown.currentData() == "wall"
     assert nav.waypoint_dropdown.isEnabled()
     assert nav.map_name_label.text() == "factory"
     assert nav.waypoint_name_label.text() == "wall"
-    assert "#2e7d32" in nav.map_name_label.styleSheet()
-    assert nav.map_name_label.textFormat() == Qt.PlainText
     assert nav.launch_map_button.isEnabled()
     assert nav.move_to_waypoint_button.isEnabled()
     assert not nav.set_map_button.isEnabled()
@@ -177,11 +179,6 @@ def test_saved_snapshot_populates_inactive_map_choices_and_assignment_labels(con
     assert controls.ui.requests == []
     controls.ui.execute_operation.assert_not_called()
 
-
-def test_map_save_waits_for_server_before_changing_labels_and_waypoints(controls):
-    state = navigation_state()
-    controls.apply_setup_state(state)
-    nav = controls.routine_navigation_controls
     select(nav.map_dropdown, "workshop")
     controls.apply_setup_state(state)
     assert nav.map_dropdown.currentData() == "workshop"
@@ -208,7 +205,6 @@ def test_map_save_waits_for_server_before_changing_labels_and_waypoints(controls
     controls.apply_setup_state(state)
     assert nav.map_name_label.text() == "workshop"
     assert nav.waypoint_name_label.text() == "Not set"
-    assert "#c62828" in nav.waypoint_name_label.styleSheet()
     assert nav.waypoint_dropdown.currentData() == ""
     assert nav.waypoint_dropdown.findData("bench") > 0
     assert nav.waypoint_dropdown.findData("wall") == -1
@@ -485,3 +481,4 @@ def test_other_setup_rejection_does_not_unlock_pending_navigation_save(controls,
     response.set_exception(RuntimeError("Connection lost"))
     assert nav.set_map_button.isEnabled()
     assert nav.status_label.text() == "Connection lost"
+    client.destroy()

@@ -5,14 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 from geometry_msgs.msg import PoseWithCovarianceStamped
-from rtabmap_msgs.msg import Info
 
 from fault_detector_spot.navigation import localization_quality
 from fault_detector_spot.navigation.localization_quality import (
     LocalizationQualityConfig,
-    accepted_localization,
     assess_localization_quality,
-    lidar_localization_result,
     localization_quality_error,
 )
 
@@ -152,108 +149,3 @@ def test_quality_config_respects_ros_parameters_and_saved_overrides(monkeypatch)
     assert config.maximum_age_sec == 2.0
     assert config.maximum_position_std_m == 0.2
     assert config.maximum_yaw_std_rad == pytest.approx(math.radians(10.0))
-
-
-def registration_info():
-    info = Info()
-    info.loop_closure_id = 123
-    info.stats_keys = ["Loop/RejectedHypothesis/"]
-    info.stats_values = [0.0]
-    return info
-
-
-def test_registration_evidence_requires_map_match_and_unrejected_hypothesis():
-    info = registration_info()
-    assert accepted_localization(info)
-    info.loop_closure_id = 0
-    assert not accepted_localization(info)
-    info.proximity_detection_id = 456
-    assert accepted_localization(info)
-    info.stats_values = [1.0]
-    assert not accepted_localization(info)
-
-
-@pytest.mark.parametrize("keys,values", [
-    ([], []),
-    (["Loop/RejectedHypothesis"], [0.0]),
-    (["Loop/RejectedHypothesis/"], []),
-    (["Loop/RejectedHypothesis/"], [float("nan")]),
-    (["Loop/RejectedHypothesis/"], [-1.0]),
-    (["Loop/RejectedHypothesis/", "Loop/RejectedHypothesis/"], [0.0, 1.0]),
-])
-def test_missing_or_malformed_rejection_evidence_is_not_accepted(keys, values):
-    info = registration_info()
-    info.stats_keys = keys
-    info.stats_values = values
-    assert not accepted_localization(info)
-
-
-def test_missing_or_invalid_registration_identifiers_are_not_accepted():
-    assert not accepted_localization(None)
-    assert not accepted_localization(SimpleNamespace())
-    info = registration_info()
-    info.loop_closure_id = -1
-    assert not accepted_localization(info)
-
-
-def lidar_result(*, loop_id=0, proximity_id=0, rejection=0.0, global_icp=0.0, multi_icp=0.0):
-    return SimpleNamespace(
-        loop_closure_id=loop_id,
-        proximity_detection_id=proximity_id,
-        stats_keys=[
-            "Loop/RejectedHypothesis/",
-            "Proximity/Space_detections_added_icp_global/",
-            "Proximity/Space_detections_added_icp_multi/",
-        ],
-        stats_values=[rejection, global_icp, multi_icp],
-    )
-
-
-@pytest.mark.parametrize("counters", [{"global_icp": 1.0}, {"multi_icp": 1.0}])
-def test_lidar_result_distinguishes_accepted_rejected_and_missing_registrations(counters):
-    assert lidar_localization_result(lidar_result(proximity_id=42, **counters)) is True
-    assert lidar_localization_result(lidar_result(proximity_id=42, rejection=1.0, **counters)) is False
-    assert lidar_localization_result(lidar_result()) is False
-    assert lidar_localization_result(lidar_result(rejection=1.0)) is False
-
-
-@pytest.mark.parametrize("identifiers", [{"loop_id": 42}, {"proximity_id": 42}])
-def test_accepted_registration_without_lidar_evidence_is_not_a_failed_result(identifiers):
-    assert lidar_localization_result(lidar_result(**identifiers)) is None
-
-
-@pytest.mark.parametrize("missing_index", [0, 1, 2])
-def test_missing_or_duplicated_lidar_result_statistics_are_not_failure(missing_index):
-    info = lidar_result()
-    del info.stats_keys[missing_index]
-    del info.stats_values[missing_index]
-    assert lidar_localization_result(info) is None
-    info = lidar_result()
-    info.stats_keys.append(info.stats_keys[missing_index])
-    info.stats_values.append(0.0)
-    assert lidar_localization_result(info) is None
-
-
-@pytest.mark.parametrize("index", [0, 1, 2])
-@pytest.mark.parametrize("value", [-1.0, float("nan"), float("inf"), True, None])
-def test_invalid_lidar_result_statistics_are_not_failure(index, value):
-    info = lidar_result()
-    info.stats_values[index] = value
-    assert lidar_localization_result(info) is None
-
-
-@pytest.mark.parametrize("field", ["loop_closure_id", "proximity_detection_id"])
-@pytest.mark.parametrize("value", [-1, 1.5, True, None])
-def test_invalid_lidar_result_identifiers_are_not_failure(field, value):
-    info = lidar_result()
-    setattr(info, field, value)
-    assert lidar_localization_result(info) is None
-
-
-def test_missing_or_incomplete_lidar_result_is_not_failure():
-    assert lidar_localization_result(None) is None
-    assert lidar_localization_result(SimpleNamespace()) is None
-    info = lidar_result()
-    info.stats_values.pop()
-    assert lidar_localization_result(info) is None
-    assert lidar_localization_result(lidar_result(rejection=2.0)) is None

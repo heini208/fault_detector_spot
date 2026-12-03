@@ -96,12 +96,24 @@ def test_fresh_captures_waiting_for_tf_cannot_extend_old_qualification(rig):
         rig.source.visible_tag_pose(7)
 
 
-def test_tag_disappearing_clears_pending_captures(rig):
-    rig.observe()
+@pytest.mark.parametrize("qualified", [False, True])
+@pytest.mark.parametrize("interruption", ["tag_lost", "bad_localization"])
+def test_pending_captures_cannot_survive_lost_tag_or_localization(rig, qualified, interruption):
+    if qualified:
+        rig.qualify()
+    else:
+        rig.observe()
     rig.advance(0.1)
     rig.buffer.transform.side_effect = TransformException("TF is still in transit")
     rig.observe()
-    rig.source._receive_visible_tags(TagElementArray())
+    if interruption == "tag_lost":
+        rig.source._receive_visible_tags(TagElementArray())
+        with pytest.raises(ValueError, match="not currently visible"):
+            rig.source.visible_tag_pose(7)
+    else:
+        rig.advance(0.1)
+        now = rig.clock.now().nanoseconds / 1e9
+        rig.source._receive_localization_pose(localization(now, variance=9999.0))
 
     rig.advance(0.1)
     rig.buffer.transform.side_effect = rig.transform
@@ -109,20 +121,7 @@ def test_tag_disappearing_clears_pending_captures(rig):
     assert rig.source._landmark_windows[7].sample_count == 1
     with pytest.raises(ValueError):
         rig.source.visible_tag_pose(7)
-
-
-def test_pending_captures_from_before_bad_localization_cannot_qualify(rig):
-    rig.observe()
-    rig.advance(0.1)
-    rig.buffer.transform.side_effect = TransformException("TF is still in transit")
-    rig.observe()
-    rig.advance(0.1)
-    now = rig.clock.now().nanoseconds / 1e9
-    rig.source._receive_localization_pose(localization(now, variance=9999.0))
-
-    rig.advance(0.1)
-    rig.buffer.transform.side_effect = rig.transform
-    rig.observe()
-    assert rig.source._landmark_windows[7].sample_count == 1
-    with pytest.raises(ValueError):
-        rig.source.visible_tag_pose(7)
+    for _ in range(2):
+        rig.advance(0.1)
+        rig.observe()
+    assert rig.source.visible_tag_pose(7).position.x == pytest.approx(11.0)

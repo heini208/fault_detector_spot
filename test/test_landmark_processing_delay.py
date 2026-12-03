@@ -172,12 +172,7 @@ def test_processed_localization_delay_does_not_reset_stable_save_captures(save_r
 @pytest.mark.parametrize("gap_clock", ["both", "ros", "steady"])
 def test_delayed_localization_still_expires_when_processed_updates_stop(save_rig, gap_clock):
     receive_delayed_stream(save_rig)
-    if gap_clock == "ros":
-        save_rig.clock.set_ros_time_override(
-            Time(nanoseconds=save_rig.clock.now().nanoseconds + 1_600_000_000),
-        )
-    else:
-        save_rig.advance(1.6, ros=gap_clock == "both")
+    save_rig.advance(1.6, ros=gap_clock != "steady", steady_time=gap_clock != "ros")
 
     with pytest.raises(ValueError, match="stale"):
         save_rig.source.visible_tag_pose(7)

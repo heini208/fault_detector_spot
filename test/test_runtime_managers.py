@@ -13,7 +13,6 @@ from fault_detector_spot.mapping.behaviours.enable_slam import EnableSLAM
 from fault_detector_spot.mapping.behaviours.swap_map import SwapMap
 from fault_detector_spot.shared.ros import runtime_manager as runtime_module
 from fault_detector_spot.shared.ros.runtime_manager import RuntimeManager
-from fault_detector_spot.navigation.runtime.nav2_runtime_manager import Nav2RuntimeManager
 from fault_detector_spot.navigation.velocity_topics import APPLICATION_NAVIGATION_VELOCITY_TOPIC
 from fault_detector_spot.mapping.runtime.rtabmap_runtime_manager import RtabmapRuntimeManager
 
@@ -60,27 +59,22 @@ def runtime(monkeypatch, tmp_path):
     manager.close()
 
 
-def test_shared_parent_and_launch_configuration(runtime):
-    manager, launches, stops = runtime
+@pytest.mark.parametrize("mode", ["mapping", "localization"])
+def test_managed_launch_configuration_and_corrected_lidar(runtime, tmp_path, mode):
+    manager, launches, _ = runtime
     assert isinstance(manager, RuntimeManager)
     assert isinstance(manager.nav2_runtime, RuntimeManager)
-    process = manager.start_mapping("plant", rviz=False)
+    manager.raw_lidar_topic = "/velodyne/points_sensor"
+    if mode == "localization":
+        (tmp_path / "plant.db").touch()
+    process = getattr(manager, f"start_{mode}")("plant", rviz=False)
     assert launches[0][:4] == ["ros2", "launch", "fault_detector_spot", "lidar_rtab_mapping_launch.py"]
     assert "use_sim_time:=true" in launches[0]
     assert "rviz:=false" in launches[0]
-    assert "extend_map:=true" in launches[0]
-    assert manager.process is process
-    assert manager.is_mapping_running()
-
-
-@pytest.mark.parametrize("mode", ["mapping", "localization"])
-def test_managed_mapping_and_localization_forward_corrected_lidar(runtime, tmp_path, mode):
-    manager, launches, stops = runtime
-    manager.raw_lidar_topic = "/velodyne/points_sensor"
-    (tmp_path / "plant.db").touch()
-    start = manager.start_mapping if mode == "mapping" else manager.start_localization
-    start("plant" if mode == "localization" else "fresh_plant", rviz=False)
+    assert f"extend_map:={'true' if mode == 'mapping' else 'false'}" in launches[0]
     assert "raw_lidar_topic:=/velodyne/points_sensor" in launches[0]
+    assert manager.process is process
+    assert manager.get_running_mode() == mode
 
 
 def test_nav2_duplicate_start_does_not_orphan_process(runtime):
@@ -161,21 +155,6 @@ def test_save_failure_preserves_mapping_and_prevents_localization(runtime, tmp_p
         manager._call_service.assert_any_call("/rtabmap/resume")
 
 
-def test_localization_launch_and_map_switch_use_one_launch_path(runtime, tmp_path):
-    manager, launches, stops = runtime
-    (tmp_path / "one.db").touch()
-    (tmp_path / "two.db").touch()
-    first = manager.start_localization("one")
-    assert manager.is_localization_running()
-    assert "extend_map:=false" in launches[0]
-    second = manager.start_localization("two")
-    assert not first.alive
-    assert second is not first
-    assert manager.bb.active_map_name == "two"
-    assert manager.is_localization_running()
-    assert len(launches) == 4  # RTAB and Nav2 for each database.
-
-
 @pytest.mark.parametrize("target_map", ["one", "two"])
 def test_localization_replaces_mapping_even_for_the_same_map(runtime, tmp_path, target_map):
     manager, launches, stops = runtime
@@ -233,31 +212,21 @@ def test_new_map_without_database_after_save_does_not_launch_localization(runtim
     assert not manager.nav2_runtime.is_running()
 
 
-def test_matching_localization_reuses_running_processes(runtime, tmp_path):
+@pytest.mark.parametrize("nav2_alive", [True, False], ids=["reuse", "recover-nav2"])
+def test_matching_localization_reuses_map_and_recovers_only_missing_nav2(runtime, tmp_path, nav2_alive):
     manager, launches, stops = runtime
     (tmp_path / "one.db").touch()
     process = manager.start_localization("one")
     nav2 = manager.nav2_runtime.process
+    nav2.alive = nav2_alive
 
     assert manager.start_localization("one") is process
     assert manager.start_localization() is process
-    assert manager.nav2_runtime.process is nav2
-    assert len(launches) == 2
+    assert (manager.nav2_runtime.process is nav2) is nav2_alive
+    assert manager.is_localization_running()
+    assert len(launches) == (2 if nav2_alive else 3)
     assert stops == []
     manager._call_service.assert_not_called()
-
-
-def test_matching_localization_recovers_nav2_without_restarting_map(runtime, tmp_path):
-    manager, launches, stops = runtime
-    (tmp_path / "one.db").touch()
-    process = manager.start_localization("one")
-    previous_nav2 = manager.nav2_runtime.process
-    previous_nav2.alive = False
-
-    assert manager.start_localization("one") is process
-    assert manager.nav2_runtime.process is not previous_nav2
-    assert manager.is_localization_running()
-    assert len(launches) == 3
     assert process.alive
 
 
@@ -403,19 +372,6 @@ def test_invalid_localization_map_does_not_stop_current_runtime(runtime):
     assert manager.is_mapping_running()
 
 
-def test_switching_back_to_mapping_requires_verified_alignment(runtime, tmp_path):
-    manager, launches, stops = runtime
-    (tmp_path / "one.db").touch()
-    process = manager.start_localization("one")
-    with pytest.raises(RuntimeError, match="Cannot extend existing map"):
-        manager.start_mapping()
-    assert manager.process is process
-    assert manager.nav2_runtime.is_running()
-    assert manager.is_localization_running()
-    assert len(launches) == 2
-    manager._call_service.assert_not_called()
-
-
 def test_background_operation_busy_poll_and_error_propagation(runtime):
     manager, launches, stops = runtime
     entered, release = Event(), Event()
@@ -530,8 +486,14 @@ def test_system_close_attempts_each_process_once_and_keeps_failed_owner(runtime,
     assert manager.process is manager.nav2_runtime.process is manager.visualization_runtime.process is None
 
 
-@pytest.mark.parametrize("mode", ["mapping", "localization"])
-def test_system_close_waits_for_inflight_launch_then_stops_all_children(runtime, monkeypatch, tmp_path, mode):
+@pytest.mark.parametrize("mode,before_launch,child_count", [
+    pytest.param("mapping", True, 0, id="waiting-start-rejected"),
+    pytest.param("mapping", False, 1, id="inflight-mapping-stopped"),
+    pytest.param("localization", False, 2, id="inflight-localization-stopped"),
+])
+def test_system_close_drains_pending_work_and_stops_all_children(
+    runtime, monkeypatch, tmp_path, mode, before_launch, child_count,
+):
     manager, launches, stops = runtime
     if mode == "localization":
         (tmp_path / "plant.db").touch()
@@ -539,11 +501,19 @@ def test_system_close_waits_for_inflight_launch_then_stops_all_children(runtime,
     original_launch = runtime_module.subprocess.Popen
     original_shutdown = manager._runtime_executor.shutdown
 
+    def wait_for_close():
+        entered.set()
+        assert release.wait(2)
+
     def launch(args, **kwargs):
-        if args[3] == "lidar_rtab_mapping_launch.py":
-            entered.set()
-            assert release.wait(2)
+        if not before_launch and args[3] == "lidar_rtab_mapping_launch.py":
+            wait_for_close()
         return original_launch(args, **kwargs)
+
+    def start():
+        if before_launch:
+            wait_for_close()
+        return getattr(manager, f"start_{mode}")("plant")
 
     def shutdown(**kwargs):
         closing.set()
@@ -551,8 +521,7 @@ def test_system_close_waits_for_inflight_launch_then_stops_all_children(runtime,
 
     monkeypatch.setattr(runtime_module.subprocess, "Popen", launch)
     monkeypatch.setattr(manager._runtime_executor, "shutdown", shutdown)
-    start = manager.start_mapping if mode == "mapping" else manager.start_localization
-    manager.begin_runtime_operation("start", start, "plant")
+    manager.begin_runtime_operation("start", start)
     with ThreadPoolExecutor(max_workers=1) as closer:
         try:
             assert entered.wait(1)
@@ -564,48 +533,25 @@ def test_system_close_waits_for_inflight_launch_then_stops_all_children(runtime,
         assert future.result(timeout=2)
     assert manager._closed and manager.nav2_runtime._closed
     assert manager.process is manager.nav2_runtime.process is None
-    assert len(launches) == len(stops) == (1 if mode == "mapping" else 2)
+    assert len(launches) == len(stops) == child_count
     manager._call_service.assert_not_called()  # System close preserves no-save semantics.
 
 
-def test_start_waiting_to_launch_is_rejected_when_system_is_closing(runtime, monkeypatch):
-    manager, launches, stops = runtime
-    entered, release, closing = Event(), Event(), Event()
-    original_shutdown = manager._runtime_executor.shutdown
-
-    def pending_start():
-        entered.set()
-        assert release.wait(2)
-        return manager.start_mapping("plant")
-
-    def shutdown(**kwargs):
-        closing.set()
-        return original_shutdown(**kwargs)
-
-    monkeypatch.setattr(manager._runtime_executor, "shutdown", shutdown)
-    manager.begin_runtime_operation("start", pending_start)
-    with ThreadPoolExecutor(max_workers=1) as closer:
-        try:
-            assert entered.wait(1)
-            future = closer.submit(manager.close)
-            assert closing.wait(1)
-        finally:
-            release.set()
-        assert future.result(timeout=2)
-    assert launches == []
-    assert manager._closed
-
-
-@pytest.mark.parametrize("mode", ["mapping", "localization"])
-def test_change_map_preserves_mode_and_restarts_only_expected_children(runtime, tmp_path, mode):
+@pytest.mark.parametrize("mode,entrypoint", [
+    ("mapping", "change_map"),
+    ("localization", "change_map"),
+    ("localization", "start_localization"),
+])
+def test_map_switch_restarts_only_expected_children(runtime, tmp_path, mode, entrypoint):
     manager, launches, stops = runtime
     if mode == "localization":
         (tmp_path / "one.db").touch()
         (tmp_path / "two.db").touch()
     start = manager.start_mapping if mode == "mapping" else manager.start_localization
     first = start("one")
-    assert manager.change_map("two")
+    assert getattr(manager, entrypoint)("two")
     assert not first.alive
+    assert manager.process is not first
     assert manager.bb.active_map_name == "two"
     assert manager.get_running_mode() == mode
     assert manager.nav2_runtime.is_running() == (mode == "localization")
