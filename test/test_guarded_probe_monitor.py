@@ -108,14 +108,18 @@ def confirm_physical_stop(monitored, first_sample_at):
         monitored.node.timer.callback()
 
 
-def test_fresh_samples_confirm_contact_before_any_bt_poll(monitored):
+def test_only_fresh_samples_advance_contact_before_any_bt_poll(monitored):
     m = monitored
     assert m.monitor.diagnostics["event"] == "motion_started"
     m.emit(0.01)
+    m.emit(0.01)
+    assert len(m.telemetry.observations) == 1
     assert m.driver.stop_count == 0
     assert m.guard._force_contact_count == 1
 
     m.emit(0.02)
+    m.emit(0.02)
+    m.emit(0.03)
 
     assert m.driver.cancel_count == 1
     assert m.driver.stop_count == 1
@@ -270,21 +274,6 @@ def test_monitor_removes_work_at_completion_and_rearms_on_next_start(monitored):
     assert m.guard._force_contact_count == 1
 
 
-def test_duplicate_samples_do_not_advance_or_repeat_contact(monitored):
-    m = monitored
-    m.emit(0.01)
-    m.emit(0.01)
-    assert m.guard._force_contact_count == 1
-    assert m.driver.stop_count == 0
-    assert len(m.telemetry.observations) == 1
-
-    m.emit(0.02)
-    m.emit(0.02)
-    m.emit(0.03)
-    assert m.driver.stop_count == 1
-    assert len(m.telemetry.observations) == 2
-
-
 def test_hard_force_limit_stops_once_without_bt_poll(monitored):
     m = monitored
     m.emit(0.01, force=(-20.0, 2.0, 3.0))
@@ -316,41 +305,28 @@ def test_self_motion_is_suppressed_without_polling(monitored):
     assert m.guard._self_motion_suppression_count == 2
 
 
-@pytest.mark.parametrize('missing_force', [False, True])
-def test_timer_stops_on_missing_or_stale_force_without_bt_poll(
-    monitored, missing_force,
-):
+@pytest.mark.parametrize("source_state,outcome", [
+    ("stale", ArmMovementOutcome.FORCE_STALE),
+    ("missing-field", ArmMovementOutcome.FORCE_STALE),
+    ("unavailable", ArmMovementOutcome.FORCE_UNAVAILABLE),
+])
+def test_timer_stops_for_unusable_force_without_bt_poll(monitored, source_state, outcome):
     m = monitored
-    if missing_force:
+    if source_state == "missing-field":
         m.emit(0.1, present=False)
+    elif source_state == "unavailable":
+        m.source._last_received_at = None
     m.clock.now = 0.25
     m.node.timer.callback()
-    assert m.driver.cancel_count == 1
-    assert m.driver.stop_count == 1
+    assert m.driver.cancel_count == m.driver.stop_count == 1
 
-    m.driver.stop_updates.append(
-        ArmMovementUpdate(ArmMovementOutcome.SUCCESS, 'accepted')
-    )
+    m.driver.stop_updates.append(ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "accepted"))
     m.node.timer.callback()
     assert m.guard.active
     confirm_physical_stop(m, 0.3)
+
     assert not m.guard.active
-    assert m.guard.poll().outcome is ArmMovementOutcome.FORCE_STALE
-
-
-def test_unavailable_force_remains_distinct_from_stale(monitored):
-    m = monitored
-    # Simulate an unavailable source after the synthetic immediate baseline.
-    m.source._last_received_at = None
-    m.clock.now = 0.25
-    m.node.timer.callback()
-    assert m.driver.stop_count == 1
-    m.driver.stop_updates.append(
-        ArmMovementUpdate(ArmMovementOutcome.SUCCESS, 'accepted')
-    )
-    m.node.timer.callback()
-    confirm_physical_stop(m, 0.3)
-    assert m.guard.poll().outcome is ArmMovementOutcome.FORCE_UNAVAILABLE
+    assert m.guard.poll().outcome is outcome
 
 
 def test_timer_completes_stop_and_retreat_and_latches_result(monitored):
@@ -425,7 +401,8 @@ def test_delayed_stale_sample_does_not_advance_contact(monitored):
 
 
 def test_sample_waiting_for_lock_cannot_affect_a_new_operation(monitored):
-    from threading import Event, RLock, Thread, current_thread
+    from threading import Event, RLock, current_thread
+    from test_latched_software_stop_owner import CheckedThread
 
     m = monitored
     waiting = Event()
@@ -444,7 +421,7 @@ def test_sample_waiting_for_lock_cannot_affect_a_new_operation(monitored):
             self._lock.release()
 
     m.guard.lock = ObservedLock()
-    worker = Thread(target=lambda: m.emit(0.01), name='force-sample')
+    worker = CheckedThread(target=lambda: m.emit(0.01), name='force-sample')
     try:
         with m.guard.lock:
             worker.start()

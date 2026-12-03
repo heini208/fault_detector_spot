@@ -19,25 +19,11 @@ from fault_detector_spot.manipulation.moveit_arm_planner import (
 
 
 def planner_shell():
-    planner = object.__new__(MoveItArmPlanner)
-    planner.planning_frame = "body"
-    planner.group_name = "arm"
-    planner.end_effector_link = "hand"
-    planner.cartesian_max_step_m = DEFAULT_CARTESIAN_MAX_STEP_M
-    planner.cartesian_jump_threshold = DEFAULT_CARTESIAN_JUMP_THRESHOLD
-    planner.cartesian_min_fraction = DEFAULT_CARTESIAN_MIN_FRACTION
-    planner.velocity_scaling = 0.5
-    planner.acceleration_scaling = 0.4
-    planner.min_arm_sh1_rad = MIN_ARM_SH1_RAD
-    planner.response_timeout_sec = 7.0
-    planner._started_at = 0.0
-    planner._planning_mode = None
-    planner._future = None
-    planner._collision_scene = None
-    planner._discarded_future = None
-    planner._blocked_reason = None
-    planner._logger = SimpleNamespace(info=lambda *_args, **_kwargs: None)
-    return planner
+    node = SimpleNamespace(
+        get_logger=lambda: SimpleNamespace(info=lambda *_args: None),
+        create_client=lambda *_args: object(),
+    )
+    return MoveItArmPlanner(node, monotonic_clock=lambda: 0.0)
 
 
 def valid_trajectory():
@@ -51,11 +37,7 @@ def valid_trajectory():
 
 
 def test_default_position_tolerance_is_five_millimeters():
-    node = SimpleNamespace(
-        get_logger=lambda: SimpleNamespace(info=lambda *_args: None),
-        create_client=lambda *_args: object(),
-    )
-    planner = MoveItArmPlanner(node)
+    planner = planner_shell()
     target = PoseStamped()
     target.header.frame_id = "body"
     target.pose.orientation.w = 1.0

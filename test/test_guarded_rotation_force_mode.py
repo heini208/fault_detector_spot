@@ -1,15 +1,9 @@
 """Guarded rotation-only force handling regression tests."""
 
-from copy import deepcopy
 import math
 
 from geometry_msgs.msg import PoseStamped
 
-from fault_detector_spot.manipulation.arm_force_baseline import (
-    ForceBaselineOutcome,
-    ForceBaselineUpdate,
-    HandForceBaseline,
-)
 from fault_detector_spot.manipulation.arm_movement_result import (
     ArmMovementOutcome,
     ArmMovementUpdate,
@@ -18,56 +12,14 @@ from fault_detector_spot.manipulation.arm_state_source import (
     HandForceSample,
     HandVelocitySample,
 )
-from fault_detector_spot.manipulation.guarded_probe_execution import (
-    GuardedProbeExecution,
-)
 from fault_detector_spot.manipulation.probe_motion_planner import (
     ProbeMotionPlan,
 )
 
 
-class FakeArmStateSource:
-
-    def __init__(self):
-        self.sample = HandForceSample(
-            received_at=0.0,
-            x_n=1.0,
-            y_n=2.0,
-            z_n=3.0,
-        )
-        self.last_received_at = 0.0
-        self.velocity = None
-
-    def hand_force_sample(self):
-        return self.sample
-
-    def hand_velocity_sample(self):
-        return self.velocity
-
-
-class ImmediateBaseline:
-
-    def start(self):
-        return ForceBaselineUpdate(
-            ForceBaselineOutcome.READY,
-            "baseline ready",
-            HandForceBaseline(
-                x_n=1.0,
-                y_n=2.0,
-                z_n=3.0,
-                sample_count=10,
-                sample_span_sec=0.5,
-                maximum_component_span_n=0.1,
-                last_received_at=0.0,
-            ),
-        )
-
-    def poll(self):
-        raise AssertionError("Immediate baseline should not need polling")
-
-    def reset(self):
-        pass
-
+from test_guarded_arm_movement_executor import (
+    FakeArmStateSource, GoalDriver, ImmediateBaseline, execution as guarded_execution,
+)
 
 
 class RecordingForcePolicy:
@@ -81,41 +33,6 @@ class RecordingForcePolicy:
     def threshold_for(self, linear_speed_mps, angular_speed_rad_s=0.0):
         self.calls.append((linear_speed_mps, angular_speed_rad_s))
         return self.threshold_n
-
-
-class GoalDriver:
-
-    def __init__(self):
-        self.updates = []
-        self.started_goals = []
-        self.cancel_count = 0
-        self.stop_count = 0
-        self.stop_updates = []
-
-    def start(self, goal):
-        self.started_goals.append(goal)
-        return ArmMovementUpdate(ArmMovementOutcome.RUNNING, "Goal sent")
-
-    def poll(self):
-        if not self.updates:
-            return ArmMovementUpdate(ArmMovementOutcome.RUNNING, "moving")
-        return self.updates.pop(0)
-
-    def cancel(self):
-        self.cancel_count += 1
-
-    def start_stop(self):
-        self.stop_count += 1
-        self.started_goals.append(("arm_stop", self.stop_count))
-        return ArmMovementUpdate(ArmMovementOutcome.RUNNING, "stop sent")
-
-    def poll_stop(self):
-        if not self.stop_updates:
-            return ArmMovementUpdate(
-                ArmMovementOutcome.RUNNING,
-                "waiting for stop",
-            )
-        return self.stop_updates.pop(0)
 
 
 def pose(yaw=0.0):
@@ -142,36 +59,7 @@ def rotation_plan():
 
 
 def execution(state, driver, policy):
-    guard = GuardedProbeExecution(
-        arm_state_source=state,
-        force_baseline_sampler=ImmediateBaseline(),
-        force_contact_policy=policy,
-        prepare_motion=lambda _plan: ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Plan ready"),
-        poll_preparation=lambda: ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Plan ready"),
-        start_motion=driver.start,
-        poll_goal=driver.poll,
-        cancel_goal=driver.cancel,
-        start_stop=driver.start_stop,
-        poll_stop=driver.poll_stop,
-        current_hand_pose=lambda _frame: deepcopy(pose()),
-        build_motion_plan=lambda current, target, speed: (
-            "retreat",
-            current,
-            target,
-            speed,
-        ),
-        default_angular_speed_rad_s=0.5,
-        force_stale_timeout_sec=0.25,
-        hard_force_delta_limit_n=20.0,
-        stop_confirmation_linear_velocity_threshold_mps=0.01,
-        stop_confirmation_angular_velocity_threshold_rad_s=0.05,
-        stop_confirmation_stable_duration_sec=0.4,
-        stop_confirmation_timeout_sec=3.0,
-        retreat_distance_m=0.01,
-        retreat_speed_mps=0.01,
-        monotonic_clock=lambda: 0.0,
-    )
-    return guard
+    return guarded_execution(state, driver, lambda: 0.0, pose(), force_policy=policy)
 
 
 def test_rotation_threshold_receives_angular_speed():
@@ -192,23 +80,10 @@ def test_rotation_self_load_below_angular_threshold_does_not_trigger_contact():
     guard = execution(state, driver, RecordingForcePolicy(threshold_n=5.0))
 
     guard.start(rotation_plan)
-    state.sample = HandForceSample(
-        received_at=0.1,
-        x_n=5.32,
-        y_n=2.0,
-        z_n=3.0,
-    )
-    guard.observe_force_sample(state.sample)
-    assert guard.poll().outcome is ArmMovementOutcome.RUNNING
-
-    state.sample = HandForceSample(
-        received_at=0.2,
-        x_n=5.32,
-        y_n=2.0,
-        z_n=3.0,
-    )
-    guard.observe_force_sample(state.sample)
-    assert guard.poll().outcome is ArmMovementOutcome.RUNNING
+    for received_at in (0.1, 0.2):
+        state.sample = HandForceSample(received_at, 5.32, 2.0, 3.0)
+        guard.observe_force_sample(state.sample)
+        assert guard.poll().outcome is ArmMovementOutcome.RUNNING
     assert driver.cancel_count == 0
     assert driver.stop_count == 0
 

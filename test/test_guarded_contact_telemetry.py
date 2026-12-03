@@ -1,103 +1,19 @@
 """Regression tests for fail-open guarded contact telemetry."""
 
-from copy import deepcopy
-
-from geometry_msgs.msg import PoseStamped
-
-from fault_detector_spot.manipulation.arm_force_baseline import (
-    ForceBaselineOutcome,
-    ForceBaselineUpdate,
-    HandForceBaseline,
-)
-from fault_detector_spot.manipulation.arm_movement_result import (
-    ArmMovementOutcome,
-    ArmMovementUpdate,
-)
+from fault_detector_spot.manipulation.arm_movement_result import ArmMovementOutcome
 from fault_detector_spot.manipulation.arm_state_source import HandForceSample
-from fault_detector_spot.manipulation.guarded_probe_execution import (
-    GuardedProbeExecution,
+from test_guarded_arm_movement_executor import (
+    ManualClock, FakeArmStateSource as ArmState, ImmediateBaseline as Baseline,
+    GoalDriver as Driver, execution as guarded_execution, plan, pose,
 )
-from fault_detector_spot.manipulation.probe_motion_planner import (
-    ProbeMotionPlan,
-)
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
-
-
-class ArmState:
-
-    def __init__(self):
-        self.sample = HandForceSample(
-            received_at=0.0,
-            x_n=1.0,
-            y_n=2.0,
-            z_n=3.0,
-        )
-        self.last_received_at = 0.0
-
-    def hand_force_sample(self):
-        return self.sample
-
-
-class Baseline:
-
-    def start(self):
-        return ForceBaselineUpdate(
-            ForceBaselineOutcome.READY,
-            "baseline ready",
-            HandForceBaseline(
-                x_n=1.0,
-                y_n=2.0,
-                z_n=3.0,
-                sample_count=10,
-                sample_span_sec=0.5,
-                maximum_component_span_n=0.1,
-                last_received_at=0.0,
-            ),
-        )
-
-    def poll(self):
-        raise AssertionError("baseline should already be ready")
-
-    def reset(self):
-        pass
 
 
 class Policy:
-
     consecutive_samples = 2
 
     @staticmethod
     def threshold_for(_speed):
         return 5.0
-
-
-class Driver:
-
-    def __init__(self):
-        self.cancel_count = 0
-
-    def start(self, _goal):
-        return ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "Goal sent",
-        )
-
-    def poll(self):
-        return ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "moving",
-        )
-
-    def cancel(self):
-        self.cancel_count += 1
 
 
 class Telemetry:
@@ -119,62 +35,10 @@ class Telemetry:
         self.observations.append(values)
 
 
-def pose(x):
-    value = PoseStamped()
-    value.header.frame_id = "body"
-    value.pose.position.x = x
-    value.pose.orientation.w = 1.0
-    return value
-
-
-def plan():
-    return ProbeMotionPlan(
-        duration_sec=2.0,
-        current_hand=pose(0.0),
-        target_hand=pose(0.01),
-        direction_x=1.0,
-        direction_y=0.0,
-        direction_z=0.0,
-        linear_speed_mps=0.005,
-        direction_frame="body",
-    )
-
-
 def execution(state, driver, clock, telemetry):
-    return GuardedProbeExecution(
-        arm_state_source=state,
-        force_baseline_sampler=Baseline(),
-        force_contact_policy=Policy(),
-        prepare_motion=lambda _plan: ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Plan ready"),
-        poll_preparation=lambda: ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Plan ready"),
-        start_motion=driver.start,
-        poll_goal=driver.poll,
-        cancel_goal=driver.cancel,
-        start_stop=lambda: ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "stop sent",
-        ),
-        poll_stop=lambda: ArmMovementUpdate(
-            ArmMovementOutcome.SUCCESS,
-            "stop accepted",
-        ),
-        current_hand_pose=lambda _frame: deepcopy(pose(0.004)),
-        build_motion_plan=lambda current, target, speed: (
-            current,
-            target,
-            speed,
-        ),
-        default_angular_speed_rad_s=0.5,
-        force_stale_timeout_sec=0.25,
-        hard_force_delta_limit_n=20.0,
-        stop_confirmation_linear_velocity_threshold_mps=0.01,
-        stop_confirmation_angular_velocity_threshold_rad_s=0.05,
-        stop_confirmation_stable_duration_sec=0.4,
-        stop_confirmation_timeout_sec=3.0,
-        retreat_distance_m=0.01,
-        retreat_speed_mps=0.01,
-        contact_telemetry=telemetry,
-        monotonic_clock=clock,
+    return guarded_execution(
+        state, driver, clock, pose(0.004),
+        force_policy=Policy(), contact_telemetry=telemetry,
     )
 
 

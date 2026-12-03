@@ -18,26 +18,13 @@ def policy():
     )
 
 
-def test_reference_linear_speed_reproduces_reference_threshold():
-    assert policy().threshold_for(0.005, 0.0) == pytest.approx(5.0)
-
-
-def test_reference_angular_speed_reproduces_reference_threshold():
-    assert policy().threshold_for(0.0, 0.5) == pytest.approx(5.0)
-
-
-def test_threshold_scales_continuously_with_linear_speed():
+@pytest.mark.parametrize("linear,angular", [(0.005, 0.0), (0.0, 0.5)],
+                         ids=["translation", "rotation"])
+def test_threshold_scales_continuously_around_reference_speed(linear, angular):
     contact = policy()
-
-    assert contact.threshold_for(0.0025, 0.0) == pytest.approx(4.0)
-    assert contact.threshold_for(0.0100, 0.0) == pytest.approx(7.0)
-
-
-def test_threshold_scales_continuously_with_angular_speed():
-    contact = policy()
-
-    assert contact.threshold_for(0.0, 0.25) == pytest.approx(4.0)
-    assert contact.threshold_for(0.0, 1.0) == pytest.approx(7.0)
+    assert contact.threshold_for(linear, angular) == pytest.approx(5.0)
+    assert contact.threshold_for(linear / 2, angular / 2) == pytest.approx(4.0)
+    assert contact.threshold_for(linear * 2, angular * 2) == pytest.approx(7.0)
 
 
 def test_combined_motion_uses_larger_normalized_speed():

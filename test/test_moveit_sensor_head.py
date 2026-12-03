@@ -221,56 +221,28 @@ def test_confirmed_stock_hand_restores_stock_jaw_without_mesh_download(
     assert head.advance("head_verify", wire(response)) is None
 
 
-def test_unchanged_custom_head_reuses_validated_geometry_without_copying(
-    head, mount, robot_description, monkeypatch,
+@pytest.mark.parametrize("stock", [False, True], ids=["custom-head", "stock-hand"])
+def test_unchanged_head_reuses_geometry_until_robot_description_changes(
+    head, mount, robot_description, monkeypatch, stock,
 ):
     validate_model = Mock(wraps=moveit_sensor_head.validate_sensor_head_model)
-    build_attachment = Mock(wraps=moveit_sensor_head.sensor_head_attachment)
+    builder_name = "stock_head_attachment" if stock else "sensor_head_attachment"
+    build_attachment = Mock(wraps=getattr(moveit_sensor_head, builder_name))
     monkeypatch.setattr(moveit_sensor_head, "validate_sensor_head_model", validate_model)
-    monkeypatch.setattr(moveit_sensor_head, "sensor_head_attachment", build_attachment)
-    response = attachment_response(mount.geometry)
+    monkeypatch.setattr(moveit_sensor_head, builder_name, build_attachment)
+    response = attachment_response(None, "") if stock else attachment_response(mount.geometry)
     download(head, read_model(head, robot_description, response), mount.data)
     expected = head.expected
 
-    # The helper still requires a fresh authoritative attachment and model read.
-    assert read_model(head, robot_description, response) is None
-
-    assert head.expected is expected
-    assert validate_model.call_count == 1
-    assert build_attachment.call_count == 1
-
-
-def test_stock_head_reuses_assets_until_robot_description_changes(
-    head, robot_description, monkeypatch,
-):
-    build_attachment = Mock(wraps=moveit_sensor_head.stock_head_attachment)
-    monkeypatch.setattr(moveit_sensor_head, "stock_head_attachment", build_attachment)
-    response = attachment_response(None, "")
-    assert read_model(head, robot_description, response) is None
-    expected = head.expected
-
+    # Cached assets still require a fresh authoritative attachment and model read.
     assert read_model(head, robot_description, response) is None
     assert head.expected is expected
     assert build_attachment.call_count == 1
+    if not stock:
+        assert validate_model.call_count == 1
 
     changed_description = robot_description.replace('name="spot"', 'name="updated_spot"')
     assert read_model(head, changed_description, response) is None
-    assert head.expected is not expected
-    assert build_attachment.call_count == 2
-
-
-def test_custom_head_rebuilds_when_robot_description_changes(
-    head, mount, robot_description, monkeypatch,
-):
-    build_attachment = Mock(wraps=moveit_sensor_head.sensor_head_attachment)
-    monkeypatch.setattr(moveit_sensor_head, "sensor_head_attachment", build_attachment)
-    response = attachment_response(mount.geometry)
-    download(head, read_model(head, robot_description, response), mount.data)
-    expected = head.expected
-
-    changed_description = robot_description.replace('name="spot"', 'name="updated_spot"')
-    assert read_model(head, changed_description, response) is None
-
     assert head.expected is not expected
     assert build_attachment.call_count == 2
 

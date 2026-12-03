@@ -79,10 +79,16 @@ def capture_joint_move(monkeypatch):
     return captured
 
 
+@pytest.fixture
+def executor():
+    return ArmMovementExecutor(
+        object(), result_timeout_sec=30.0, moveit_result_timeout_margin_sec=15.0,
+    )
+
+
 @pytest.mark.parametrize("scene_problem", [None, "Map session changed before dispatch"])
-def test_moveit_success_executes_returned_joint_trajectory(monkeypatch, scene_problem):
+def test_moveit_success_executes_returned_joint_trajectory(monkeypatch, scene_problem, executor):
     planned = trajectory()
-    executor = object.__new__(ArmMovementExecutor)
     executor._preparing_guarded_motion = False
     executor.moveit_arm_planner = SimpleNamespace(
         validate_prepared_scene=lambda: None,
@@ -93,9 +99,6 @@ def test_moveit_success_executes_returned_joint_trajectory(monkeypatch, scene_pr
         )
     )
     executor._moveit_cartesian_plan = SimpleNamespace(duration_sec=1.0)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
     submitted = {}
 
     def submit(goal_builder):
@@ -132,13 +135,8 @@ def test_moveit_success_executes_returned_joint_trajectory(monkeypatch, scene_pr
     ]
 
 
-def test_moveit_joint_goal_allows_position_only_trajectory(monkeypatch):
+def test_moveit_joint_goal_allows_position_only_trajectory(monkeypatch, executor):
     captured = capture_joint_move(monkeypatch)
-
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
 
     executor._build_moveit_joint_goal(
         trajectory(with_velocities=False)
@@ -147,28 +145,19 @@ def test_moveit_joint_goal_allows_position_only_trajectory(monkeypatch):
     assert captured["joint_velocities"] is None
 
 
-def test_moveit_joint_goal_rejects_partial_velocity_data(monkeypatch):
+def test_moveit_joint_goal_rejects_partial_velocity_data(monkeypatch, executor):
     planned = trajectory()
     planned.points[1].velocities = []
     capture_joint_move(monkeypatch)
 
     with pytest.raises(ValueError, match="velocities for every point"):
-        executor = object.__new__(ArmMovementExecutor)
-        executor._base_result_timeout_sec = 30.0
-        executor.result_timeout_sec = 30.0
-        executor.moveit_result_timeout_margin_sec = 15.0
         executor._build_moveit_joint_goal(planned)
 
 
-def test_zero_time_start_gets_lead_time_without_changing_segment_duration(monkeypatch):
+def test_zero_time_start_gets_lead_time_without_changing_segment_duration(monkeypatch, executor):
     planned = trajectory()
     planned.points[0].time_from_start.nanosec = 0
     captured = capture_joint_move(monkeypatch)
-
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
 
     executor._build_moveit_joint_goal(planned)
 
@@ -178,29 +167,21 @@ def test_zero_time_start_gets_lead_time_without_changing_segment_duration(monkey
 
 
 @pytest.mark.parametrize("seconds", [-1, float("nan"), float("inf")])
-def test_joint_goal_rejects_invalid_times(monkeypatch, seconds):
+def test_joint_goal_rejects_invalid_times(monkeypatch, seconds, executor):
     planned = trajectory()
     planned.points[0].time_from_start.sec = seconds
     capture_joint_move(monkeypatch)
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
     with pytest.raises(ValueError, match="finite and nonnegative"):
         executor._build_moveit_joint_goal(planned)
 
 
-def test_requested_duration_stretches_moveit_times_and_velocities(monkeypatch):
+def test_requested_duration_stretches_moveit_times_and_velocities(monkeypatch, executor):
     planned = trajectory()
     planned.points[0].time_from_start.sec = 0
     planned.points[0].time_from_start.nanosec = 0
     planned.points[1].time_from_start.sec = 1
     planned.points[1].time_from_start.nanosec = 0
     captured = capture_joint_move(monkeypatch)
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
 
     executor._build_moveit_joint_goal(
         planned,
@@ -214,12 +195,8 @@ def test_requested_duration_stretches_moveit_times_and_velocities(monkeypatch):
     ]
 
 
-def test_requested_duration_never_shortens_moveit_plan(monkeypatch):
+def test_requested_duration_never_shortens_moveit_plan(monkeypatch, executor):
     captured = capture_joint_move(monkeypatch)
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
 
     executor._build_moveit_joint_goal(
         trajectory(),
@@ -229,17 +206,13 @@ def test_requested_duration_never_shortens_moveit_plan(monkeypatch):
     assert captured["times"] == pytest.approx([0.5, 1.25])
 
 
-def test_long_moveit_trajectory_extends_result_timeout(monkeypatch):
+def test_long_moveit_trajectory_extends_result_timeout(monkeypatch, executor):
     planned = trajectory()
     planned.points[0].time_from_start.sec = 0
     planned.points[0].time_from_start.nanosec = 0
     planned.points[1].time_from_start.sec = 1
     planned.points[1].time_from_start.nanosec = 0
     capture_joint_move(monkeypatch)
-    executor = object.__new__(ArmMovementExecutor)
-    executor._base_result_timeout_sec = 30.0
-    executor.result_timeout_sec = 30.0
-    executor.moveit_result_timeout_margin_sec = 15.0
 
     executor._build_moveit_joint_goal(
         planned,

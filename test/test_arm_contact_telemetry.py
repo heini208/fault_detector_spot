@@ -113,6 +113,15 @@ def velocity_sample():
     )
 
 
+def observe(telemetry, *, elapsed_sec=0.1, **values):
+    return telemetry.observe(
+        movement_sequence=telemetry.begin_movement(), observed_at=5.0,
+        elapsed_sec=elapsed_sec, phase="moving", plan=plan(),
+        force_sample=force_sample(), force_baseline=force_baseline(),
+        force_delta=force_delta(), **values,
+    )
+
+
 def test_observation_captures_force_motion_and_joint_evidence():
     telemetry = ArmContactTelemetry(
         FakeArmStateSource(velocity_sample()),
@@ -120,18 +129,7 @@ def test_observation_captures_force_motion_and_joint_evidence():
         raw_logging_enabled=False,
     )
 
-    sequence = telemetry.begin_movement()
-    observation = telemetry.observe(
-        movement_sequence=sequence,
-        observed_at=5.0,
-        elapsed_sec=0.4,
-        phase="moving",
-        plan=plan(),
-        force_sample=force_sample(),
-        force_baseline=force_baseline(),
-        force_delta=force_delta(),
-        current_hand=pose(0.04, y=0.03, yaw=0.1),
-    )
+    observation = observe(telemetry, elapsed_sec=0.4, current_hand=pose(0.04, y=0.03, yaw=0.1))
 
     assert observation.movement_sequence == 1
     assert observation.elapsed_sec == pytest.approx(0.4)
@@ -165,16 +163,7 @@ def test_missing_optional_motion_samples_do_not_block_force_observation():
         raw_logging_enabled=False,
     )
 
-    observation = telemetry.observe(
-        movement_sequence=telemetry.begin_movement(),
-        observed_at=5.0,
-        elapsed_sec=0.2,
-        phase="moving",
-        plan=plan(),
-        force_sample=force_sample(),
-        force_baseline=force_baseline(),
-        force_delta=force_delta(),
-    )
+    observation = observe(telemetry, elapsed_sec=0.2)
 
     assert observation.current_hand_position_m is None
     assert observation.current_hand_orientation_xyzw is None
@@ -201,16 +190,7 @@ def test_raw_logging_can_be_disabled(tmp_path):
         raw_logging_enabled=False,
     )
 
-    telemetry.observe(
-        movement_sequence=telemetry.begin_movement(),
-        observed_at=5.0,
-        elapsed_sec=0.1,
-        phase="moving",
-        plan=plan(),
-        force_sample=force_sample(),
-        force_baseline=force_baseline(),
-        force_delta=force_delta(),
-    )
+    observe(telemetry)
 
     assert telemetry.raw_log_path is None
     assert not list(tmp_path.iterdir())
@@ -224,16 +204,7 @@ def test_raw_logging_writes_self_describing_jsonl(tmp_path):
         raw_log_root=tmp_path,
     )
 
-    telemetry.observe(
-        movement_sequence=telemetry.begin_movement(),
-        observed_at=5.0,
-        elapsed_sec=0.1,
-        phase="moving",
-        plan=plan(),
-        force_sample=force_sample(),
-        force_baseline=force_baseline(),
-        force_delta=force_delta(),
-    )
+    observe(telemetry)
     telemetry.close()
 
     log_path = telemetry.raw_log_path
@@ -256,16 +227,7 @@ def test_raw_logging_failure_is_fail_open(tmp_path):
         raw_log_root=blocker / "contact_telemetry",
     )
 
-    observation = telemetry.observe(
-        movement_sequence=telemetry.begin_movement(),
-        observed_at=5.0,
-        elapsed_sec=0.1,
-        phase="moving",
-        plan=plan(),
-        force_sample=force_sample(),
-        force_baseline=force_baseline(),
-        force_delta=force_delta(),
-    )
+    observation = observe(telemetry)
 
     assert observation is telemetry.latest_observation()
     assert telemetry.observation_count == 1

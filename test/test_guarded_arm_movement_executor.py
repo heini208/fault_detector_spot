@@ -216,6 +216,7 @@ def execution(
     start_retreat=None,
     prepare_motion=None,
     poll_preparation=None,
+    contact_telemetry=None,
 ):
     def prepared(*_args):
         return ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Plan ready")
@@ -229,6 +230,7 @@ def execution(
             else FixedForcePolicy()
         ),
         contact_evidence_analyzer=contact_evidence_analyzer,
+        contact_telemetry=contact_telemetry,
         start_motion=driver.start,
         prepare_motion=prepare_motion or prepared,
         poll_preparation=poll_preparation or prepared,
@@ -614,34 +616,7 @@ def test_primary_success_finishes_without_arm_stop():
     assert not guard.active
 
 
-def test_stale_force_cancels_and_finishes_after_arm_stop_confirmation():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
-
-    guard.start(plan)
-    clock.now = 0.25
-    stopping = guard.poll()
-
-    assert stopping.outcome is ArmMovementOutcome.RUNNING
-    assert driver.cancel_count == 1
-    assert driver.started_goals[-1] == ("arm_stop", 1)
-
-    driver.stop_updates.append(
-        ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Stopped")
-    )
-    settling = guard.poll()
-
-    assert settling.outcome is ArmMovementOutcome.RUNNING
-    failed = confirm_physical_stop(guard, state, clock, 0.3)
-
-    assert failed.outcome is ArmMovementOutcome.FORCE_STALE
-    assert "physical stop confirmed" in failed.detail
-    assert not guard.active
-
-
-def test_stop_confirmation_requires_new_post_acceptance_samples():
+def test_stale_force_stop_requires_new_post_acceptance_samples():
     clock = ManualClock()
     state = FakeArmStateSource()
     driver = GoalDriver()
@@ -650,6 +625,8 @@ def test_stop_confirmation_requires_new_post_acceptance_samples():
     guard.start(plan)
     clock.now = 0.25
     assert guard.poll().outcome is ArmMovementOutcome.RUNNING
+    assert driver.cancel_count == 1
+    assert driver.started_goals[-1] == ("arm_stop", 1)
     driver.stop_updates.append(
         ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Stopped")
     )
@@ -668,6 +645,8 @@ def test_stop_confirmation_requires_new_post_acceptance_samples():
 
     assert finished.outcome is ArmMovementOutcome.FORCE_STALE
     assert "physical stop confirmed" in finished.detail
+
+    assert not guard.active
 
 
 def test_stop_confirmation_motion_resets_stability_before_retreat():
@@ -758,74 +737,42 @@ def test_explicit_threshold_override_replaces_generic_policy():
     assert driver.started_goals[-1] == ("arm_stop", 1)
 
 
-def test_hard_force_limit_stops_on_first_fresh_sample():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
-
-    assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
-
-    clock.now = 0.1
-    state.sample = HandForceSample(0.1, -20.0, 2.0, 3.0)
-    update = guard.observe_force_sample(state.sample)
-
-    assert update.outcome is ArmMovementOutcome.RUNNING
-    assert driver.cancel_count == 1
-    assert driver.stop_count == 1
-    assert guard._force_contact_count == 0
-
-
-def test_hard_force_limit_is_not_suppressed_by_self_motion():
+@pytest.mark.parametrize("self_motion", [False, True])
+def test_hard_force_limit_stops_on_first_sample_even_during_self_motion(self_motion):
     clock = ManualClock()
     state = FakeArmStateSource()
     driver = GoalDriver()
     current = {"pose": pose(0.0)}
     guard = execution(state, driver, clock, lambda: current["pose"])
-
     assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
 
     clock.now = 0.1
-    current["pose"] = pose(0.01)
-    current["pose"].pose.position.y = 0.01
+    if self_motion:
+        current["pose"] = pose(0.01)
+        current["pose"].pose.position.y = 0.01
     state.sample = HandForceSample(0.1, -20.0, 2.0, 3.0)
-    guard.observe_force_sample(state.sample)
+    update = guard.observe_force_sample(state.sample)
 
-    assert driver.cancel_count == 1
-    assert driver.stop_count == 1
+    assert update.outcome is ArmMovementOutcome.RUNNING
+    assert driver.cancel_count == driver.stop_count == 1
+    assert guard._force_contact_count == 0
     assert guard._self_motion_suppression_count == 0
 
 
-def test_large_sideways_force_does_not_trigger_directional_contact():
+@pytest.mark.parametrize("force", [(1.0, 21.0, 3.0), (8.0, 2.0, 3.0)],
+                         ids=["sideways", "with-travel"])
+def test_nonopposing_force_does_not_trigger_contact(force):
     clock = ManualClock()
     state = FakeArmStateSource()
     driver = GoalDriver()
     guard = execution(state, driver, clock, pose(0.0))
-
     assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
 
-    state.sample = HandForceSample(0.1, 1.0, 21.0, 3.0)
+    state.sample = HandForceSample(0.1, *force)
     guard.observe_force_sample(state.sample)
-    update = guard.poll()
 
-    assert update.outcome is ArmMovementOutcome.RUNNING
-    assert driver.cancel_count == 0
-
-
-def test_force_in_commanded_direction_is_not_obstacle_contact():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
-
-    assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
-
-    state.sample = HandForceSample(0.1, 8.0, 2.0, 3.0)
-    guard.observe_force_sample(state.sample)
-    update = guard.poll()
-
-    assert update.outcome is ArmMovementOutcome.RUNNING
-    assert driver.cancel_count == 0
+    assert guard.poll().outcome is ArmMovementOutcome.RUNNING
+    assert driver.cancel_count == driver.stop_count == 0
 
 
 def test_sustained_high_off_axis_self_motion_is_suppressed():

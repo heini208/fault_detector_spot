@@ -1,5 +1,7 @@
 """Focused tests for stationary force baseline acquisition."""
 
+import pytest
+
 from fault_detector_spot.manipulation.arm_force_baseline import (
     ForceBaselineOutcome,
     ForceBaselineSampler,
@@ -111,42 +113,23 @@ def test_unstable_candidate_resets_and_can_recover():
     assert ready.baseline.sample_span_sec == 0.2
 
 
-def test_missing_force_field_reports_unavailable_after_timeout():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    state.sample = None
-    sampler = ForceBaselineSampler(
-        state,
-        minimum_samples=3,
-        minimum_span_sec=0.2,
-        timeout_sec=0.5,
-        monotonic_clock=clock,
-    )
-
-    sampler.start()
-    clock.now = 0.5
-    failed = sampler.poll()
-
-    assert failed.outcome is ForceBaselineOutcome.FORCE_UNAVAILABLE
-
-
-def test_stale_manipulator_state_reports_force_stale():
+@pytest.mark.parametrize("stale,outcome", [
+    (False, ForceBaselineOutcome.FORCE_UNAVAILABLE),
+    (True, ForceBaselineOutcome.FORCE_STALE),
+])
+def test_baseline_failure_distinguishes_missing_force_from_stale_state(stale, outcome):
     clock = ManualClock()
     state = FakeArmStateSource()
     sampler = ForceBaselineSampler(
-        state,
-        minimum_samples=3,
-        minimum_span_sec=0.2,
-        timeout_sec=0.5,
-        monotonic_clock=clock,
+        state, minimum_samples=3, minimum_span_sec=0.2,
+        timeout_sec=0.5, monotonic_clock=clock,
     )
 
     sampler.start()
-    state.stale = True
+    state.stale = stale
     clock.now = 0.5
-    failed = sampler.poll()
 
-    assert failed.outcome is ForceBaselineOutcome.FORCE_STALE
+    assert sampler.poll().outcome is outcome
 
 
 def test_baseline_ignores_force_received_before_acquisition_started():
