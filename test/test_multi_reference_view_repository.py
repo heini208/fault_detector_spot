@@ -86,18 +86,17 @@ def make_capture(slot_index, camera_id, nanosec):
     )
 
 
-def test_save_and_reload_three_reference_views(tmp_path):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
-    repository.save_reference_views(
-        "motor_a",
-        "magnetic_scan",
-        [
-            make_capture(0, "frontleft", 100),
-            make_capture(1, "hand", 200),
-            make_capture(2, "back", 300),
-        ],
-    )
+@pytest.fixture
+def repository(tmp_path):
+    owner = MultiReferenceViewRepository(tmp_path)
+    owner.object_repository.create(make_object())
+    return owner
+
+
+def test_save_and_reload_camera_specific_reference_views(repository, tmp_path):
+    captures = [make_capture(0, "frontleft", 100), make_capture(1, "hand", 200), make_capture(2, "back", 300)]
+    captures[1].reference_tag.pose.header.stamp.nanosec = 51
+    repository.save_reference_views("motor_a", "magnetic_scan", captures)
 
     loaded = repository.load_reference_views(
         "motor_a",
@@ -122,6 +121,7 @@ def test_save_and_reload_three_reference_views(tmp_path):
         ("slot2_hand", "hand", 1),
         ("slot3_back", "back", 2),
     ]
+    assert [item.reference_tag.pose.header.stamp.nanosec for item in loaded] == [50, 51, 50]
     assert all(item.reference_view.reference_dataset_path for item in loaded)
     routine_root = (
         tmp_path
@@ -132,50 +132,9 @@ def test_save_and_reload_three_reference_views(tmp_path):
     assert not (routine_root / "reference_views.yaml").exists()
 
 
-def test_replacement_removes_old_camera_directories(tmp_path):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
-    repository.save_reference_views(
-        "motor_a",
-        "magnetic_scan",
-        [make_capture(0, "hand", 100)],
-    )
-    repository.save_reference_views(
-        "motor_a",
-        "magnetic_scan",
-        [make_capture(1, "right", 200)],
-    )
-
-    loaded = repository.load_reference_views(
-        "motor_a",
-        "magnetic_scan",
-    )
-    assert [(item.slot_index, item.camera_id) for item in loaded] == [
-        (1, "right")
-    ]
-    routine_root = (
-        tmp_path
-        / "motor_a"
-        / "reference_datasets"
-        / "magnetic_scan"
-    )
-    dataset_directories = [
-        child.name for child in routine_root.iterdir() if child.is_dir()
-    ]
-    assert len(dataset_directories) == 1
-    view_directories = [
-        child.name
-        for child in (routine_root / dataset_directories[0]).iterdir()
-        if child.is_dir()
-    ]
-    assert view_directories == ["slot2_right"]
 
 
-def test_recapture_preserves_probe_geometry_and_clears_provenance(
-    tmp_path,
-):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
+def test_recapture_replaces_datasets_but_preserves_probe_geometry(repository, tmp_path):
     repository.save_reference_views(
         "motor_a",
         "magnetic_scan",
@@ -183,8 +142,6 @@ def test_recapture_preserves_probe_geometry_and_clears_provenance(
     )
     definition = repository.object_repository.load("motor_a")
     routine = definition.get_routine("magnetic_scan")
-    safe_approach_pose = PoseData.identity()
-    safe_approach_pose.position.x = 0.30
     aligned_pose = PoseData.identity()
     aligned_pose.position.x = 0.08
     original_probe = ProbePoint(
@@ -205,7 +162,7 @@ def test_recapture_preserves_probe_geometry_and_clears_provenance(
     stored = repository.save_reference_views(
         "motor_a",
         "magnetic_scan",
-        [make_capture(0, "hand", 200)],
+        [make_capture(1, "right", 200)],
     )
 
     stored_probe = stored.get_routine(
@@ -216,14 +173,16 @@ def test_recapture_preserves_probe_geometry_and_clears_provenance(
         reference_pixel=None,
         reference_view_id=None,
     )
+    loaded = repository.load_reference_views("motor_a", "magnetic_scan")
+    assert [(item.slot_index, item.camera_id) for item in loaded] == [(1, "right")]
+    routine_root = tmp_path / "motor_a" / "reference_datasets" / "magnetic_scan"
+    capture_sets = [child for child in routine_root.iterdir() if child.is_dir()]
+    capture_set, = capture_sets
+    assert [child.name for child in capture_set.iterdir() if child.is_dir()] == ["slot2_right"]
 
 
-def test_failed_object_update_preserves_previous_complete_set(
-    tmp_path,
-    monkeypatch,
-):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
+
+def test_failed_object_update_preserves_previous_complete_set(repository, tmp_path, monkeypatch):
     repository.save_reference_views(
         "motor_a",
         "magnetic_scan",
@@ -264,9 +223,7 @@ def test_failed_object_update_preserves_previous_complete_set(
     assert "000000100" in capture_sets[0]
 
 
-def test_reload_rejects_calibration_metadata_mismatch(tmp_path):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
+def test_reload_rejects_calibration_metadata_mismatch(repository, tmp_path):
     definition = repository.save_reference_views(
         "motor_a",
         "magnetic_scan",
@@ -295,35 +252,9 @@ def test_reload_rejects_calibration_metadata_mismatch(tmp_path):
         )
 
 
-def test_save_allows_camera_specific_tag_observations(
-    tmp_path,
-):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
-    first = make_capture(0, "frontleft", 100)
-    second = make_capture(1, "hand", 200)
-    second.reference_tag.pose.header.stamp.nanosec = 51
-
-    repository.save_reference_views(
-        "motor_a",
-        "magnetic_scan",
-        [first, second],
-    )
-
-    loaded = repository.load_reference_views(
-        "motor_a",
-        "magnetic_scan",
-    )
-
-    assert [
-        capture.reference_tag.pose.header.stamp.nanosec
-        for capture in loaded
-    ] == [50, 51]
 
 
-def test_selected_view_load_does_not_read_other_datasets(tmp_path):
-    repository = MultiReferenceViewRepository(tmp_path)
-    repository.object_repository.create(make_object())
+def test_selected_view_load_does_not_read_other_datasets(repository, tmp_path):
     definition = repository.save_reference_views(
         "motor_a", "magnetic_scan",
         [make_capture(0, "hand", 100), make_capture(1, "back", 200)],

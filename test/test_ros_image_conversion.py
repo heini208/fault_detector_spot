@@ -25,40 +25,16 @@ def make_image(encoding, data, width=2, height=1, step=None):
     return image
 
 
-def test_rgb8_conversion_preserves_pixel_channels():
-    """RGB bytes retain their channel meaning in the Qt image."""
-    image = make_image(
-        "rgb8",
-        [255, 0, 0, 0, 255, 0],
-    )
-
+@pytest.mark.parametrize("encoding, data, expected", [
+    ("rgb8", [255, 0, 0, 0, 255, 0], [(255, 0, 0), (0, 255, 0)]),
+    ("bgr8", [0, 0, 255, 255, 0, 0], [(255, 0, 0), (0, 0, 255)]),
+])
+def test_conversion_preserves_channel_meaning_and_owns_image_storage(encoding, data, expected):
+    image = make_image(encoding, data)
     converted = ros_image_to_qimage(image)
-
-    assert converted.pixelColor(0, 0) == QColor(255, 0, 0)
-    assert converted.pixelColor(1, 0) == QColor(0, 255, 0)
-
-
-def test_bgr8_conversion_swaps_red_and_blue_channels():
-    """BGR camera bytes are displayed with correct RGB colors."""
-    image = make_image(
-        "bgr8",
-        [0, 0, 255, 255, 0, 0],
-    )
-
-    converted = ros_image_to_qimage(image)
-
-    assert converted.pixelColor(0, 0) == QColor(255, 0, 0)
-    assert converted.pixelColor(1, 0) == QColor(0, 0, 255)
-
-
-def test_conversion_copies_message_storage():
-    """The Qt image remains valid after the ROS message changes."""
-    image = make_image("rgb8", [255, 0, 0, 0, 255, 0])
-    converted = ros_image_to_qimage(image)
-
     image.data = bytes([0] * 6)
 
-    assert converted.pixelColor(0, 0) == QColor(255, 0, 0)
+    assert [converted.pixelColor(x, 0) for x in range(2)] == [QColor(*rgb) for rgb in expected]
 
 
 @pytest.mark.parametrize(

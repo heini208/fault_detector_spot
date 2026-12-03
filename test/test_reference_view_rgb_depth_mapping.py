@@ -105,13 +105,19 @@ def test_half_pixel_projection_rounds_consistently_outward():
         )
 
 
-def test_projection_uses_mapped_and_sampled_depth_coordinates():
+@pytest.mark.parametrize("raw_intrinsics", [
+    None, [50.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 1.0],
+], ids=["matching-calibration", "processed-projection-differs-from-raw"])
+def test_projection_uses_mapped_sampled_coordinates_and_processed_calibration(raw_intrinsics):
     values = [0.0] * 12
     values[2 * 4 + 3] = 2.0
+    depth_info = make_camera_info(4, 3, focal_length=100.0)
+    if raw_intrinsics is not None:
+        depth_info.k = raw_intrinsics
     result = project_reference_pixel(
         ImagePoint(u=6, v=4),
         make_depth(values, 4, 3),
-        make_camera_info(4, 3, focal_length=100.0),
+        depth_info,
         rgb_size=(8, 6),
         rgb_camera_info=make_camera_info(8, 6, focal_length=200.0),
         search_radius_px=0,
@@ -122,6 +128,7 @@ def test_projection_uses_mapped_and_sampled_depth_coordinates():
     assert result.sampled_pixel == ImagePoint(u=3, v=2)
     assert result.point_camera.x == pytest.approx(0.03)
     assert result.point_camera.y == pytest.approx(0.02)
+    assert result.point_camera.z == pytest.approx(2.0)
 
 
 def test_nearby_depth_hole_uses_actual_sample_ray():

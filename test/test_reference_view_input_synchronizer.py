@@ -3,6 +3,7 @@
 import math
 
 import pytest
+from sensor_msgs.msg import CameraInfo, Image
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.qos import DurabilityPolicy, ReliabilityPolicy, qos_profile_sensor_data
 
@@ -66,7 +67,7 @@ def make_synchronizer(
     return synchronizer, node
 
 
-def test_configures_raw_images_and_both_calibrations():
+def test_subscriptions_cover_both_images_and_calibrations_with_suitable_qos():
     synchronizer, node = make_synchronizer()
 
     assert [subscription.topic for subscription in node.subscriptions] == [
@@ -77,10 +78,6 @@ def test_configures_raw_images_and_both_calibrations():
     ]
     assert synchronizer.rgb_subscription is node.subscriptions[0]
     assert synchronizer.depth_subscription is node.subscriptions[1]
-
-
-def test_rgb_requests_reliable_delivery_without_latched_history():
-    synchronizer, node = make_synchronizer()
 
     rgb_qos = synchronizer.rgb_subscription.qos_profile
     assert rgb_qos.reliability == ReliabilityPolicy.RELIABLE
@@ -116,28 +113,34 @@ def test_camera_callbacks_are_independent_of_default_group_and_other_cameras():
         default_group.ending_execution(unrelated)
 
 
-def test_collection_requires_explicit_begin():
+def test_collection_requires_begin_rejects_overlap_and_can_restart_after_cancel():
     synchronizer, _ = make_synchronizer()
-
     with pytest.raises(RuntimeError, match="No reference-view"):
         synchronizer.best_snapshot(1)
-
-
-def test_second_collection_cannot_start_while_active():
-    synchronizer, _ = make_synchronizer()
     synchronizer.begin_collection(1)
-
+    assert synchronizer.collection_active
     with pytest.raises(RuntimeError, match="already active"):
         synchronizer.begin_collection(1)
-
-
-def test_cancel_collection_releases_transaction():
-    synchronizer, _ = make_synchronizer()
-    synchronizer.begin_collection(1)
-
-    assert synchronizer.collection_active is True
+    diagnostics = synchronizer.collection_diagnostics(1)
+    assert "rgb_frames=0" in diagnostics
+    assert "depth_frames=0" in diagnostics
+    assert "valid_pair=no" in diagnostics
     synchronizer.cancel_collection()
-    assert synchronizer.collection_active is False
+    assert not synchronizer.collection_active
+    synchronizer.begin_collection(1)
+    assert synchronizer.collection_active
+
+
+@pytest.mark.parametrize("missing_topic", range(4), ids=["rgb", "depth", "rgb-info", "depth-info"])
+def test_collection_readiness_requires_each_image_and_calibration(missing_topic):
+    synchronizer, node = make_synchronizer()
+    messages = [Image(), Image(), CameraInfo(), CameraInfo()]
+    for index, (subscription, message) in enumerate(zip(node.subscriptions, messages)):
+        if index != missing_topic:
+            subscription.callback(message)
+    assert not synchronizer.ready_for_collection()
+    node.subscriptions[missing_topic].callback(messages[missing_topic])
+    assert synchronizer.ready_for_collection()
 
 
 @pytest.mark.parametrize(

@@ -51,15 +51,16 @@ def make_image(nanosec):
     return image
 
 
+@pytest.fixture
+def clock(monkeypatch):
+    value = [1_000_000_000]
+    monkeypatch.setattr(synchronizer_module.time, "monotonic_ns", lambda: value[0])
+    return value
+
+
 def test_collection_waits_one_second_then_selects_best_pair(
-    monkeypatch,
+    clock,
 ):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(
-        synchronizer_module.time,
-        "monotonic_ns",
-        lambda: clock[0],
-    )
     synchronizer = make_synchronizer()
     synchronizer.begin_collection(1)
     synchronizer._rgb_callback(make_image(100_000_000))
@@ -78,13 +79,7 @@ def test_collection_waits_one_second_then_selects_best_pair(
     assert snapshot[1].header.stamp.nanosec == 505_000_000
 
 
-def test_active_collection_retains_every_frame_in_window(monkeypatch):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(
-        synchronizer_module.time,
-        "monotonic_ns",
-        lambda: clock[0],
-    )
+def test_active_collection_retains_every_frame_in_window(clock):
     synchronizer = make_synchronizer()
     synchronizer.begin_collection(1)
 
@@ -100,14 +95,8 @@ def test_active_collection_retains_every_frame_in_window(monkeypatch):
 
 
 def test_collection_excludes_inputs_before_minimum_sequence(
-    monkeypatch,
+    clock,
 ):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(
-        synchronizer_module.time,
-        "monotonic_ns",
-        lambda: clock[0],
-    )
     synchronizer = make_synchronizer()
     synchronizer._rgb_callback(make_image(100_000_000))
     synchronizer._depth_callback(make_image(105_000_000))
@@ -121,13 +110,7 @@ def test_collection_excludes_inputs_before_minimum_sequence(
     assert snapshot[0].header.stamp.nanosec == 500_000_000
 
 
-def test_collection_freezes_after_window_end(monkeypatch):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(
-        synchronizer_module.time,
-        "monotonic_ns",
-        lambda: clock[0],
-    )
+def test_collection_freezes_after_window_end(clock):
     synchronizer = make_synchronizer()
     synchronizer.begin_collection(1)
     synchronizer._rgb_callback(make_image(100_000_000))
@@ -141,13 +124,7 @@ def test_collection_freezes_after_window_end(monkeypatch):
     assert snapshot[0].header.stamp.nanosec == 100_000_000
 
 
-def test_collection_freezes_both_calibrations_at_start(monkeypatch):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(
-        synchronizer_module.time,
-        "monotonic_ns",
-        lambda: clock[0],
-    )
+def test_collection_freezes_both_calibrations_at_start(clock):
     synchronizer = make_synchronizer()
     synchronizer._rgb_camera_info.k[0] = 100.0
     synchronizer._depth_camera_info.k[0] = 200.0
@@ -169,9 +146,7 @@ def test_collection_freezes_both_calibrations_at_start(monkeypatch):
     assert snapshot[3].k[0] == 200.0
 
 
-def test_waiting_collection_keeps_buffered_pair_and_prunes_stale(monkeypatch):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(synchronizer_module.time, 'monotonic_ns', lambda: clock[0])
+def test_waiting_collection_keeps_buffered_pair_and_prunes_stale(clock):
     synchronizer = make_synchronizer()
     synchronizer._rgb_callback(make_image(100_000_000))
     synchronizer._depth_callback(make_image(105_000_000))
@@ -180,9 +155,7 @@ def test_waiting_collection_keeps_buffered_pair_and_prunes_stale(monkeypatch):
     assert not synchronizer.fresh_pair_ready(12_000_000_000, 1.5)
 
 
-def test_waiting_collection_accepts_delayed_pair_and_retains_it_on_retry(monkeypatch):
-    clock = [1_000_000_000]
-    monkeypatch.setattr(synchronizer_module.time, 'monotonic_ns', lambda: clock[0])
+def test_waiting_collection_accepts_delayed_pair_and_retains_it_on_retry(clock):
     synchronizer = make_synchronizer()
     synchronizer.begin_collection(0, timeout_sec=3.0)
     clock[0] += 2_000_000_000

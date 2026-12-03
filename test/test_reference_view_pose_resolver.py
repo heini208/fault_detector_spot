@@ -91,14 +91,16 @@ class FakeTfBuffer:
         return deepcopy(self.camera_in_fixed)
 
 
-def test_resolves_camera_pose_relative_to_reference_tag():
+def test_capture_resolves_tag_relative_pose_at_independent_timestamps_without_mutating_inputs():
     """The saved pose is tag-to-camera, not odom-to-camera."""
     tf_buffer = FakeTfBuffer()
+    rgb_image, tag = make_rgb(), make_tag()
+    before = deepcopy((rgb_image, tag))
 
     reference_view = resolve_reference_view_pose(
         tf_buffer,
-        make_rgb(),
-        make_tag(),
+        rgb_image,
+        tag,
     )
 
     pose = reference_view.controlled_frame_pose_object
@@ -114,17 +116,6 @@ def test_resolves_camera_pose_relative_to_reference_tag():
     )
     assert reference_view.reference_dataset_path is None
 
-
-def test_uses_observation_and_rgb_timestamps_independently():
-    """Each TF request retains its own non-zero timestamp."""
-    tf_buffer = FakeTfBuffer()
-
-    resolve_reference_view_pose(
-        tf_buffer,
-        make_rgb(),
-        make_tag(),
-    )
-
     tag_request, camera_request = tf_buffer.requests
     assert tag_request[0].header.frame_id == "body"
     assert tag_request[0].header.stamp.sec == 10
@@ -139,22 +130,7 @@ def test_uses_observation_and_rgb_timestamps_independently():
     assert tag_request[1] == "odom"
     assert camera_request[1] == "odom"
 
-
-def test_resolution_does_not_modify_inputs():
-    """Temporary tag and image messages remain unchanged."""
-    rgb_image = make_rgb()
-    tag = make_tag()
-    rgb_before = deepcopy(rgb_image)
-    tag_before = deepcopy(tag)
-
-    resolve_reference_view_pose(
-        FakeTfBuffer(),
-        rgb_image,
-        tag,
-    )
-
-    assert rgb_image == rgb_before
-    assert tag == tag_before
+    assert (rgb_image, tag) == before
 
 
 @pytest.mark.parametrize(

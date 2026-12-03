@@ -105,22 +105,24 @@ def patch_pose_resolver(monkeypatch):
     )
 
 
-def test_old_fixed_frame_tag_anchor_is_accepted(monkeypatch):
+@pytest.fixture
+def capture(monkeypatch):
     patch_pose_resolver(monkeypatch)
+
+    def run(inputs, tags, *, now_ns=15_000_000_000, maximum_input_age_sec=1.5):
+        return capture_module.capture_reference_views(
+            FakeRepository(), [make_request(inputs)], object(), "object", "routine",
+            SimpleNamespace(nanoseconds=now_ns), 2, tags,
+            maximum_input_age_sec=maximum_input_age_sec,
+        )
+    return run
+
+
+def test_old_fixed_frame_tag_anchor_is_accepted(capture):
     inputs, tag = make_inputs(tag_sec=13)
     tag.pose.header.frame_id = "odom"
 
-    result = capture_module.capture_reference_views(
-        FakeRepository(),
-        [make_request(inputs)],
-        object(),
-        "object",
-        "routine",
-        SimpleNamespace(nanoseconds=15_100_000_000),
-        2,
-        [tag],
-        maximum_input_age_sec=5.0,
-    )
+    result = capture(inputs, [tag], now_ns=15_100_000_000, maximum_input_age_sec=5.0)
 
     assert result[0].reference_tag is tag
 
@@ -133,11 +135,10 @@ def test_old_fixed_frame_tag_anchor_is_accepted(monkeypatch):
     ],
 )
 def test_stale_camera_image_is_rejected(
-    monkeypatch,
+    capture,
     input_index,
     label,
 ):
-    patch_pose_resolver(monkeypatch)
     inputs, tag = make_inputs()
     inputs = list(inputs)
     inputs[input_index].header.stamp.sec = 13
@@ -146,75 +147,32 @@ def test_stale_camera_image_is_rejected(
         capture_module.ReferenceViewCaptureNotReady,
         match=label,
     ):
-        capture_module.capture_reference_views(
-            FakeRepository(),
-            [make_request(tuple(inputs))],
-            object(),
-            "object",
-            "routine",
-            SimpleNamespace(nanoseconds=15_000_000_000),
-            2,
-            [tag],
-            maximum_input_age_sec=1.5,
-        )
+        capture(tuple(inputs), [tag])
 
 
-def test_future_camera_image_is_rejected(monkeypatch):
-    patch_pose_resolver(monkeypatch)
+def test_future_camera_image_is_rejected(capture):
     inputs, tag = make_inputs(rgb_sec=16, tag_sec=15)
 
     with pytest.raises(ValueError, match="timestamp is in the future"):
-        capture_module.capture_reference_views(
-            FakeRepository(),
-            [make_request(inputs)],
-            object(),
-            "object",
-            "routine",
-            SimpleNamespace(nanoseconds=15_000_000_000),
-            2,
-            [tag],
-            maximum_input_age_sec=1.5,
-        )
+        capture(inputs, [tag])
 
 
 def test_closest_tag_is_selected_for_the_camera_triplet(
-    monkeypatch,
+    capture,
 ):
-    patch_pose_resolver(monkeypatch)
     inputs, older_tag = make_inputs(rgb_sec=15, tag_sec=14)
     _, closer_tag = make_inputs(rgb_sec=15, tag_sec=15)
 
-    result = capture_module.capture_reference_views(
-        FakeRepository(),
-        [make_request(inputs)],
-        object(),
-        "object",
-        "routine",
-        SimpleNamespace(nanoseconds=15_200_000_000),
-        2,
-        [older_tag, closer_tag],
-        maximum_input_age_sec=1.5,
-    )
+    result = capture(inputs, [older_tag, closer_tag], now_ns=15_200_000_000)
 
     assert result[0].reference_tag is closer_tag
 
 
 def test_latest_available_anchor_is_used_without_image_skew_gate(
-    monkeypatch,
+    capture,
 ):
-    patch_pose_resolver(monkeypatch)
     inputs, tag = make_inputs(rgb_sec=15, tag_sec=14)
 
-    result = capture_module.capture_reference_views(
-        FakeRepository(),
-        [make_request(inputs)],
-        object(),
-        "object",
-        "routine",
-        SimpleNamespace(nanoseconds=15_000_000_000),
-        2,
-        [tag],
-        maximum_input_age_sec=1.5,
-    )
+    result = capture(inputs, [tag])
 
     assert result[0].reference_tag is tag
