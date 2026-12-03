@@ -1,5 +1,6 @@
 """Validate tag tracking outside the behavior-tree process."""
 
+import pytest
 import tf2_ros
 from apriltag_msgs.msg import (
     AprilTagDetection,
@@ -20,8 +21,10 @@ from fault_detector_spot.sensing.observations.tag_observation_tracker import (
 class FakeTfBuffer:
     def __init__(self, transforms=None):
         self.transforms = transforms or {}
+        self.calls = []
 
     def lookup_transform(self, target_frame, source_frame, lookup_time):
+        self.calls.append((target_frame, source_frame, lookup_time.nanoseconds))
         value = self.transforms.get(source_frame)
         if value is None:
             raise tf2_ros.LookupException(source_frame)
@@ -67,18 +70,17 @@ def tag(tag_id, x):
 
 
 def test_base_tracker_uses_raw_stamp_and_filtered_geometry():
-    tracker = BaseTagObservationTracker(
-        FakeTfBuffer({
-            "fiducial_7": transform(20, 1.2),
-            "filtered_fiducial_7": transform(10, 1.0),
-        }),
-        max_age_sec=1.5,
-    )
+    buffer = FakeTfBuffer({
+        "fiducial_7": transform(20, 1.2),
+        "filtered_fiducial_7": transform(10, 1.0),
+    })
+    tracker = BaseTagObservationTracker(buffer, max_age_sec=1.5)
     tracker.receive_tf_frames(tf_message("fiducial_7"))
 
     observations = tracker.snapshot(Time(seconds=20.1))
 
     assert set(observations) == {7}
+    assert buffer.calls[-1] == ("body", "filtered_fiducial_7", 20_000_000_000)
     assert observations[7].pose.header.stamp.sec == 20
     assert observations[7].pose.pose.position.x == 1.0
 
@@ -103,22 +105,15 @@ def test_hand_tracker_retries_detection_until_tf_arrives():
     assert tracker.pending_tag_ids() == ()
 
 
-def test_hand_tracker_rejects_nonzero_hamming_detection():
-    tracker = HandTagObservationTracker(
-        FakeTfBuffer({"tag36h11:7": transform(10, 2.0)}),
-    )
-    tracker.receive_detections(detection_message(hamming=1))
-
-    assert tracker.pending_tag_ids() == ()
-    assert tracker.snapshot(Time(seconds=10.2)) == {}
-
-
-def test_hand_tracker_rejects_low_decision_margin_detection():
+@pytest.mark.parametrize("detection", [
+    {"hamming": 1}, {"decision_margin": 20.0},
+], ids=["corrected-bits", "low-margin"])
+def test_hand_tracker_rejects_unreliable_detection(detection):
     tracker = HandTagObservationTracker(
         FakeTfBuffer({"tag36h11:7": transform(10, 2.0)}),
         min_decision_margin=40.0,
     )
-    tracker.receive_detections(detection_message(decision_margin=20.0))
+    tracker.receive_detections(detection_message(**detection))
 
     assert tracker.pending_tag_ids() == ()
     assert tracker.snapshot(Time(seconds=10.2)) == {}
@@ -147,18 +142,3 @@ def test_base_observation_has_priority_over_hand_fallback():
     assert set(observations) == {7, 8}
     assert observations[7].pose.pose.position.x == 1.0
     assert observations[8].pose.pose.position.x == 3.0
-
-
-def test_base_tracker_requests_filtered_geometry_at_raw_capture_time():
-    class TimestampCheckingBuffer:
-        def lookup_transform(self, target_frame, source_frame, lookup_time):
-            if source_frame == "fiducial_7":
-                return transform(20, 1.2)
-            assert lookup_time.nanoseconds == 20_000_000_000
-            return transform(20, 1.0)
-
-    tracker = BaseTagObservationTracker(TimestampCheckingBuffer(), max_age_sec=1.5)
-    tracker.receive_tf_frames(tf_message("fiducial_7"))
-    observations = tracker.snapshot(Time(seconds=20.1))
-    assert observations[7].pose.header.stamp.sec == 20
-    assert observations[7].pose.pose.position.x == 1.0

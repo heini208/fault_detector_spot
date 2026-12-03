@@ -52,10 +52,16 @@ def observation(
     return value
 
 
-def test_requires_multiple_unique_post_boundary_samples():
+def test_only_distinct_post_boundary_observations_can_complete_stability_window():
     tracker = StableTagObservationTracker(config())
+    assert tracker.update(observation(9.9), 10.0) is None
+    assert tracker.update(observation(10.0), 10.0) is None
+    assert tracker.sample_count == 0
 
-    assert tracker.update(observation(10.1), 10.0) is None
+    sample = observation(10.1)
+    for _ in range(3):
+        assert tracker.update(sample, 10.0) is None
+    assert tracker.sample_count == 1
     assert tracker.update(observation(10.2), 10.0) is None
     accepted = tracker.update(observation(10.3), 10.0)
 
@@ -76,49 +82,21 @@ def test_default_yaw_span_accepts_reported_variation_but_rejects_larger_jump():
     ) is None
 
 
-def test_republished_same_camera_observation_does_not_count_again():
+def test_position_jump_restarts_window_and_preserves_reason_until_new_observation():
     tracker = StableTagObservationTracker(config())
-    sample = observation(10.1)
-
-    assert tracker.update(sample, 10.0) is None
-    assert tracker.update(sample, 10.0) is None
-    assert tracker.update(sample, 10.0) is None
-    assert tracker.sample_count == 1
-
-
-def test_boundary_and_pre_boundary_samples_are_rejected():
-    tracker = StableTagObservationTracker(config())
-
-    assert tracker.update(observation(9.9), 10.0) is None
-    assert tracker.update(observation(10.0), 10.0) is None
-    assert tracker.sample_count == 0
-
-
-def test_unstable_position_restarts_window_from_latest_sample():
-    tracker = StableTagObservationTracker(config())
-
     tracker.update(observation(10.1, x=1.0), 10.0)
     tracker.update(observation(10.2, x=1.005), 10.0)
-    assert tracker.update(observation(10.3, x=1.1), 10.0) is None
+    jump = observation(10.3, x=1.1)
+
+    assert tracker.update(jump, 10.0) is None
     assert tracker.sample_count == 1
-
-    assert tracker.update(observation(10.4, x=1.101), 10.0) is None
-    assert (
-        tracker.update(observation(10.5, x=1.102), 10.0)
-        is not None
-    )
-
-
-def test_rejection_detail_survives_repeated_cached_observation():
-    tracker = StableTagObservationTracker(config())
-    tracker.update(observation(10.1), 10.0)
-    tracker.update(observation(10.2), 10.0)
-    tracker.update(observation(10.3, x=1.1), 10.0)
     assert "Pose variation in body" in tracker.detail
     assert "0.1000 m" in tracker.detail
     detail = tracker.detail
-    tracker.update(observation(10.3, x=1.1), 10.0)
+    assert tracker.update(jump, 10.0) is None
     assert tracker.detail == detail
+    assert tracker.update(observation(10.4, x=1.101), 10.0) is None
+    assert tracker.update(observation(10.5, x=1.102), 10.0) is not None
 
 
 def test_unstable_yaw_restarts_window():
@@ -164,30 +142,15 @@ def test_new_settle_boundary_discards_previous_samples():
     )
 
 
-def test_tag_identity_change_resets_stability_window():
+@pytest.mark.parametrize("tag_id, frame_id", [(8, "body"), (7, "other")], ids=["tag", "frame"])
+def test_changed_reference_resets_stability_window(tag_id, frame_id):
     tracker = StableTagObservationTracker(config())
-
     tracker.update(observation(10.1), 10.0)
     tracker.update(observation(10.2), 10.0)
-    changed = observation(10.3)
-    changed.id = 8
+    changed = observation(10.3, frame_id=frame_id)
+    changed.id = tag_id
 
     assert tracker.update(changed, 10.0) is None
-    assert tracker.sample_count == 1
-
-
-def test_frame_change_resets_stability_window():
-    tracker = StableTagObservationTracker(config())
-
-    tracker.update(observation(10.1), 10.0)
-    tracker.update(observation(10.2), 10.0)
-    assert (
-        tracker.update(
-            observation(10.3, frame_id="other"),
-            10.0,
-        )
-        is None
-    )
     assert tracker.sample_count == 1
 
 

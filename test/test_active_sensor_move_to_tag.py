@@ -113,9 +113,10 @@ def resolver(transformer):
     return geometry
 
 
-def test_tag_command_returns_requested_probe_pose_not_hand_pose():
+@pytest.mark.parametrize("sensor_id", ["hall_probe", "hand"])
+def test_tag_command_returns_requested_probe_pose_without_applying_mount_offset(sensor_id):
     transformer = FakeTransformer()
-    goal = target_command("hall_probe").compute_goal_pose(transformer)
+    goal = target_command(sensor_id).compute_goal_pose(transformer)
 
     assert goal.header.frame_id == "body"
     assert goal.pose.position.x == pytest.approx(1.0)
@@ -131,29 +132,7 @@ def test_tag_command_returns_requested_probe_pose_not_hand_pose():
     )
 
 
-def test_bare_hand_and_sensor_commands_share_probe_target_geometry():
-    transformer = FakeTransformer()
-
-    sensor_goal = target_command("hall_probe").compute_goal_pose(
-        transformer
-    )
-    hand_goal = target_command("hand").compute_goal_pose(transformer)
-
-    assert sensor_goal.pose.position.x == pytest.approx(
-        hand_goal.pose.position.x
-    )
-    assert sensor_goal.pose.position.y == pytest.approx(
-        hand_goal.pose.position.y
-    )
-    assert sensor_goal.pose.orientation.z == pytest.approx(
-        hand_goal.pose.orientation.z
-    )
-    assert sensor_goal.pose.orientation.w == pytest.approx(
-        hand_goal.pose.orientation.w
-    )
-
-
-def test_relative_to_tag_keeps_orientation_offset_local_to_tag():
+def test_relative_to_tag_keeps_local_offset_then_points_probe_x_along_tag_negative_z():
     transformer = FakeTransformer()
     command = tag_alias_command(OrientationModes.TAG_ORIENTATION.value)
 
@@ -166,6 +145,13 @@ def test_relative_to_tag_keeps_orientation_offset_local_to_tag():
     assert command.offset.pose.orientation.y == pytest.approx(0.0)
     assert command.offset.pose.orientation.z == pytest.approx(0.0)
     assert command.offset.pose.orientation.w == pytest.approx(1.0)
+
+    goal = command.compute_goal_pose(transformer)
+    half_yaw = math.radians(25.0) * 0.5
+    assert goal.pose.orientation.x == pytest.approx(0.0, abs=1e-12)
+    assert goal.pose.orientation.y == pytest.approx(0.0, abs=1e-12)
+    assert goal.pose.orientation.z == pytest.approx(math.sin(half_yaw))
+    assert goal.pose.orientation.w == pytest.approx(math.cos(half_yaw))
 
 
 def test_custom_zero_orientation_still_uses_tag_heading():
@@ -187,20 +173,3 @@ def test_custom_zero_orientation_still_uses_tag_heading():
     assert command.offset.pose.orientation.w == pytest.approx(
         math.cos(half_yaw)
     )
-
-
-def test_relative_to_tag_points_probe_positive_x_along_tag_negative_z():
-    transformer = FakeTransformer()
-    command = tag_alias_command(OrientationModes.TAG_ORIENTATION.value)
-
-    assert resolver(
-        transformer
-    ).resolve_and_transform_offset_if_tag(command)
-    goal = command.compute_goal_pose(transformer)
-
-    half_yaw = math.radians(25.0) * 0.5
-
-    assert goal.pose.orientation.x == pytest.approx(0.0, abs=1e-12)
-    assert goal.pose.orientation.y == pytest.approx(0.0, abs=1e-12)
-    assert goal.pose.orientation.z == pytest.approx(math.sin(half_yaw))
-    assert goal.pose.orientation.w == pytest.approx(math.cos(half_yaw))

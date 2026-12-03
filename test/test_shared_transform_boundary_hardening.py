@@ -63,27 +63,16 @@ def test_pose_data_to_pose_validates_source_data():
         pose_data_to_pose(data)
 
 
-def test_matrix_to_pose_rejects_invalid_homogeneous_row():
+@pytest.mark.parametrize("index, value, message", [
+    ((3, 0), 0.1, "homogeneous row"),
+    ((0, 0), 2.0, "not orthonormal"),
+    ((0, 0), -1.0, "not proper"),
+], ids=["invalid-homogeneous-row", "scaled-rotation", "reflection"])
+def test_matrix_to_pose_requires_a_rigid_transform(index, value, message):
     matrix = np.eye(4)
-    matrix[3, 0] = 0.1
+    matrix[index] = value
 
-    with pytest.raises(ValueError, match="homogeneous row"):
-        matrix_to_pose(matrix)
-
-
-def test_matrix_to_pose_rejects_scaled_rotation_matrix():
-    matrix = np.eye(4)
-    matrix[0, 0] = 2.0
-
-    with pytest.raises(ValueError, match="not orthonormal"):
-        matrix_to_pose(matrix)
-
-
-def test_matrix_to_pose_rejects_reflection():
-    matrix = np.eye(4)
-    matrix[0, 0] = -1.0
-
-    with pytest.raises(ValueError, match="not proper"):
+    with pytest.raises(ValueError, match=message):
         matrix_to_pose(matrix)
 
 

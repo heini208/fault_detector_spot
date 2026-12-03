@@ -2,6 +2,8 @@
 
 import math
 
+import pytest
+
 from geometry_msgs.msg import PoseStamped
 from rclpy.time import Time
 
@@ -44,6 +46,7 @@ def make_marker(
     frame_id: str = "odom",
     stamp_sec: int = 10,
     stamp_nanosec: int = 100_000_000,
+    orientation_w: float = 1.0,
 ) -> PoseStamped:
     """Create a timestamped marker pose."""
     pose = PoseStamped()
@@ -51,7 +54,7 @@ def make_marker(
     pose.header.stamp.sec = stamp_sec
     pose.header.stamp.nanosec = stamp_nanosec
     pose.pose.position.x = x
-    pose.pose.orientation.w = 1.0
+    pose.pose.orientation.w = orientation_w
     return pose
 
 
@@ -120,94 +123,35 @@ def test_stale_marker_is_unavailable():
     assert "stale" in result.message
 
 
-def test_wrong_tag_is_invalid():
-    """A different tag cannot define the selected routine frame."""
+@pytest.mark.parametrize("options, message", [
+    ({"observed_tag_id": 8}, "routine tag"),
+    ({"observed_tag_id": 7, "observation_source": "hand"}, "base-camera"),
+], ids=["wrong-tag", "hand-camera"])
+def test_only_selected_routine_base_camera_tag_can_define_object_frame(options, message):
     result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        make_marker(),
-        Time(seconds=10.2),
-        observed_tag_id=8,
+        make_object(), ROUTINE_ID, make_marker(), Time(seconds=10.2), **options,
     )
 
     assert result.state == ObjectPoseState.INVALID
-    assert "routine tag" in result.message
+    assert not result.is_probe_usable
+    assert message in result.message
 
 
-def test_hand_observation_is_invalid():
-    """Hand-camera tags are not probe-motion references."""
+@pytest.mark.parametrize("marker_options, message", [
+    ({"frame_id": "body"}, "expected 'odom'"),
+    ({"orientation_w": 0.0}, "norm is zero"),
+    ({"x": math.nan}, "non-finite"),
+    ({"orientation_w": 2.0}, "normalized"),
+], ids=["wrong-frame", "zero-quaternion", "nonfinite-position", "nonunit-quaternion"])
+def test_invalid_marker_geometry_cannot_be_used_for_probe_motion(marker_options, message):
     result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        make_marker(),
-        Time(seconds=10.2),
-        observed_tag_id=7,
-        observation_source="hand",
+        make_object(), ROUTINE_ID, make_marker(**marker_options),
+        Time(seconds=10.2), observed_tag_id=7,
     )
 
     assert result.state == ObjectPoseState.INVALID
-    assert "base-camera" in result.message
-
-
-def test_wrong_execution_frame_is_invalid():
-    """The pose must already be transformed into odom."""
-    result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        make_marker(frame_id="body"),
-        Time(seconds=10.2),
-        observed_tag_id=7,
-    )
-
-    assert result.state == ObjectPoseState.INVALID
-
-
-def test_zero_marker_quaternion_is_invalid():
-    """Invalid marker orientation cannot produce arm geometry."""
-    marker = make_marker()
-    marker.pose.orientation.w = 0.0
-    result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        marker,
-        Time(seconds=10.2),
-        observed_tag_id=7,
-    )
-
-    assert result.state == ObjectPoseState.INVALID
-
-
-def test_non_finite_marker_position_is_invalid():
-    """NaN perception data cannot enter probe geometry."""
-    marker = make_marker()
-    marker.pose.position.x = math.nan
-    result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        marker,
-        Time(seconds=10.2),
-        observed_tag_id=7,
-    )
-
-    assert result.state == ObjectPoseState.INVALID
-    assert "non-finite" in result.message
-
-
-def test_non_normalized_marker_quaternion_is_invalid():
-    """A non-unit marker quaternion cannot define an object."""
-    marker = make_marker()
-    marker.pose.orientation.w = 2.0
-
-    result = LiveObjectPoseResolver().resolve(
-        make_object(),
-        ROUTINE_ID,
-        marker,
-        Time(seconds=10.2),
-        observed_tag_id=7,
-    )
-
-    assert result.state == ObjectPoseState.INVALID
-    assert "normalized" in result.message
+    assert not result.is_probe_usable
+    assert message in result.message
 
 
 def test_unknown_routine_is_invalid():

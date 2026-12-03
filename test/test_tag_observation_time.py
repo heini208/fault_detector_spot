@@ -1,3 +1,5 @@
+import pytest
+
 from builtin_interfaces.msg import Time as TimeMessage
 from rclpy.time import Time
 
@@ -27,45 +29,13 @@ def test_observation_age():
     assert abs(age - 0.2) < 1e-9
 
 
-def test_fresh_observation_is_accepted():
-    current = Time(seconds=10.0)
-    stamp = make_stamp(9.8)
-
+@pytest.mark.parametrize("stamp_seconds, accepted", [
+    (9.8, True),
+    (9.0, False),
+    (10.2, False),
+    (0.0, False),
+], ids=["fresh", "stale", "future", "unstamped"])
+def test_freshness_requires_a_recent_real_observation(stamp_seconds, accepted):
     assert is_observation_fresh(
-        current,
-        stamp,
-        maximum_age_sec=0.5,
-    )
-
-
-def test_stale_observation_is_rejected():
-    current = Time(seconds=10.0)
-    stamp = make_stamp(9.0)
-
-    assert not is_observation_fresh(
-        current,
-        stamp,
-        maximum_age_sec=0.5,
-    )
-
-
-def test_large_future_timestamp_is_rejected():
-    current = Time(seconds=10.0)
-    stamp = make_stamp(10.2)
-
-    assert not is_observation_fresh(
-        current,
-        stamp,
-        maximum_age_sec=0.5,
-    )
-
-
-def test_zero_timestamp_is_rejected():
-    current = Time(seconds=10.0)
-    stamp = TimeMessage()
-
-    assert not is_observation_fresh(
-        current,
-        stamp,
-        maximum_age_sec=0.5,
-    )
+        Time(seconds=10.0), make_stamp(stamp_seconds), maximum_age_sec=0.5,
+    ) is accepted

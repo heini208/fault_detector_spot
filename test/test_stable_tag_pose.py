@@ -90,17 +90,6 @@ def test_duplicate_timestamps_do_not_count_as_distinct_observations():
         stabilize_tag_pose(samples, now_seconds=10.11)
 
 
-def test_stabilization_rejects_position_jitter():
-    samples = [
-        sample(10.0, x=1.0),
-        sample(10.1, x=1.0),
-        sample(10.2, x=1.04),
-    ]
-
-    with pytest.raises(ValueError, match="position is not stable"):
-        stabilize_tag_pose(samples, now_seconds=10.21)
-
-
 def test_quaternion_sign_does_not_create_false_orientation_jitter():
     positive = QuaternionData.identity()
     negative = QuaternionData(x=0.0, y=0.0, z=0.0, w=-1.0)
@@ -123,7 +112,7 @@ def test_stabilization_rejects_stale_observations():
         stabilize_tag_pose(samples, now_seconds=10.0)
 
 
-def test_failure_reports_stabilization_diagnostics():
+def test_position_jitter_is_rejected_with_stabilization_diagnostics():
     samples = [
         sample(9.8, x=1.0),
         sample(9.9, x=1.0),
@@ -134,6 +123,7 @@ def test_failure_reports_stabilization_diagnostics():
         stabilize_tag_pose(samples, now_seconds=10.1)
 
     message = str(error.value)
+    assert "position is not stable" in message
     assert "distinct=3" in message
     assert "newest_age=0.100 s" in message
     assert "span=0.200 s" in message

@@ -1,5 +1,7 @@
 """Validate freshness and copying of authoritative tag snapshots."""
 
+import pytest
+
 from fault_detector_msgs.msg import TagElement, TagElementArray
 
 from fault_detector_spot.sensing.tag_state_source import TagStateSource
@@ -77,39 +79,17 @@ def test_source_subscribes_once_to_each_authoritative_topic():
 
 
 
-def test_visible_tag_after_uses_observation_time_not_receipt_time():
-    now = [100.0]
+def test_visible_tag_after_requires_capture_time_strictly_after_motion_boundary():
     source = TagStateSource(
-        FakeNode(),
-        stale_after_sec=1.5,
-        monotonic_clock=lambda: now[0],
+        FakeNode(), stale_after_sec=1.5, monotonic_clock=lambda: 100.0,
     )
-    source._receive_visible_tags(
-        message_with_tag(7, stamp_sec=50.25)
-    )
+    source._receive_visible_tags(message_with_tag(7, stamp_sec=50.25))
 
     assert source.visible_tag_after(7, 50.25) is None
     assert source.visible_tag_after(7, 50.249) is not None
 
-
-def test_visible_tag_after_accepts_only_new_post_boundary_observation():
-    now = [100.0]
-    source = TagStateSource(
-        FakeNode(),
-        stale_after_sec=1.5,
-        monotonic_clock=lambda: now[0],
-    )
-    source._receive_visible_tags(
-        message_with_tag(7, stamp_sec=10.6)
-    )
-
-    assert source.visible_tag_after(7, 10.6) is None
-
-    source._receive_visible_tags(
-        message_with_tag(7, stamp_sec=10.7)
-    )
-
-    tag = source.visible_tag_after(7, 10.6)
+    source._receive_visible_tags(message_with_tag(7, stamp_sec=50.26))
+    tag = source.visible_tag_after(7, 50.25)
     assert tag is not None
     assert tag.id == 7
 
@@ -121,18 +101,12 @@ def test_visible_tag_after_rejects_missing_observation_timestamp():
     assert source.visible_tag_after(7, 10.0) is None
 
 
-def test_visible_tag_after_rejects_non_finite_boundary():
+@pytest.mark.parametrize("boundary", [float("nan"), float("inf"), float("-inf")])
+def test_visible_tag_after_rejects_non_finite_boundary(boundary):
     source = TagStateSource(FakeNode())
 
-    for boundary in (float("nan"), float("inf"), float("-inf")):
-        try:
-            source.visible_tag_after(7, boundary)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(
-                "Non-finite tag observation boundary was accepted"
-            )
+    with pytest.raises(ValueError):
+        source.visible_tag_after(7, boundary)
 
 
 def test_motion_tag_requires_usability_by_default():
