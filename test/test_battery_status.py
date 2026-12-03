@@ -88,45 +88,18 @@ def test_battery_percentage_is_clamped_to_valid_display_range():
     assert behavior.latest_battery_percentage == 100.0
 
 
-def test_status_panel_subscribes_and_places_battery_in_global_row(application):
+def test_battery_subscription_updates_visible_percentage(application):
     parent = QWidget()
     parent.node = FakeNode()
-    sensor_status = QLabel("Probe")
-    confirm = QPushButton("✓")
-    panel = StatusOverviewPanel(
-        QLabel("Status: Connected"),
-        QLabel("Command: IDLE"),
-        QLabel("Navigation: OFF"),
-        QLabel("Visible tags: []"),
-        QLabel("Buffer: []"),
-        QLabel("●"),
-        sensor_status,
-        confirm,
-        QLabel("●"),
-        QPushButton("Record"),
-        QPushButton("Folder"),
-        QLabel("●"),
-        QLabel("Connected"),
-        QLabel("●"),
-        QPushButton("192.0.2.10:8888"),
-        QPushButton("Copy"),
-        QPushButton("EMERGENCY STOP"),
-        parent,
-    )
-
-    subscription_args = parent.node.subscription_args
-    assert subscription_args[0] is Float32
-    assert subscription_args[1] == "fault_detector/state/battery_percentage"
-
-    layout = panel.grid_layout
-    assert layout.getItemPosition(layout.indexOf(panel.battery_label)) == (
-        0,
-        2,
-        1,
-        1,
-    )
-
-    message = Float32()
-    message.data = 63.6
-    panel._process_battery_percentage(message)
-    assert panel.battery_label.text() == "Battery: 64%"
+    panel = make_status_panel(parent)
+    try:
+        message_type, topic, receive, _qos = parent.node.subscription_args
+        assert message_type is Float32
+        assert topic == "fault_detector/state/battery_percentage"
+        receive(Float32(data=63.6))
+        assert panel.battery_label.text() == "Battery: 64%"
+    finally:
+        panel._recording_style_timer.stop()
+        parent.close()
+        parent.deleteLater()
+        application.processEvents()

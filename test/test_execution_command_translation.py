@@ -45,6 +45,7 @@ def subscriber():
 
 @pytest.mark.parametrize("command, execution_type, fields", [
     pytest.param(SemanticCommand(CommandID.STAND_UP), ExecutionCommand, {}, id="stand"),
+    pytest.param(SemanticCommand(CommandID.SIT_DOWN), ExecutionCommand, {}, id="sit"),
     pytest.param(SemanticCommand(CommandID.WAIT_TIME, wait_time=2.5),
                  WaitCommand, {"duration": 2.5}, id="wait"),
     pytest.param(SemanticCommand(CommandID.START_LOCALIZATION, map_name="lab"),
@@ -134,7 +135,7 @@ def test_move_and_wait_preserves_motion_and_request_contract(wait_time, bypass):
         assert step.recording_policy is request.recording_policy
 
 
-def test_move_and_wait_expands_only_to_registered_tree_commands(monkeypatch):
+def test_manual_commands_translate_only_to_registered_tree_commands(monkeypatch):
     from fault_detector_spot.application.behaviour_tree import runner
 
     helper = SimpleNamespace(
@@ -159,4 +160,6 @@ def test_move_and_wait_expands_only_to_registered_tree_commands(monkeypatch):
     steps = subscriber().fire_command_sequence(command)
 
     assert [step.command_id for step in steps] == [CommandID.MOVE_ARM_TO_TAG, CommandID.WAIT_TIME]
+    for command_id in (CommandID.STAND_UP, CommandID.SIT_DOWN):
+        steps.extend(subscriber().fire_command_sequence(SemanticCommand(command_id)))
     assert all(registered_ids.count(step.command_id) == 1 for step in steps)

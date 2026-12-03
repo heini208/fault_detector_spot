@@ -204,22 +204,6 @@ def test_relative_retry_reuses_same_absolute_goal_and_profile():
     assert not executor.active
 
 
-def test_tag_correction_replans_from_stable_post_settle_observation():
-    executor, client, resolutions, poll, complete = make_movement("tag")
-
-    complete(0.8)
-    complete_stationary_handoff(poll, complete, 0.8)
-    for _ in range(3):
-        update = observe_tag(executor, poll, 0.8, 1.1, 0.1)
-        assert update.outcome is BaseMovementOutcome.RUNNING
-
-    assert update.outcome is BaseMovementOutcome.RUNNING
-    assert "fresh tag-relative target" in update.detail
-    assert len(client.goals) == 3
-    assert len(resolutions) == 2
-    assert executor._movement_plan.target.pose.position.x == pytest.approx(1.1)
-
-
 def test_tag_verification_accepts_observed_one_hz_spot_cadence():
     executor, client, _, poll, complete = make_movement("tag")
     complete(1.0)
@@ -430,15 +414,18 @@ def test_cancel_while_waiting_for_fresh_tag_releases_cleanly():
 
 
 def test_repeated_tag_corrections_use_new_settle_boundaries():
-    executor, client, _, poll, complete = make_movement("tag")
+    executor, client, resolutions, poll, complete = make_movement("tag")
 
     complete(0.8)
     complete_stationary_handoff(poll, complete, 0.8)
     first_boundary = executor._tag_settle_boundary_stamp
     for _ in range(3):
         update = observe_tag(executor, poll, 0.8, 1.1, 0.1)
+        assert update.outcome is BaseMovementOutcome.RUNNING
 
     assert update.outcome is BaseMovementOutcome.RUNNING
+    assert "fresh tag-relative target" in update.detail
+    assert len(resolutions) == 2
     assert len(client.goals) == 3
     assert executor._movement_plan.target.pose.position.x == pytest.approx(1.1)
 
@@ -450,6 +437,7 @@ def test_repeated_tag_corrections_use_new_settle_boundaries():
         update = observe_tag(executor, poll, 1.0, 1.2, 0.1)
 
     assert update.outcome is BaseMovementOutcome.RUNNING
+    assert len(resolutions) == 3
     assert len(client.goals) == 5
     assert executor._movement_plan.target.pose.position.x == pytest.approx(1.2)
 

@@ -19,14 +19,6 @@ from fault_detector_spot.navigation.walking_profile import WalkingProfiles
 from test_arm_motion_parameters import FakeNode
 
 
-@pytest.fixture(autouse=True)
-def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv('ROS_HOME', str(tmp_path / 'ros'))
-    _startup_settings.cache_clear()
-    yield
-    _startup_settings.cache_clear()
-
-
 @pytest.fixture
 def app():
     return QApplication.instance() or QApplication([])

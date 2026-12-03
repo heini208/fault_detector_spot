@@ -30,6 +30,17 @@ def test_roundtrip_and_startup_snapshot():
     {'force_threshold_percent': 0}, {'force_threshold_percent': float('nan')},
     {'arm_normal_linear_speed_mps': -1}, {'base_normal_linear_speed_mps': True},
     {'unknown': 1},
+    {'arm.contact.minimum_force_delta_threshold_n': 8.},
+    {'arm.contact.reference_force_delta_threshold_n': 11.},
+    {'close_surface.approach_near_speed_mps': .2},
+    {'base.correction.maximum_attempts': -1},
+    {'arm.correction.maximum_attempts': 1.5},
+    {'base.tag_correction.stability.required_samples': 1},
+    {'arm.motion.moveit_velocity_scaling': 1.1},
+    {'arm.motion.moveit_acceleration_scaling': 0},
+    {'moveit.octomap_resolution_m': float('nan')},
+    {'arm.contact.telemetry.raw_logging_enabled': 1},
+    {'navigation.reverse_speed_mps': -.3},
 ])
 def test_invalid_save_preserves_previous_file(values):
     repo = BasicSettingsRepository()
@@ -46,28 +57,6 @@ def test_corrupt_settings_are_not_silently_replaced():
     repo.path.write_text('version: 99\nsettings: {}\n')
     with pytest.raises(ValueError, match='Unsupported'):
         repo.load()
-
-
-@pytest.mark.parametrize('values', [
-    {'arm.contact.minimum_force_delta_threshold_n': 8.},
-    {'arm.contact.reference_force_delta_threshold_n': 11.},
-    {'close_surface.approach_near_speed_mps': .2},
-    {'base.correction.maximum_attempts': -1},
-    {'arm.correction.maximum_attempts': 1.5},
-    {'base.tag_correction.stability.required_samples': 1},
-    {'arm.motion.moveit_velocity_scaling': 1.1},
-    {'arm.motion.moveit_acceleration_scaling': 0},
-    {'moveit.octomap_resolution_m': float('nan')},
-    {'arm.contact.telemetry.raw_logging_enabled': 1},
-    {'navigation.reverse_speed_mps': -.3},
-])
-def test_invalid_advanced_values_leave_saved_file_intact(values):
-    repo = BasicSettingsRepository()
-    repo.save({'arm_mode': 'precision'})
-    previous = repo.path.read_bytes()
-    with pytest.raises(ValueError):
-        repo.save(values)
-    assert repo.path.read_bytes() == previous
 
 
 @pytest.mark.parametrize('key', [

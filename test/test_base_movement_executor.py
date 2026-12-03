@@ -5,6 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 from action_msgs.msg import GoalStatus
+from bosdyn.api import robot_command_pb2
+from bosdyn_spot_api_msgs.conversions import convert
 from geometry_msgs.msg import PoseStamped
 from rclpy.task import Future as ManualFuture
 from spot_msgs.action import RobotCommand
@@ -69,7 +71,8 @@ class FakeActionClient:
         assert timeout_sec == 0.0
         return True
 
-    def send_goal_async(self, _goal):
+    def send_goal_async(self, goal):
+        self.last_goal = goal
         self.send_calls += 1
         return self.send_future
 
@@ -148,8 +151,12 @@ def rig():
 @pytest.mark.parametrize("posture", ["stand", "sit"])
 def test_posture_success_settles_ownership_and_allows_next_command(rig, posture):
     executor = rig.executor
+    del executor._build_stand_goal, executor._build_sit_goal
     assert getattr(executor, posture)().outcome is BaseMovementOutcome.RUNNING
     assert rig.client.send_calls == 1
+    native = robot_command_pb2.RobotCommand()
+    convert(rig.client.last_goal.command, native)
+    assert native.synchronized_command.mobility_command.HasField(f"{posture}_request")
     assert executor.stand().outcome is BaseMovementOutcome.BUSY
     rig.send.set_result(rig.handle)
     assert executor.poll().outcome is BaseMovementOutcome.RUNNING
