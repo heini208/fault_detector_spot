@@ -224,92 +224,56 @@ def test_three_stable_frames_verify_only_when_every_frame_is_in_tolerance():
     assert result.correction.inward_correction_m == 0.0
 
 
-def test_aggregate_returns_one_bounded_directional_correction():
+@pytest.mark.parametrize(
+    "older_distance", [None, 0.20], ids=["fresh-window", "discard-older-frame"],
+)
+def test_recent_frames_produce_one_bounded_correction_without_requiring_planes(older_distance):
     samples = [
         distance_sample(0.079, 10.0),
         distance_sample(0.080, 10.1),
         distance_sample(0.081, 10.2),
     ]
+    if older_distance is not None:
+        samples.insert(0, distance_sample(older_distance, 9.0))
 
     result = aggregate_surface_distance_samples(
-        samples,
-        target_distance_m=0.03,
-        maximum_step_m=0.02,
+        samples, target_distance_m=0.03, maximum_step_m=0.02,
     )
 
     assert not result.verified
-    assert result.distance_m == pytest.approx(0.08)
-    assert result.correction.inward_correction_m == pytest.approx(0.02)
-
-
-def test_aggregate_uses_the_newest_complete_sampling_window():
-    samples = [
-        distance_sample(0.20, 9.0),
-        distance_sample(0.079, 10.0),
-        distance_sample(0.080, 10.1),
-        distance_sample(0.081, 10.2),
-    ]
-
-    result = aggregate_surface_distance_samples(
-        samples,
-        target_distance_m=0.03,
-        maximum_step_m=0.02,
-    )
-
     assert result.sample_count == 3
     assert result.distance_m == pytest.approx(0.08)
+    assert result.correction.inward_correction_m == pytest.approx(0.02)
+    assert result.surface_plane_probe is None
 
 
-def test_aggregate_rejects_duplicate_or_short_sampling_window():
-    duplicate_samples = [
-        distance_sample(0.08, 10.0),
-        distance_sample(0.08, 10.0),
-        distance_sample(0.08, 10.2),
-    ]
-    short_samples = [
-        distance_sample(0.08, 10.0),
-        distance_sample(0.08, 10.05),
-        distance_sample(0.08, 10.10),
-    ]
-
-    with pytest.raises(ValueError, match="at least 3 distinct"):
+@pytest.mark.parametrize("stamps, message", [
+    ((10.0, 10.0, 10.2), "at least 3 distinct"),
+    ((10.0, 10.05, 10.10), "sampling window"),
+])
+def test_aggregate_requires_distinct_samples_spanning_the_window(stamps, message):
+    with pytest.raises(ValueError, match=message):
         aggregate_surface_distance_samples(
-            duplicate_samples,
-            target_distance_m=0.03,
-            maximum_step_m=0.02,
-        )
-    with pytest.raises(ValueError, match="sampling window"):
-        aggregate_surface_distance_samples(
-            short_samples,
-            target_distance_m=0.03,
-            maximum_step_m=0.02,
+            [distance_sample(0.08, stamp) for stamp in stamps],
+            target_distance_m=0.03, maximum_step_m=0.02,
         )
 
 
-def test_aggregate_rejects_unstable_or_directionally_mixed_frames():
-    unstable = [
-        distance_sample(0.028, 10.0),
-        distance_sample(0.032, 10.1),
-        distance_sample(0.038, 10.2),
+@pytest.mark.parametrize("distances, stability_limit, message", [
+    ((0.028, 0.032, 0.038), 0.006, "unstable"),
+    ((0.024, 0.030, 0.036), 0.020, "direction"),
+])
+def test_aggregate_rejects_unstable_or_directionally_mixed_frames(distances, stability_limit, message):
+    samples = [
+        distance_sample(distance, stamp)
+        for distance, stamp in zip(distances, (10.0, 10.1, 10.2))
     ]
-    directionally_mixed = [
-        distance_sample(0.024, 10.0),
-        distance_sample(0.030, 10.1),
-        distance_sample(0.036, 10.2),
-    ]
-
-    with pytest.raises(ValueError, match="unstable"):
+    with pytest.raises(ValueError, match=message):
         aggregate_surface_distance_samples(
-            unstable,
+            samples,
             target_distance_m=0.03,
             maximum_step_m=0.02,
-        )
-    with pytest.raises(ValueError, match="direction"):
-        aggregate_surface_distance_samples(
-            directionally_mixed,
-            target_distance_m=0.03,
-            maximum_step_m=0.02,
-            stability_tolerance_m=0.02,
+            stability_tolerance_m=stability_limit,
         )
 
 
@@ -337,59 +301,21 @@ def test_instability_diagnostic_describes_only_the_selected_recent_window():
     )
 
 
-def test_aggregate_uses_plane_closest_to_median_distance():
-    far_plane = fitted_plane(0.079)
-    median_plane = fitted_plane(0.080)
-    newest_plane = fitted_plane(0.081)
+@pytest.mark.parametrize("distances, stability_limit", [
+    ((0.079, 0.080, 0.081), 0.006),
+    ((0.079, 0.081, 0.083, 0.077), 0.010),
+], ids=["exact-median-plane", "newest-equidistant-plane"])
+def test_aggregate_chooses_nearest_median_plane_with_newest_tie_break(distances, stability_limit):
+    planes = [fitted_plane(distance) for distance in distances]
     samples = [
-        distance_sample(0.079, 10.0, surface_plane_probe=far_plane),
-        distance_sample(0.080, 10.1, surface_plane_probe=median_plane),
-        distance_sample(0.081, 10.2, surface_plane_probe=newest_plane),
+        distance_sample(distance, 10.0 + index * 0.1, surface_plane_probe=plane)
+        for index, (distance, plane) in enumerate(zip(distances, planes))
     ]
 
     result = aggregate_surface_distance_samples(
-        samples,
-        target_distance_m=0.03,
-        maximum_step_m=0.02,
+        samples, target_distance_m=0.03, maximum_step_m=0.02,
+        minimum_samples=len(samples), stability_tolerance_m=stability_limit,
     )
 
     assert result.distance_m == pytest.approx(0.080)
-    assert result.surface_plane_probe is median_plane
-
-
-def test_aggregate_uses_newest_plane_when_median_distance_ties():
-    older_plane = fitted_plane(0.079)
-    newer_plane = fitted_plane(0.081)
-    samples = [
-        distance_sample(0.079, 10.0, surface_plane_probe=older_plane),
-        distance_sample(0.081, 10.1, surface_plane_probe=newer_plane),
-        distance_sample(0.083, 10.2, surface_plane_probe=fitted_plane(0.083)),
-        distance_sample(0.077, 10.3, surface_plane_probe=fitted_plane(0.077)),
-    ]
-
-    result = aggregate_surface_distance_samples(
-        samples,
-        target_distance_m=0.03,
-        maximum_step_m=0.02,
-        minimum_samples=4,
-        stability_tolerance_m=0.01,
-    )
-
-    assert result.distance_m == pytest.approx(0.080)
-    assert result.surface_plane_probe is newer_plane
-
-
-def test_aggregate_keeps_plane_optional_for_non_geometry_samples():
-    samples = [
-        distance_sample(0.079, 10.0),
-        distance_sample(0.080, 10.1),
-        distance_sample(0.081, 10.2),
-    ]
-
-    result = aggregate_surface_distance_samples(
-        samples,
-        target_distance_m=0.03,
-        maximum_step_m=0.02,
-    )
-
-    assert result.surface_plane_probe is None
+    assert result.surface_plane_probe is planes[1]

@@ -83,15 +83,19 @@ def estimate(depth_image, camera_info, pixel=None, **kwargs):
     )
 
 
-def test_front_facing_plane_normal_points_toward_camera():
+@pytest.mark.parametrize(
+    "desired", [(0.0, 0.0, -1.0), (0.2, -0.1, -math.sqrt(0.95))],
+    ids=["front", "tilted"],
+)
+def test_known_plane_normal_faces_camera_and_is_normalized(desired):
     camera_info = make_camera_info()
-    depth = make_32fc1([1.0] * 121)
+    depth = make_32fc1(plane_depth_values(11, 11, camera_info, desired, 1.0))
 
     result = estimate(depth, camera_info)
 
-    assert result.normal_camera.x == pytest.approx(0.0, abs=1e-6)
-    assert result.normal_camera.y == pytest.approx(0.0, abs=1e-6)
-    assert result.normal_camera.z == pytest.approx(-1.0, abs=1e-6)
+    normal = result.normal_camera
+    assert [normal.x, normal.y, normal.z] == pytest.approx(desired, abs=1e-6)
+    assert math.sqrt(normal.x ** 2 + normal.y ** 2 + normal.z ** 2) == pytest.approx(1.0, abs=1e-6)
     assert result.sample_count >= 40
     assert result.plane_rmse_m == pytest.approx(0.0, abs=1e-7)
 
@@ -141,28 +145,6 @@ def test_reference_normal_keeps_dense_selected_face_local_at_a_crease():
     assert result.normal_camera.y == pytest.approx(0.0, abs=1e-6)
     assert result.normal_camera.z == pytest.approx(-1.0, abs=1e-6)
     assert result.plane_rmse_m == pytest.approx(0.0, abs=1e-7)
-
-
-def test_tilted_plane_normal_is_recovered_and_normalized():
-    camera_info = make_camera_info()
-    desired = (0.2, -0.1, -math.sqrt(0.95))
-    values = plane_depth_values(
-        11,
-        11,
-        camera_info,
-        desired,
-        1.0,
-    )
-    depth = make_32fc1(values)
-
-    result = estimate(depth, camera_info)
-    normal = result.normal_camera
-
-    assert normal.x == pytest.approx(desired[0], abs=1e-5)
-    assert normal.y == pytest.approx(desired[1], abs=1e-5)
-    assert normal.z == pytest.approx(desired[2], abs=1e-5)
-    norm = math.sqrt(normal.x ** 2 + normal.y ** 2 + normal.z ** 2)
-    assert norm == pytest.approx(1.0, abs=1e-6)
 
 
 def test_background_depth_is_excluded_near_surface_edge():
@@ -232,30 +214,13 @@ def test_nonplanar_neighborhood_is_rejected_by_inlier_ratio():
         )
 
 
-def test_invalid_configuration_is_rejected():
-    camera_info = make_camera_info()
-    depth = make_32fc1([1.0] * 121)
-    projected = project_reference_pixel(
-        ImagePoint(u=5, v=5),
-        depth,
-        camera_info,
-    )
-
-    with pytest.raises(ValueError, match="positive integer"):
-        estimate_surface_normal(
-            projected,
-            depth,
-            camera_info,
-            minimum_sample_count=0,
-        )
-
-    with pytest.raises(ValueError, match="within"):
-        estimate_surface_normal(
-            projected,
-            depth,
-            camera_info,
-            minimum_plane_inlier_ratio=0.0,
-        )
+@pytest.mark.parametrize("options, message", [
+    ({"minimum_sample_count": 0}, "positive integer"),
+    ({"minimum_plane_inlier_ratio": 0.0}, "within"),
+])
+def test_invalid_configuration_is_rejected(options, message):
+    with pytest.raises(ValueError, match=message):
+        estimate(make_32fc1([1.0] * 121), make_camera_info(), **options)
 
 
 def test_explicit_neighborhood_center_uses_actual_depth_sample():

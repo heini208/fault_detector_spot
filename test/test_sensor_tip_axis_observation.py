@@ -69,26 +69,38 @@ def test_all_forward_ranges_share_one_pixel_after_perpendicular_translation(orig
     assert camera == saved_camera
 
 
-def test_observation_delta_rotates_with_reference_without_changing_projection():
+@pytest.mark.parametrize("reference_position", [None, (0.8, 0.75)], ids=["automatic", "custom"])
+def test_observation_rotates_with_reference_and_preserves_projection_and_camera_orientation(
+    reference_position,
+):
     reference = probe_pose((0.02, 0.08, 0.09), (0.0, 0.14, 1.0))
-    camera = PoseData.identity()
     anchor = PoseData(
         Vector3Data(1.5, -2.0, 0.4),
         quaternion_from_euler("xyz", (0.4, -0.7, 1.2)),
     )
-    delta = observation_delta(reference, camera)
+    delta = observation_delta(reference, reference_position=reference_position)
     rotated_reference = compose_poses(anchor, reference)
-    rotated_camera = compose_poses(anchor, camera)
-    rotated_delta = observation_delta(rotated_reference, rotated_camera)
+    rotated_camera = copy.deepcopy(anchor)
+    saved_orientation = copy.deepcopy(rotated_camera.orientation)
+    rotated_delta = observation_delta(
+        rotated_reference, rotated_camera, reference_position=reference_position,
+    )
     assert vector_array(rotated_delta) == pytest.approx(
         rotation_from_quaternion(anchor.orientation).apply(vector_array(delta)),
     )
     rotated_camera.position = Vector3Data(*(
         vector_array(rotated_camera.position) + vector_array(rotated_delta)
     ))
-    assert project_camera_point(
+    pixel = project_camera_point(
         target_camera_point(rotated_reference, rotated_camera, 0.15), INTRINSICS,
-    ) == pytest.approx((320.0, 297.4))
+    )
+    moved_camera = PoseData(delta, PoseData.identity().orientation)
+    assert pixel == pytest.approx(project_camera_point(
+        target_camera_point(reference, moved_camera, 0.15), INTRINSICS,
+    ))
+    if reference_position is None:
+        assert pixel == pytest.approx((320.0, 297.4))
+    assert rotated_camera.orientation == saved_orientation
 
 
 @pytest.mark.parametrize("axial_offset", [0.0, 0.10])
@@ -166,34 +178,6 @@ def test_custom_reference_keeps_unknown_forward_targets_on_inset_image_segment(
         assert pixel == pytest.approx(weight * selected + (1.0 - weight) * vanishing_pixel)
         assert np.all(pixel >= MARGIN - 1e-10)
         assert np.all(pixel <= np.asarray(IMAGE_SIZE) - 1 - MARGIN + 1e-10)
-
-
-def test_custom_reference_rotates_with_saved_frames_and_preserves_camera_orientation():
-    reference = probe_pose((0.02, 0.08, 0.09), (0.0, 0.14, 1.0))
-    anchor = PoseData(
-        Vector3Data(1.5, -2.0, 0.4),
-        quaternion_from_euler("xyz", (0.4, -0.7, 1.2)),
-    )
-    delta = observation_delta(reference, reference_position=(0.8, 0.75))
-    rotated_reference = compose_poses(anchor, reference)
-    rotated_camera = copy.deepcopy(anchor)
-    saved_orientation = copy.deepcopy(rotated_camera.orientation)
-    rotated_delta = observation_delta(
-        rotated_reference, rotated_camera, reference_position=(0.8, 0.75),
-    )
-    assert vector_array(rotated_delta) == pytest.approx(
-        rotation_from_quaternion(anchor.orientation).apply(vector_array(delta)),
-    )
-    rotated_camera.position = Vector3Data(*(
-        vector_array(rotated_camera.position) + vector_array(rotated_delta)
-    ))
-    moved_camera = PoseData(delta, PoseData.identity().orientation)
-    assert project_camera_point(
-        target_camera_point(rotated_reference, rotated_camera, 0.15), INTRINSICS,
-    ) == pytest.approx(project_camera_point(
-        target_camera_point(reference, moved_camera, 0.15), INTRINSICS,
-    ))
-    assert rotated_camera.orientation == saved_orientation
 
 
 def test_selecting_calibrated_axis_pixel_matches_automatic_observation():
