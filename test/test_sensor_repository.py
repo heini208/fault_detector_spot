@@ -97,63 +97,37 @@ def test_existing_default_hand_is_loadable_but_read_only(
     assert repository.load(DEFAULT_HAND_SENSOR_ID) == original
 
 
-def test_default_hand_display_name_does_not_protect_custom_sensor(tmp_path):
+def test_custom_mount_persists_edits_channels_and_reuses_deleted_id(tmp_path):
     repository = SensorRepository(tmp_path)
-    original = replace(definition("custom"), display_name="hand_closed")
-    repository.create(original)
-    updated = replace(
-        definition("custom", x=0.35), display_name="hand_closed",
+    channel = SensorChannel(
+        "magnetic_field", "/sensors/test/magnetic_field", "sensor_msgs/msg/MagneticField",
     )
-
-    assert repository.update(updated) == updated
-    assert repository.delete("custom") == updated
-    assert repository.list_sensor_ids() == []
-
-
-def test_create_load_and_list_sensor_definition(tmp_path):
-    repository = SensorRepository(tmp_path)
-    stored = definition("test")
-
+    # Protection follows the reserved ID, not a user-chosen display name.
+    stored = replace(
+        definition("test"), display_name="hand_closed", channels=(channel,),
+    )
     repository.create(stored)
 
     assert repository.list_sensor_ids() == ["test"]
     assert repository.load("test") == stored
-    data = yaml.safe_load(
-        repository.get_sensor_path("test").read_text(encoding="utf-8")
-    )
+    path = repository.get_sensor_path("test")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert data["sensor_id"] == "test"
     assert data["hand_to_probe"]["position"]["x"] == pytest.approx(0.20)
+    assert data["channels"] == [channel.to_dict()]
     assert "probe_frame" not in data
 
+    updated = replace(stored, hand_to_probe=definition(x=0.35).hand_to_probe)
+    assert repository.update(updated) == updated
+    assert repository.load("test") == updated
 
-def test_repository_persists_sensor_channels_in_mount_yaml(tmp_path):
-    repository = SensorRepository(tmp_path)
-    channel = SensorChannel(
-        channel_id="magnetic_field",
-        topic="/sensors/bmm150_probe/magnetic_field",
-        message_type="sensor_msgs/msg/MagneticField",
-    )
-    stored = sensor_definition_from_values(
-        "bmm150_probe",
-        "BMM150 probe",
-        0.2,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        channels=(channel,),
-    )
-
-    repository.create(stored)
-
-    assert repository.load("bmm150_probe").channels == (channel,)
-    data = yaml.safe_load(
-        repository.get_sensor_path("bmm150_probe").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert data["channels"] == [channel.to_dict()]
+    assert repository.delete("test") == updated
+    assert not path.exists()
+    assert repository.list_sensor_ids() == []
+    replacement = definition("test", x=0.40)
+    repository.create(replacement)
+    assert repository.list_sensor_ids() == ["test"]
+    assert repository.load("test") == replacement
 
 
 def test_create_rejects_existing_active_sensor_id(tmp_path):
@@ -168,37 +142,11 @@ def test_create_rejects_existing_active_sensor_id(tmp_path):
     )
 
 
-def test_update_replaces_existing_transform_atomically(tmp_path):
-    repository = SensorRepository(tmp_path)
-    repository.create(definition("test", x=0.10))
-
-    updated = repository.update(definition("test", x=0.35))
-
-    assert updated.hand_to_probe.position.x == pytest.approx(0.35)
-    assert repository.load("test").hand_to_probe.position.x == (
-        pytest.approx(0.35)
-    )
-
-
 def test_update_requires_existing_sensor(tmp_path):
     repository = SensorRepository(tmp_path)
 
     with pytest.raises(FileNotFoundError, match="does not exist"):
         repository.update(definition("missing"))
-
-
-def test_delete_removes_sensor_and_allows_same_id_to_be_recreated(tmp_path):
-    repository = SensorRepository(tmp_path)
-    repository.create(definition("test", x=0.10))
-
-    deleted = repository.delete("test")
-    repository.create(definition("test", x=0.40))
-
-    assert deleted.sensor_id == "test"
-    assert repository.list_sensor_ids() == ["test"]
-    assert repository.load("test").hand_to_probe.position.x == (
-        pytest.approx(0.40)
-    )
 
 
 def test_sensor_file_id_must_match_filename(tmp_path):

@@ -27,24 +27,36 @@ from fault_detector_spot.inspection.model.sensor_geometry import (
 )
 
 
-def test_sensor_definition_round_trip_and_derived_frame():
+def test_mount_round_trip_preserves_tip_geometry_channels_and_frame():
+    geometry = SensorHeadGeometry(
+        collision_sha256="a" * 64,
+        collision_byte_count=284,
+        hand_to_geometry=PoseData.identity(),
+        mounting_template_id=MOUNTING_TEMPLATE_ID,
+        mounting_template_revision=MOUNTING_TEMPLATE_REVISION,
+        reference_model_fingerprint=REFERENCE_MODEL_FINGERPRINT,
+        mounting_template_verified=False,
+    )
+    channels = (
+        SensorChannel("field", "/sensors/bmm150_01/field", "sensor_msgs/msg/MagneticField"),
+        SensorChannel("geometry", "", "", SensorChannelSource.SPOT_GEOMETRY),
+    )
     definition = sensor_definition_from_values(
-        "bmm150_01",
-        "BMM150 Hall sensor",
-        0.20,
-        -0.01,
-        0.03,
-        0.0,
-        0.0,
-        90.0,
+        "bmm150_01", "BMM150 Hall sensor", .20, -.01, .03, 0, 0, 90,
+        channels=channels, head_geometry=geometry,
     )
 
     restored = SensorDefinition.from_dict(definition.to_dict())
     restored.validate()
 
     assert restored == definition
+    assert restored.channels == channels
     assert restored.probe_frame == "bmm150_01_probe"
     assert sensor_probe_frame("bmm150_01") == "bmm150_01_probe"
+    assert restored.head_geometry.hand_to_geometry != restored.hand_to_probe
+
+    with pytest.raises(ValueError, match="uses stock hand geometry"):
+        replace(restored, sensor_id="hand_tip").validate()
 
 
 @pytest.mark.parametrize("field", ["sensor_id", "display_name"])
@@ -81,91 +93,28 @@ def test_sensor_decoding_identifies_missing_required_fields(model, fields):
             type(model).from_dict(data)
 
 
-def test_sensor_definition_round_trips_geometry_separately_from_tip():
-    geometry = SensorHeadGeometry(
-        collision_sha256="a" * 64,
-        collision_byte_count=284,
-        hand_to_geometry=PoseData.identity(),
-        mounting_template_id=MOUNTING_TEMPLATE_ID,
-        mounting_template_revision=MOUNTING_TEMPLATE_REVISION,
-        reference_model_fingerprint=REFERENCE_MODEL_FINGERPRINT,
-        mounting_template_verified=False,
-    )
+def test_manual_mount_accepts_short_id_and_loads_without_optional_fields():
     definition = sensor_definition_from_values(
-        "probe", "Probe", .1, .2, .3, 0, 0, 0, head_geometry=geometry,
+        "test", "Test sensor", 0, 0, 0, 0, 0, 0,
     )
+    data = definition.to_dict()
 
-    restored = SensorDefinition.from_dict(definition.to_dict())
-    restored.validate()
-
-    assert restored == definition
-    assert restored.head_geometry.hand_to_geometry != restored.hand_to_probe
-
-    with pytest.raises(ValueError, match="uses stock hand geometry"):
-        replace(restored, sensor_id="hand_tip").validate()
-
-
-def test_manual_sensor_definition_keeps_legacy_serialization():
-    definition = SensorDefinition("probe", "Probe", PoseData.identity())
-
-    assert "head_geometry" not in definition.to_dict()
-    assert SensorDefinition.from_dict(definition.to_dict()).head_geometry is None
+    assert definition.sensor_id == "test"
+    assert definition.probe_frame == "test_probe"
+    assert "head_geometry" not in data
+    assert SensorDefinition.from_dict(data) == definition
+    del data["channels"]
+    assert SensorDefinition.from_dict(data) == definition
     with pytest.raises(TypeError, match="SensorHeadGeometry"):
         replace(definition, head_geometry={}).validate()
 
 
-def test_sensor_definition_round_trips_configured_channels():
-    channel = SensorChannel(
-        channel_id="magnetic_field",
-        topic="/sensors/bmm150_probe/magnetic_field",
-        message_type="sensor_msgs/msg/MagneticField",
-    )
-    definition = sensor_definition_from_values(
-        "bmm150_probe",
-        "BMM150 probe",
-        0.2,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        channels=(
-            channel,
-            SensorChannel(
-                channel_id="spot_geometry",
-                topic="",
-                message_type="",
-                source_kind=SensorChannelSource.SPOT_GEOMETRY,
-            ),
-        ),
-    )
-
-    restored = SensorDefinition.from_dict(definition.to_dict())
-
-    assert restored == definition
-    assert restored.channels == definition.channels
+def test_legacy_channel_defaults_to_ros_topic():
+    channel = SensorChannel("field", "/field", "sensor_msgs/msg/MagneticField")
     legacy_channel = channel.to_dict()
     del legacy_channel["source_kind"]
-    assert SensorChannel.from_dict(legacy_channel).source_kind == (
-        SensorChannelSource.ROS_TOPIC
-    )
 
-
-def test_legacy_sensor_definition_without_channels_loads_empty():
-    definition = sensor_definition_from_values(
-        "legacy_probe",
-        "Legacy probe",
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-    )
-    data = definition.to_dict()
-    del data["channels"]
-
-    assert SensorDefinition.from_dict(data).channels == ()
+    assert SensorChannel.from_dict(legacy_channel) == channel
 
 
 def test_duplicate_channel_ids_are_rejected():
@@ -221,22 +170,6 @@ def test_duplicate_channel_ids_are_rejected():
 def test_invalid_sensor_channels_are_rejected(channel, message):
     with pytest.raises(ValueError, match=message):
         channel.validate()
-
-
-def test_short_test_sensor_id_is_valid():
-    definition = sensor_definition_from_values(
-        "test",
-        "Test sensor",
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-    )
-
-    assert definition.sensor_id == "test"
-    assert definition.probe_frame == "test_probe"
 
 
 def test_bare_hand_motion_uses_real_hand_frame_without_sensor_definition():

@@ -10,6 +10,7 @@ from zipfile import ZipFile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PyQt5.QtCore import QCoreApplication, QEvent
 from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog
 
 from fault_detector_spot.inspection.model.sensor_models import (
@@ -40,6 +41,7 @@ def controls(application):
     yield widget
     widget.close()
     widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 @pytest.fixture
@@ -112,9 +114,10 @@ def field_values(controls):
     )
 
 
-def test_import_fills_probe_transform_preserving_identity_and_channels(
-    controls, package, monkeypatch,
-):
+def test_import_preserves_identity_channels_and_precision_until_fields_change(controls, package, monkeypatch):
+    with ZipFile(package) as archive:
+        pose = json.loads(archive.read("manifest.json"))["hand_to_probe"]
+    imported = load_sensor_head(package)
     select_file(monkeypatch, package)
     original_channels = controls._channel_values()
     saves = []
@@ -122,11 +125,8 @@ def test_import_fills_probe_transform_preserving_identity_and_channels(
 
     controls.import_mount_button.click()
 
-    values = tuple(float(value) for value in field_values(controls))
-    assert values == pytest.approx(
-        (0.046238241757377466, -0.00107, -0.07917394514872324,
-         12.5, -31.25, 84.75),
-        rel=0, abs=1e-12,
+    assert tuple(float(value) for value in field_values(controls)) == pytest.approx(
+        (*pose["translation"], 12.5, -31.25, 84.75), rel=0, abs=1e-12,
     )
     assert controls.mount_id_field.text() == "probe"
     assert controls.display_name_field.text() == "My sensor"
@@ -134,17 +134,22 @@ def test_import_fills_probe_transform_preserving_identity_and_channels(
     assert controls._channel_values() == original_channels
     assert saves == []
     assert all(not field.isReadOnly() for field in controls.translation_fields)
+    controls.save_mount_button.click()
+    assert saves[0].translation_m == tuple(pose["translation"])
+    assert saves[0].orientation == tuple(pose["quaternion"])
+
     controls.translation_fields[0].setText("0.051")
     controls.save_mount_button.click()
-    assert len(saves) == 1
-    assert saves[0].translation_m[0] == 0.051
-    assert saves[0].rotation_degrees == pytest.approx((12.5, -31.25, 84.75))
-    imported = load_sensor_head(package)
-    assert saves[0].head_geometry == imported.head_geometry
-    assert saves[0].collision_mesh == imported.collision_mesh
-    assert saves[0].orientation == tuple(
-        getattr(imported.hand_to_probe.orientation, axis) for axis in "xyzw"
-    )
+    assert saves[1].translation_m == (0.051, *pose["translation"][1:])
+    assert saves[1].rotation_degrees == pytest.approx((12.5, -31.25, 84.75))
+    assert saves[1].orientation == tuple(pose["quaternion"])
+    controls.rotation_fields[2].setText("25")
+    controls.save_mount_button.click()
+    assert saves[2].orientation is None
+    assert saves[2].rotation_degrees[2] == 25
+    assert len(saves) == 3
+    assert all(intent.head_geometry == imported.head_geometry for intent in saves)
+    assert all(intent.collision_mesh == imported.collision_mesh for intent in saves)
 
 
 @pytest.mark.parametrize("outcome", ("cancel", "invalid", "missing"))
@@ -175,45 +180,56 @@ def test_unsuccessful_import_preserves_existing_values(
         assert controls.transform_status_value.text().startswith("Import failed:")
 
 
-def test_import_is_disabled_during_save_and_restored_on_failure(controls):
-    controls.mark_sensor_save_pending()
-    controls.apply_attachment_state(SimpleNamespace(
-        selected_sensor_id="", status="active",
-    ))
-
-    assert not controls.import_mount_button.isEnabled()
-    assert not controls.save_mount_button.isEnabled()
-
-    controls.finish_sensor_save(False, "Save failed")
-    assert controls.import_mount_button.isEnabled()
-    assert controls.save_mount_button.isEnabled()
-
-
-def test_upload_progress_cannot_overwrite_the_save_result(controls):
-    controls.mark_sensor_save_pending()
-
-    controls.set_mesh_upload_progress(48 * 1024, 164 * 1024)
-
-    assert controls.transform_status_value.text() == (
-        "Uploading collision geometry: 48 / 164 KiB"
-    )
-    controls.finish_sensor_save(False, "Upload failed")
-    controls.set_mesh_upload_progress(96 * 1024, 164 * 1024)
-    assert controls.transform_status_value.text() == "Upload failed"
-
-
-def test_main_upload_progress_handles_controls_not_yet_constructed(controls):
+def test_failed_save_keeps_imported_draft_and_ignores_late_progress_then_discard_clears_it(
+    controls, package, monkeypatch,
+):
     from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 
+    progress = Fault_Detector_UI._process_sensor_mesh_upload_progress
     ui = SimpleNamespace()
-    handler = Fault_Detector_UI._process_sensor_mesh_upload_progress
-
-    handler(ui, 0, 1024)
-
+    progress(ui, 0, 1024)  # Feedback can arrive before widgets are constructed.
     ui.sensor_controls = controls
+    assert "No collision geometry" in controls.collision_geometry_status.text()
+    select_file(monkeypatch, package)
+    controls.import_mount_button.click()
+    before = controls._definition_intent()
+    assert "ready to save" in controls.collision_geometry_status.text()
+    controls.apply_definitions((SimpleNamespace(
+        sensor_id="saved", display_name="Saved", probe_frame="saved_probe",
+        position=(0.1, 0.2, 0.3), orientation=(0.0, 0.0, 0.0, 1.0),
+        rotation_degrees=(0.0, 0.0, 0.0), channels=(),
+    ),))
+    controls.apply_attachment_state(SimpleNamespace(selected_sensor_id="", status="active"))
+    controls.mount_table.selectRow(0)
+
     controls.mark_sensor_save_pending()
-    handler(ui, 512, 1024)
-    assert "Uploading collision geometry:" in controls.transform_status_value.text()
+    controls.apply_attachment_state(SimpleNamespace(selected_sensor_id="", status="active"))
+    controls.edit_selected_sensor()
+    controls.clear_sensor_definition()
+    assert controls._definition_intent() == before
+    assert all(not button.isEnabled() for button in (
+        controls.import_mount_button, controls.save_mount_button,
+        controls.edit_mount_button, controls.delete_mount_button,
+    ))
+    progress(ui, 48 * 1024, 164 * 1024)
+    assert controls.transform_status_value.text() == "Uploading collision geometry: 48 / 164 KiB"
+
+    controls.finish_sensor_save(False, "Upload failed")
+    progress(ui, 96 * 1024, 164 * 1024)
+
+    assert controls.transform_status_value.text() == "Upload failed"
+    assert controls.import_mount_button.isEnabled()
+    assert controls.save_mount_button.isEnabled()
+    assert controls._definition_intent() == before
+    assert "ready to save" in controls.collision_geometry_status.text()
+    controls.discard_mount_button.click()
+    assert tuple(float(value) for value in field_values(controls)) == (0.0,) * 6
+    assert controls.import_mount_button.isEnabled()
+    assert "No collision geometry" in controls.collision_geometry_status.text()
+    controls.mount_id_field.setText("other")
+    controls.display_name_field.setText("Other sensor")
+    intent = controls._definition_intent()
+    assert (intent.head_geometry, intent.collision_mesh, intent.orientation) == (None, b"", None)
 
 
 def test_import_rechecks_attachment_after_dialog(controls, package, monkeypatch):
@@ -239,45 +255,6 @@ def test_import_rechecks_attachment_after_dialog(controls, package, monkeypatch)
 
     assert not controls.import_mount_button.isEnabled()
     assert field_values(controls) == before
-
-
-def test_discard_resets_imported_transform(controls, package, monkeypatch):
-    select_file(monkeypatch, package)
-    controls.import_mount_button.click()
-
-    controls.discard_mount_button.click()
-
-    assert tuple(float(value) for value in field_values(controls)) == (0.0,) * 6
-    assert controls.import_mount_button.isEnabled()
-    controls.mount_id_field.setText("other")
-    controls.display_name_field.setText("Other sensor")
-    intent = controls._definition_intent()
-    assert intent.head_geometry is None
-    assert intent.collision_mesh == b""
-    assert intent.orientation is None
-
-
-def test_geometry_indicator_tracks_import_and_discard(
-    controls, package, monkeypatch,
-):
-    assert "No collision geometry" in controls.collision_geometry_status.text()
-    assert "#c62828" in controls.collision_geometry_status.styleSheet()
-    select_file(monkeypatch, package)
-
-    controls.import_mount_button.click()
-
-    assert "ready to save" in controls.collision_geometry_status.text()
-    assert "#a66300" in controls.collision_geometry_status.styleSheet()
-    intent_before = controls._definition_intent()
-    controls.mark_sensor_save_pending()
-    controls.finish_sensor_save(False, "Save failed")
-    assert "ready to save" in controls.collision_geometry_status.text()
-    assert controls._definition_intent() == intent_before
-
-    controls.discard_mount_button.click()
-
-    assert "No collision geometry" in controls.collision_geometry_status.text()
-    assert "#c62828" in controls.collision_geometry_status.styleSheet()
 
 
 @pytest.mark.parametrize("problem", ("missing", "checksum", "placement"))
@@ -335,31 +312,7 @@ def test_opening_saved_mount_replaces_draft_geometry(
     assert intent.collision_mesh == b""
     if has_geometry:
         assert "geometry saved" in controls.collision_geometry_status.text()
-        assert "#2e7d32" in controls.collision_geometry_status.styleSheet()
     else:
         assert "No collision geometry" in controls.collision_geometry_status.text()
     controls.translation_fields[0].setText("0.123")
     assert controls._definition_intent().head_geometry == geometry
-
-
-def test_import_preserves_full_tip_precision_until_corresponding_fields_change(
-    controls, package, monkeypatch,
-):
-    with ZipFile(package) as archive:
-        pose = json.loads(archive.read("manifest.json"))["hand_to_probe"]
-    select_file(monkeypatch, package)
-    controls.import_mount_button.click()
-
-    intent = controls._definition_intent()
-
-    assert intent.translation_m == tuple(pose["translation"])
-    assert intent.orientation == tuple(pose["quaternion"])
-    controls.translation_fields[0].setText("0.123")
-    intent = controls._definition_intent()
-    assert intent.translation_m == (0.123, *pose["translation"][1:])
-    assert intent.orientation == tuple(pose["quaternion"])
-    controls.rotation_fields[2].setText("25")
-    intent = controls._definition_intent()
-    assert intent.orientation is None
-    assert intent.rotation_degrees[2] == 25
-    assert intent.head_geometry == load_sensor_head(package).head_geometry

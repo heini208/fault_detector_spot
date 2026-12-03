@@ -347,27 +347,39 @@ def test_software_stop_retains_interrupted_measurement_and_requests_shutdown_onc
 
 
 @pytest.mark.parametrize("ros_nanoseconds", [START_NS, 0, START_NS * 2])
-def test_software_stop_timeout_uses_monotonic_time_and_retains_failed_metadata(
-    tmp_path, monkeypatch, ros_nanoseconds,
+@pytest.mark.parametrize("phase", ["startup", "stop"])
+def test_acquisition_timeouts_use_monotonic_time_and_retain_failed_metadata(
+    tmp_path, monkeypatch, ros_nanoseconds, phase,
 ):
     from rclpy.clock import ClockType
     from fault_detector_spot.application.coordinators import sensor_acquisition_coordinator as module
 
     now = [100.0]
     monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
-    coordinator, repository, node, _, _, _ = make_coordinator(tmp_path)
+    coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
     assert node.create_timer.call_args.kwargs["clock"].clock_type == ClockType.STEADY_TIME
     coordinator.start(request())
-    coordinator.stop(cancelled=True)
+    if phase == "startup":
+        complete(started)
+    else:
+        coordinator.stop(cancelled=True)
     node.get_clock.return_value.now.return_value.nanoseconds = ros_nanoseconds
-    now[0] += coordinator.STOP_TIMEOUT_SEC
+    now[0] += coordinator.START_TIMEOUT_SEC if phase == "startup" else coordinator.STOP_TIMEOUT_SEC
     coordinator._tick()
+    if phase == "startup":
+        assert coordinator.snapshot().status is SensorAcquisitionStatus.STOPPING
+        assert not coordinator.recording_stopped
+        assert [call.args[0].enabled for call in client.call_async.call_args_list] == [True, False]
+        complete(stopped)
 
-    assert not coordinator.recording_stopped
+    assert coordinator.recording_stopped is (phase == "startup")
     assert coordinator.snapshot().status is SensorAcquisitionStatus.FAILED
     assert "Timed out" in coordinator.snapshot().detail
     saved = stored(repository)
     assert saved.completion_state is MeasurementCompletionState.FAILED
+    if phase == "stop":
+        with pytest.raises(RuntimeError, match="stop is unconfirmed"):
+            coordinator.start(request())
 
 
 @pytest.mark.parametrize("with_geometry", [False, True])
@@ -442,36 +454,29 @@ def test_shutdown_waits_for_delayed_start_and_a_fresh_stop_reply(tmp_path):
     assert [call.args[0].enabled for call in client.call_async.call_args_list] == [True, False, False]
 
 
-def test_shutdown_close_needs_confirmation_or_explicit_timeout(tmp_path):
-    coordinator, repository, node, _, started, _ = make_coordinator(tmp_path)
-    coordinator.start(request())
-    complete(started)
-    coordinator.request_shutdown()
-    with pytest.raises(RuntimeError, match='confirmation'):
-        coordinator.close()
-    assert coordinator._session is not None
-    coordinator.close(stop_unconfirmed=True)
-    assert not coordinator.recording_stopped
-    assert 'stop-unconfirmed' in coordinator.snapshot().detail
-    assert stored(repository).completion_state is MeasurementCompletionState.FAILED
-    coordinator.close(stop_unconfirmed=True)
-
-
-def test_shutdown_recording_finalization_can_retry_after_a_cleanup_error(tmp_path, monkeypatch):
+@pytest.mark.parametrize("finalize_fails", [False, True])
+def test_shutdown_close_retains_session_until_confirmation_or_successful_forced_cleanup(
+    tmp_path, monkeypatch, finalize_fails,
+):
     coordinator, repository, _, _, started, _ = make_coordinator(tmp_path)
     coordinator.start(request())
     complete(started)
     coordinator.request_shutdown()
-    finalize = repository.finalize
-    failing = MagicMock(side_effect=OSError('disk unavailable'))
-    monkeypatch.setattr(repository, 'finalize', failing)
-    with pytest.raises(OSError, match='disk unavailable'):
-        coordinator.close(stop_unconfirmed=True)
+    with pytest.raises(RuntimeError, match="confirmation"):
+        coordinator.close()
     assert coordinator._session is not None
-    monkeypatch.setattr(repository, 'finalize', finalize)
+    if finalize_fails:
+        with monkeypatch.context() as patch:
+            patch.setattr(repository, "finalize", MagicMock(side_effect=OSError("disk unavailable")))
+            with pytest.raises(OSError, match="disk unavailable"):
+                coordinator.close(stop_unconfirmed=True)
+        assert coordinator._session is not None
     coordinator.close(stop_unconfirmed=True)
     assert coordinator._session is None
     assert not coordinator.recording_stopped
+    assert "stop-unconfirmed" in coordinator.snapshot().detail
+    assert stored(repository).completion_state is MeasurementCompletionState.FAILED
+    coordinator.close(stop_unconfirmed=True)
 
 
 def test_recording_source_cleanup_error_does_not_block_head_stop_or_other_sources(tmp_path):

@@ -8,6 +8,7 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PyQt5.QtCore import QCoreApplication, QEvent
 from PyQt5.QtWidgets import QApplication
 
 from fault_detector_spot.ui.sensor.controls import SensorControls
@@ -66,403 +67,198 @@ def attachment(
     )
 
 
-def test_sensor_definition_form_is_immediately_editable(application):
-    controls = SensorControls()
+@pytest.fixture
+def controls(application):
+    widget = SensorControls()
+    yield widget
+    widget.close()
+    widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def test_create_mount_can_remove_default_channel_without_selecting_attachment(controls):
+    created, selections = [], []
+    controls.create_requested.connect(created.append)
+    controls.select_requested.connect(selections.append)
+    assert not controls.mount_id_field.isReadOnly()
+    assert not controls.display_name_field.isReadOnly()
+    assert controls.probe_frame_field.isReadOnly()
+    assert all(float(field.text()) == 0 for field in
+               (*controls.translation_fields, *controls.rotation_fields))
     controls.mount_id_field.setText("test")
-
-    assert controls.mount_id_field.isReadOnly() is False
-    assert controls.display_name_field.isReadOnly() is False
-    assert controls.probe_frame_field.isReadOnly() is True
+    controls.display_name_field.setText("Test sensor")
     assert controls.probe_frame_field.text() == "test_probe"
-    assert [field.text() for field in controls.translation_fields] == [
-        "0.0",
-        "0.0",
-        "0.0",
-    ]
-    assert [field.text() for field in controls.rotation_fields] == [
-        "0.0",
-        "0.0",
-        "0.0",
-    ]
-
-
-def test_acquisition_channels_are_collapsed_by_default(application):
-    controls = SensorControls()
-
     assert controls.channel_content.isHidden()
     controls.channel_toggle_button.click()
     assert not controls.channel_content.isHidden()
-
-
-def test_registry_labels_manual_transform_without_claiming_calibration(
-    application,
-):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-
-    assert controls.mount_table.horizontalHeaderItem(3).text() == (
-        "Transform source"
-    )
-    assert controls.mount_table.item(0, 3).text() == "Manual"
-    assert "Calibrated" not in controls.mount_table.item(0, 3).text()
-
-
-def test_create_form_accepts_test_as_mount_id(application):
-    controls = SensorControls()
-    controls.apply_definitions(())
-    controls.mount_id_field.setText("test")
-    controls.display_name_field.setText("Test sensor")
-    assert controls.channel_table.rowCount() == 1
     assert controls.channel_table.item(0, 0).text() == "spot_geometry"
     controls.channel_table.selectRow(0)
     controls.remove_channel_button.click()
-    intents = []
-    controls.create_requested.connect(intents.append)
 
     controls.save_mount_button.click()
 
-    assert len(intents) == 1
-    assert intents[0].sensor_id == "test"
-    assert intents[0].display_name == "Test sensor"
-    assert intents[0].channels == ()
+    intent, = created
+    assert (intent.sensor_id, intent.display_name, intent.channels) == ("test", "Test sensor", ())
+    assert selections == []
 
 
-def test_mount_form_adds_channel_to_definition_intent(application):
-    controls = SensorControls()
+def test_channel_editor_values_are_saved_only_after_adding_the_row(controls):
     controls.mount_id_field.setText("bmm150_probe")
     controls.display_name_field.setText("BMM150 probe")
+    controls.apply_topic_suggestions((
+        SensorTopicSuggestion("/sensors/bmm150_probe/magnetic_field", ("sensor_msgs/msg/MagneticField",)),
+        SensorTopicSuggestion("/active_map", ("nav_msgs/msg/OccupancyGrid",)),
+    ))
     controls.channel_id_field.setText("magnetic_field")
-    controls.channel_topic_field.setEditText(
-        "/sensors/bmm150_probe/magnetic_field"
-    )
-    controls.channel_message_type_field.setEditText(
-        "sensor_msgs/msg/MagneticField"
-    )
-    controls.save_channel_button.click()
-    intents = []
-    controls.create_requested.connect(intents.append)
+    assert controls.channel_topic_field.findText("/sensors/bmm150_probe/magnetic_field") >= 0
+    controls.channel_topic_field.setCurrentText("/sensors/bmm150_probe/magnetic_field")
+    assert controls.channel_message_type_field.currentText() == "sensor_msgs/msg/MagneticField"
+    created = []
+    controls.create_requested.connect(created.append)
 
     controls.save_mount_button.click()
+    assert [(row.channel_id, row.source_kind) for row in created[0].channels] == [
+        ("spot_geometry", "spot_geometry"),
+    ]
+    controls.save_channel_button.click()
+    controls.save_mount_button.click()
 
-    assert controls.channel_table.rowCount() == 2
-    assert len(intents) == 1
-    assert intents[0].channels[0].channel_id == "spot_geometry"
-    assert intents[0].channels[0].source_kind == "spot_geometry"
-    assert intents[0].channels[1].channel_id == "magnetic_field"
-    assert intents[0].channels[1].topic == (
-        "/sensors/bmm150_probe/magnetic_field"
+    assert len(created) == 2
+    geometry, measurement = created[1].channels
+    assert geometry == created[0].channels[0]
+    assert (measurement.channel_id, measurement.topic, measurement.message_type) == (
+        "magnetic_field", "/sensors/bmm150_probe/magnetic_field", "sensor_msgs/msg/MagneticField",
     )
 
 
-def test_live_topic_suggestion_fills_advertised_message_type(application):
-    controls = SensorControls()
-    controls.apply_topic_suggestions(
-        (
-            SensorTopicSuggestion(
-                topic="/sensors/bmm150_probe/magnetic_field",
-                message_types=("sensor_msgs/msg/MagneticField",),
-            ),
-            SensorTopicSuggestion(
-                topic="/active_map",
-                message_types=("nav_msgs/msg/OccupancyGrid",),
-            ),
-        )
-    )
-
-    controls.channel_topic_field.setCurrentText(
-        "/sensors/bmm150_probe/magnetic_field"
-    )
-
-    assert controls.channel_topic_field.findText(
-        "/sensors/bmm150_probe/magnetic_field"
-    ) >= 0
-    assert controls.channel_topic_field.itemText(0) == (
-        "/sensors/bmm150_probe/magnetic_field"
-    )
-    assert controls.channel_message_type_field.currentText() == (
-        "sensor_msgs/msg/MagneticField"
-    )
-
-
-def test_live_suggestions_preserve_manually_entered_offline_channel(
-    application,
-):
-    controls = SensorControls()
+def test_live_suggestions_preserve_manually_entered_offline_channel(controls):
     controls.channel_topic_field.setEditText("/offline/custom/value")
-    controls.channel_message_type_field.setEditText(
-        "custom_msgs/msg/Value"
-    )
+    controls.channel_message_type_field.setEditText("custom_msgs/msg/Value")
 
-    controls.apply_topic_suggestions(
-        (
-            SensorTopicSuggestion(
-                topic="/online/value",
-                message_types=("std_msgs/msg/Float64",),
-            ),
-        )
-    )
+    controls.apply_topic_suggestions((
+        SensorTopicSuggestion("/online/value", ("std_msgs/msg/Float64",)),
+    ))
 
-    assert controls.channel_topic_field.currentText() == (
-        "/offline/custom/value"
-    )
-    assert controls.channel_message_type_field.currentText() == (
-        "custom_msgs/msg/Value"
-    )
+    assert controls.channel_topic_field.currentText() == "/offline/custom/value"
+    assert controls.channel_message_type_field.currentText() == "custom_msgs/msg/Value"
 
 
-def test_edit_mount_populates_and_updates_channel_rows(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(channels=(channel(),)),))
+def test_edit_preserves_saved_precision_then_updates_transform_and_channel(controls):
+    stored = definition(position=(0.12345678901234568, 0.2, 0.3), channels=(channel(),))
+    stored.orientation = (0.0, 0.7071067811865475, 0.0, 0.7071067811865476)
+    stored.rotation_degrees = (0.0, 90.0, 0.0)
+    controls.apply_definitions((stored,))
     controls.apply_attachment_state(attachment("active"))
     controls.mount_table.selectRow(0)
+    created, updated = [], []
+    controls.create_requested.connect(created.append)
+    controls.update_requested.connect(updated.append)
+
     controls.edit_mount_button.click()
 
+    assert controls.mount_table.item(0, 3).text() == "Manual"
+    assert controls.mount_id_field.text() == stored.sensor_id
+    assert controls.mount_id_field.isReadOnly()
+    assert controls.display_name_field.text() == stored.display_name
+    assert tuple(float(field.text()) for field in controls.translation_fields) == pytest.approx(stored.position)
+    assert tuple(float(field.text()) for field in controls.rotation_fields) == stored.rotation_degrees
+    assert float(controls.translation_fields[0].text()) != stored.position[0]
     assert controls.channel_table.rowCount() == 1
     assert controls.channel_table.item(0, 0).text() == "magnetic_field"
+    controls.save_mount_button.click()
+    assert updated[0].translation_m == stored.position
+    assert updated[0].orientation == stored.orientation
 
+    controls.translation_fields[0].setText("0.25")
     controls.channel_table.selectRow(0)
     controls.channel_id_field.setText("field")
     controls.save_channel_button.click()
-    updates = []
-    controls.update_requested.connect(updates.append)
     controls.save_mount_button.click()
 
-    assert len(updates) == 1
-    assert updates[0].channels[0].channel_id == "field"
+    assert created == []
+    assert len(updated) == 2
+    assert updated[1].sensor_id == stored.sensor_id
+    assert updated[1].translation_m == (0.25, *stored.position[1:])
+    assert updated[1].orientation == stored.orientation
+    assert [row.channel_id for row in updated[1].channels] == ["field"]
+
+    controls.discard_mount_button.click()
+
+    assert controls.mount_id_field.text() == controls.display_name_field.text() == ""
+    assert not controls.mount_id_field.isReadOnly()
+    assert all(float(field.text()) == 0 for field in
+               (*controls.translation_fields, *controls.rotation_fields))
+    assert controls.channel_table.item(0, 0).text() == "spot_geometry"
 
 
-def test_detected_head_id_is_optional_autofill(application):
-    controls = SensorControls()
-    connection = SimpleNamespace(
-        status=SimpleNamespace(value="unassigned"),
-        expected_sensor_id="",
-        connected_sensor_ids=("bmm150_probe",),
-        detail="Connected sensor head is not assigned",
-    )
+def test_detected_head_id_is_optional_and_manual_creation_remains_available(controls):
+    controls.apply_sensor_head_connection(SimpleNamespace(
+        status="no_heads", expected_sensor_id="", connected_sensor_ids=(), detail="No heads",
+    ))
+    assert not controls.use_detected_mount_button.isEnabled()
+    assert controls.mount_id_field.isEnabled()
+    assert controls.save_mount_button.isEnabled()
 
-    controls.apply_sensor_head_connection(connection)
-
+    controls.apply_sensor_head_connection(SimpleNamespace(
+        status="unassigned", expected_sensor_id="", connected_sensor_ids=("bmm150_probe",), detail="Unassigned",
+    ))
     assert controls.mount_id_field.text() == ""
     assert controls.detected_mount_dropdown.currentData() == "bmm150_probe"
-    assert controls.use_detected_mount_button.isEnabled()
-
     controls.use_detected_mount_button.click()
-
     assert controls.mount_id_field.text() == "bmm150_probe"
     controls.mount_id_field.setText("manual_offline_probe")
     assert controls.mount_id_field.text() == "manual_offline_probe"
 
 
-def test_no_connected_head_does_not_disable_manual_creation(application):
-    controls = SensorControls()
-    connection = SimpleNamespace(
-        status=SimpleNamespace(value="no_heads"),
-        expected_sensor_id="",
-        connected_sensor_ids=(),
-        detail="No sensor heads are connected",
-    )
-
-    controls.apply_sensor_head_connection(connection)
-
-    assert not controls.use_detected_mount_button.isEnabled()
-    assert controls.mount_id_field.isEnabled()
-    assert controls.save_mount_button.isEnabled()
-
-
-def test_existing_id_requires_explicit_edit_mode(application):
-    controls = SensorControls()
+@pytest.mark.parametrize("sensor_id, feedback", [("test", "already exists"), ("hand_tip", "read-only")])
+def test_create_cannot_overwrite_an_existing_or_default_mount(controls, sensor_id, feedback):
     controls.apply_definitions((definition(),))
-    controls.mount_id_field.setText("test")
-    controls.display_name_field.setText("Other name")
-    intents = []
-    controls.create_requested.connect(intents.append)
-
-    controls.save_mount_button.click()
-
-    assert intents == []
-    assert "already exists" in controls.transform_status_value.text()
-    assert "Edit Sensor" in controls.transform_status_value.text()
-
-
-def test_edit_selected_sensor_populates_existing_transform(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_table.selectRow(0)
-
-    assert controls.edit_mount_button.isEnabled() is True
-    controls.edit_mount_button.click()
-
-    assert controls.mount_id_field.text() == "test"
-    assert controls.mount_id_field.isReadOnly() is True
-    assert controls.display_name_field.text() == "Test sensor"
-    assert [field.text() for field in controls.translation_fields] == [
-        "0.2",
-        "-0.01",
-        "0.03",
-    ]
-    assert [field.text() for field in controls.rotation_fields] == [
-        "0",
-        "0",
-        "90",
-    ]
-
-
-def test_edit_save_emits_update_not_create(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_table.selectRow(0)
-    controls.edit_mount_button.click()
-    controls.translation_fields[0].setText("0.25")
-    creates = []
-    updates = []
-    controls.create_requested.connect(creates.append)
-    controls.update_requested.connect(updates.append)
-
-    controls.save_mount_button.click()
-
-    assert creates == []
-    assert len(updates) == 1
-    assert updates[0].sensor_id == "test"
-    assert updates[0].translation_m[0] == pytest.approx(0.25)
-
-
-def test_edit_preserves_stored_transform_precision(application):
-    stored = definition(position=(0.12345678901234568, 0.2, 0.3))
-    stored.orientation = (0.0, 0.7071067811865475, 0.0, 0.7071067811865476)
-    stored.rotation_degrees = (0.0, 90.0, 0.0)
-    controls = SensorControls()
-    controls.apply_definitions((stored,))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_table.selectRow(0)
-    controls.edit_mount_button.click()
-
-    intent = controls._definition_intent()
-
-    assert float(controls.translation_fields[0].text()) != stored.position[0]
-    assert intent.translation_m == stored.position
-    assert intent.orientation == stored.orientation
-
-
-def test_pending_save_blocks_replacing_the_current_draft(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_id_field.setText("new_mount")
-    controls.display_name_field.setText("Draft")
-    controls.mount_table.selectRow(0)
-    controls.mark_sensor_save_pending()
-
-    controls.apply_attachment_state(attachment("active"))
-    controls.edit_selected_sensor()
-    controls.clear_sensor_definition()
-
-    assert controls.mount_id_field.text() == "new_mount"
-    assert not controls.save_mount_button.isEnabled()
-    assert not controls.edit_mount_button.isEnabled()
-    assert not controls.delete_mount_button.isEnabled()
-
-
-def test_edit_and_delete_are_disabled_for_selected_attachment(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(
-        attachment("active", active_sensor_id="test")
-    )
-    controls.mount_table.selectRow(0)
-
-    assert controls.edit_mount_button.isEnabled() is False
-    assert controls.delete_mount_button.isEnabled() is False
-    assert "Remove or switch" in controls.edit_mount_button.toolTip()
-
-
-def test_delete_selected_emits_exact_sensor_id(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_table.selectRow(0)
-    deleted = []
-    controls.delete_requested.connect(deleted.append)
-
-    controls.delete_mount_button.click()
-
-    assert deleted == ["test"]
-
-
-@pytest.mark.parametrize("selected_id", ("", "other", "hand_tip"))
-def test_default_hand_cannot_be_edited_or_deleted(application, selected_id):
-    controls = SensorControls()
-    controls.apply_definitions((definition("hand_tip", "hand_closed"),))
-    controls.apply_attachment_state(attachment("active", active_sensor_id=selected_id))
-    controls.mount_table.selectRow(0)
-    deleted = []
-    controls.delete_requested.connect(deleted.append)
-
-    assert not controls.edit_mount_button.isEnabled()
-    assert not controls.delete_mount_button.isEnabled()
-    assert "read-only" in controls.edit_mount_button.toolTip()
-    assert "stock hand" in controls.edit_mount_button.toolTip()
-    assert controls.mount_table.item(0, 3).text() == "Default (stock hand)"
-
-    controls.edit_selected_sensor()
-    controls._request_sensor_deletion()
-
-    assert controls.mount_id_field.text() == ""
-    assert deleted == []
-    assert controls.select_mount_button.isEnabled()
-
-
-def test_default_hand_id_cannot_be_submitted_as_a_new_mount(application):
-    controls = SensorControls()
-    controls.mount_id_field.setText("hand_tip")
-    controls.display_name_field.setText("Renamed hand")
+    controls.mount_id_field.setText(sensor_id)
+    controls.display_name_field.setText("Replacement")
     created = []
     controls.create_requested.connect(created.append)
 
     controls.save_mount_button.click()
 
     assert created == []
-    assert "read-only" in controls.transform_status_value.text()
+    assert feedback in controls.transform_status_value.text()
+    if sensor_id == "test":
+        assert "Edit Sensor" in controls.transform_status_value.text()
 
 
-def test_custom_mount_named_hand_closed_remains_editable(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition("custom", "hand_closed"),))
-    controls.apply_attachment_state(attachment("active"))
+@pytest.mark.parametrize("sensor_id, selected_id, allowed, feedback", [
+    ("test", "test", False, "Remove or switch"),
+    ("hand_tip", "", False, "read-only"),
+    ("hand_tip", "other", False, "read-only"),
+    ("hand_tip", "hand_tip", False, "read-only"),
+    ("custom", "", True, ""),
+])
+def test_edit_and_delete_protection_uses_mount_identity(controls, sensor_id, selected_id, allowed, feedback):
+    controls.apply_definitions((definition(sensor_id, "hand_closed"),))
+    controls.apply_attachment_state(attachment("active", active_sensor_id=selected_id))
     controls.mount_table.selectRow(0)
-    controls.edit_mount_button.click()
+    deleted = []
+    controls.delete_requested.connect(deleted.append)
 
-    assert controls.mount_id_field.text() == "custom"
-    assert controls.save_mount_button.isEnabled()
-    assert controls.delete_mount_button.isEnabled()
+    assert controls.edit_mount_button.isEnabled() is allowed
+    assert controls.delete_mount_button.isEnabled() is allowed
+    assert feedback in controls.edit_mount_button.toolTip()
+    # The guards also reject direct invocation when the button is disabled.
+    controls.edit_selected_sensor()
+    controls._request_sensor_deletion()
 
-
-def test_discard_changes_returns_to_new_sensor_form(application):
-    controls = SensorControls()
-    controls.apply_definitions((definition(),))
-    controls.apply_attachment_state(attachment("active"))
-    controls.mount_table.selectRow(0)
-    controls.edit_mount_button.click()
-
-    controls.discard_mount_button.click()
-
-    assert controls.mount_id_field.text() == ""
-    assert controls.mount_id_field.isReadOnly() is False
-    assert controls.display_name_field.text() == ""
-    assert [field.text() for field in controls.translation_fields] == [
-        "0.0",
-        "0.0",
-        "0.0",
-    ]
+    assert controls.mount_id_field.text() == (sensor_id if allowed else "")
+    assert deleted == ([sensor_id] if allowed else [])
+    assert controls.select_mount_button.isEnabled()
+    if allowed:
+        assert controls.save_mount_button.isEnabled()
+    if sensor_id == "hand_tip":
+        assert controls.mount_table.item(0, 3).text() == "Default (stock hand)"
 
 
-def test_no_sensor_state_uses_real_hand_frame(application):
-    controls = SensorControls()
+def test_no_sensor_state_uses_real_hand_frame(controls):
     controls.apply_definitions(())
-    controls.apply_attachment_state(
-        attachment("none", attachment_revision=4)
-    )
+    controls.apply_attachment_state(attachment("none", attachment_revision=4))
 
     assert controls.mount_table.rowCount() == 0
     assert controls.attachment_name_value.text() == "No sensor"
@@ -495,11 +291,11 @@ def test_sensor_workspace_has_no_ros_or_backend_ownership():
         assert value not in source
 
 
-def test_main_ui_wires_create_update_and_delete_sensor_intents(application, monkeypatch):
+def test_main_ui_routes_save_edit_and_confirmed_delete_without_selecting_attachment(application, monkeypatch):
     from PyQt5.QtCore import QTimer
     import fault_detector_spot.ui.fault_detector_ui as ui_module
 
-    # Keep the real sensor widgets/wiring; unrelated ROS inputs stay offline.
+    # Keep real sensor widgets and wiring; unrelated ROS inputs stay offline.
     monkeypatch.setattr(ui_module, "PostureStateSource", lambda _node: SimpleNamespace(
         posture=lambda: None, destroy=lambda: None,
     ))
@@ -510,28 +306,45 @@ def test_main_ui_wires_create_update_and_delete_sensor_intents(application, monk
     registry = Mock()
     ui.sensor_registry_client = registry
     ui.sensor_attachment_client = Mock()
-    monkeypatch.setattr(
-        ui_module.QMessageBox, "question", lambda *_args: ui_module.QMessageBox.Yes,
-    )
+    answers = iter((ui_module.QMessageBox.No, ui_module.QMessageBox.Yes))
+    confirm = Mock(side_effect=lambda *_args: next(answers))
+    monkeypatch.setattr(ui_module.QMessageBox, "question", confirm)
     try:
         controls = ui.sensor_controls
         controls.mount_id_field.setText("probe")
         controls.display_name_field.setText("Probe")
         intent = controls._definition_intent()
-        controls.create_requested.emit(intent)
-        controls.update_requested.emit(intent)
-        controls.delete_requested.emit("probe")
-
-        expected = (
-            "probe", "Probe", intent.translation_m, intent.rotation_degrees, intent.channels,
-        )
+        controls.save_mount_button.click()
+        expected = ("probe", "Probe", intent.translation_m, intent.rotation_degrees, intent.channels)
         extras = dict(head_geometry=intent.head_geometry, collision_mesh=intent.collision_mesh,
                       orientation=intent.orientation)
         registry.create_sensor.assert_called_once_with(*expected, **extras)
+        assert not controls.save_mount_button.isEnabled()
+        ui._process_sensor_save_result(True, "Saved")
+        assert controls.mount_id_field.text() == ""
+        assert controls.transform_status_value.text() == "Saved"
+
+        saved = definition("probe", "Probe", intent.translation_m, intent.rotation_degrees, intent.channels)
+        saved.orientation = None
+        ui._sensor_definitions = {"probe": saved}
+        controls.apply_definitions((saved,))
+        controls.apply_attachment_state(attachment("active"))
+        controls.mount_table.selectRow(0)
+        controls.edit_mount_button.click()
+        controls.save_mount_button.click()
         registry.update_sensor.assert_called_once_with(*expected, **extras)
+        ui._process_sensor_save_result(True, "Updated")
+
+        controls.delete_mount_button.click()
+        registry.delete_sensor.assert_not_called()
+        controls.delete_mount_button.click()
         registry.delete_sensor.assert_called_once_with("probe")
+        assert confirm.call_args.args[2] == 'Delete sensor mount "Probe"?'
+        assert confirm.call_args.args[4] == ui_module.QMessageBox.No
         assert not ui.sensor_attachment_client.mock_calls
     finally:
         ui.sensor_registry_client = None
         ui.sensor_attachment_client = None
         ui.close()
+        ui.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)

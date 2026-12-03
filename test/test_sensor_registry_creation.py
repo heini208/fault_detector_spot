@@ -20,13 +20,9 @@ from fault_detector_spot.application.commanding.semantic_command import (
     SemanticCommand,
 )
 from fault_detector_spot.application.controllers.command_controller import (
-    CommandController,
     CommandControllerState,
     CommandExecutionStatus,
     SoftwareStopLatched,
-)
-from fault_detector_spot.application.controllers.sensor_attachment_controller import (
-    SensorAttachmentController,
 )
 from fault_detector_spot.application.controllers.sensor_registry_controller import (
     SensorRegistryController,
@@ -37,12 +33,8 @@ from fault_detector_spot.inspection.model.sensor_models import (
     SensorChannelSource,
     sensor_definition_from_values,
 )
-from fault_detector_spot.inspection.repository.sensor_attachment_state_store import (
-    SensorAttachmentStateStore,
-)
-from fault_detector_spot.inspection.repository.sensor_repository import (
-    SensorRepository,
-)
+
+from test_sensor_attachment_controller import build_controller
 
 
 class FakeBroadcaster:
@@ -91,24 +83,9 @@ def definition(sensor_id="test", x=0.20):
 
 def controllers(tmp_path):
     """Create one shared repository and application authority."""
-    repository = SensorRepository(tmp_path / "sensors")
-    command_controller = CommandController()
-    attachment_controller = SensorAttachmentController(
-        repository,
-        SensorAttachmentStateStore(tmp_path / "attachment.yaml"),
-        command_controller,
-    )
-    registry_controller = SensorRegistryController(
-        repository,
-        attachment_controller,
-        command_controller,
-    )
-    return (
-        registry_controller,
-        attachment_controller,
-        command_controller,
-        repository,
-    )
+    attachment, repository, _, commands = build_controller(tmp_path)
+    registry = SensorRegistryController(repository, attachment, commands)
+    return registry, attachment, commands, repository
 
 
 def api_state(tmp_path):
@@ -170,53 +147,25 @@ def test_updated_definition_is_used_by_later_attachment(tmp_path):
     assert snapshot.hand_to_probe_position[0] == pytest.approx(0.35)
 
 
+@pytest.mark.parametrize("operation,confirmed", [("update", True), ("delete", False)])
 @pytest.mark.parametrize("stop_pending", [False, True])
-def test_update_active_sensor_is_rejected_synchronously(tmp_path, stop_pending):
+def test_selected_definition_cannot_be_mutated(tmp_path, operation, confirmed, stop_pending):
     registry, attachment, commands, repository = controllers(tmp_path)
-    registry.create(definition())
+    original = registry.create(definition())
     pending = attachment.select_sensor("test")
-    attachment.confirm_sensor("test", pending.attachment_revision)
+    if confirmed:
+        attachment.confirm_sensor("test", pending.attachment_revision)
     if stop_pending:
         commands.cancel_all("startup_reconciliation")
 
     with pytest.raises(RuntimeError, match="currently selected"):
-        registry.update(definition(x=0.35))
+        mutate_definition(registry, operation)
 
-    assert repository.load("test").hand_to_probe.position.x == (
-        pytest.approx(0.20)
-    )
+    assert repository.load("test") == original
 
 
 @pytest.mark.parametrize("stop_pending", [False, True])
-def test_delete_pending_sensor_is_rejected_synchronously(tmp_path, stop_pending):
-    registry, attachment, commands, repository = controllers(tmp_path)
-    registry.create(definition())
-    attachment.select_sensor("test")
-    if stop_pending:
-        commands.cancel_all("startup_reconciliation")
-
-    with pytest.raises(RuntimeError, match="currently selected"):
-        registry.delete("test")
-
-    assert repository.exists("test") is True
-
-
-def test_unrelated_idle_sensor_update_succeeds(tmp_path):
-    registry, attachment, _, repository = controllers(tmp_path)
-    registry.create(definition("active"))
-    registry.create(definition("other"))
-    pending = attachment.select_sensor("active")
-    attachment.confirm_sensor("active", pending.attachment_revision)
-
-    registry.update(definition("other", x=0.42))
-
-    assert repository.load("other").hand_to_probe.position.x == (
-        pytest.approx(0.42)
-    )
-
-
-@pytest.mark.parametrize("stop_pending", [False, True])
-def test_sensor_update_is_blocked_during_attachment_reservation(tmp_path, stop_pending):
+def test_unrelated_definition_update_waits_for_reservation_release(tmp_path, stop_pending):
     registry, attachment, commands, repository = controllers(tmp_path)
     registry.create(definition("active"))
     registry.create(definition("other"))
@@ -228,29 +177,10 @@ def test_sensor_update_is_blocked_during_attachment_reservation(tmp_path, stop_p
             commands.cancel_all("startup_reconciliation")
         with pytest.raises(RuntimeError, match="workflow is active"):
             registry.update(definition("other", x=0.42))
+        assert repository.load("other").hand_to_probe.position.x == pytest.approx(0.20)
 
-    assert repository.load("other").hand_to_probe.position.x == (
-        pytest.approx(0.20)
-    )
-
-
-@pytest.mark.parametrize("operation", ["create", "update", "delete"])
-def test_queued_physical_command_blocks_registry_mutation(
-    tmp_path,
-    operation,
-):
-    registry, _, commands, repository = controllers(tmp_path)
-    if operation != "create":
-        repository.create(definition())
-    queued_command(commands)
-
-    with pytest.raises(RuntimeError, match="active or queued"):
-        if operation == "create":
-            registry.create(definition())
-        elif operation == "update":
-            registry.update(definition(x=0.35))
-        else:
-            registry.delete("test")
+    registry.update(definition("other", x=0.42))
+    assert repository.load("other").hand_to_probe.position.x == pytest.approx(0.42)
 
 
 def mutate_definition(registry, operation):
@@ -297,17 +227,22 @@ def test_registry_mutation_during_idle_stop_preserves_motion_block(
 
 
 @pytest.mark.parametrize("operation", ["create", "update", "delete"])
-def test_registry_mutation_waits_for_unresolved_motion_with_empty_queue(tmp_path, operation):
+@pytest.mark.parametrize("motion_state", ["queued", "unresolved-after-stop"])
+def test_physical_work_blocks_registry_mutation(tmp_path, operation, motion_state):
     registry, _, commands, repository = controllers(tmp_path)
     if operation != "create":
         repository.create(definition())
-    commands.configure_dispatch(lambda request: None)
+    if motion_state == "unresolved-after-stop":
+        commands.configure_dispatch(lambda request: None)
     queued_command(commands)
-    motion_id = commands.active_request_id
-    commands.cancel_all()
-    commands.poll()
-    assert commands.queued_request_ids == ()
-    assert commands.active_request_id == motion_id
+    if motion_state == "unresolved-after-stop":
+        motion_id = commands.active_request_id
+        commands.cancel_all()
+        commands.poll()
+        assert commands.queued_request_ids == ()
+        assert commands.active_request_id == motion_id
+    else:
+        assert commands.queued_request_ids
 
     with pytest.raises(RuntimeError, match="active or queued"):
         mutate_definition(registry, operation)
@@ -342,7 +277,7 @@ def test_registry_mutation_waits_for_acquisition_abort_during_idle_stop(tmp_path
     assert not commands.software_stop_status.stop_confirmed
 
 
-def test_add_sensor_persists_and_publishes_definition(tmp_path):
+def test_sensor_api_create_delete_persists_and_publishes_registry(tmp_path):
     api, _, _, repository = api_state(tmp_path)
 
     response = SensorRegistryApi._handle_add_sensor(
@@ -357,6 +292,14 @@ def test_add_sensor_persists_and_publishes_definition(tmp_path):
     assert stored.hand_to_probe.position.x == pytest.approx(0.20)
     assert api._static_broadcaster.transforms == [stored]
     assert api.published == [(stored,)]
+
+    request = DeleteSensor.Request(sensor_id="test")
+    response = api._handle_delete_sensor(request, DeleteSensor.Response())
+
+    assert response.success is True
+    assert "Deleted sensor 'test'" in response.message
+    assert repository.exists("test") is False
+    assert api.published == [(stored,), ()]
 
 
 @pytest.mark.parametrize("operation", ["add", "update", "delete"])
@@ -399,15 +342,8 @@ def test_registry_ros_definition_round_trips_channels():
         topic="/sensors/bmm150_probe/magnetic_field",
         message_type="sensor_msgs/msg/MagneticField",
     )
-    original = sensor_definition_from_values(
-        "bmm150_probe",
-        "BMM150 probe",
-        0.2,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
+    original = replace(
+        definition("bmm150_probe"), display_name="BMM150 probe",
         channels=(
             channel,
             SensorChannel(
@@ -449,21 +385,3 @@ def test_update_sensor_rejects_current_attachment(tmp_path):
     assert repository.load("test").hand_to_probe.position.x == (
         pytest.approx(0.20)
     )
-
-
-def test_delete_sensor_removes_and_publishes_definition(tmp_path):
-    api, _, _, repository = api_state(tmp_path)
-    api.controller.create(definition())
-    request = DeleteSensor.Request()
-    request.sensor_id = "test"
-
-    response = SensorRegistryApi._handle_delete_sensor(
-        api,
-        request,
-        DeleteSensor.Response(),
-    )
-
-    assert response.success is True
-    assert "Deleted sensor 'test'" in response.message
-    assert repository.exists("test") is False
-    assert api.published == [()]

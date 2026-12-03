@@ -157,16 +157,21 @@ def test_rejects_oversized_compressed_manifest(tmp_path):
         ("MAX_FILE_BYTES", 1, "Archive exceeds"),
         ("MAX_EXPANDED_BYTES", 1, "Expanded archive exceeds"),
         ("MAX_ENTRIES", 0, "too many entries"),
+        ("MAX_MANIFEST_BYTES", 1, "Manifest exceeds"),
     ],
 )
 def test_enforces_archive_limits(
-    tmp_path, manifest, monkeypatch, limit, value, message
+    tmp_path, manifest, collision_mesh, monkeypatch, limit, value, message,
 ):
-    path = write_archive(tmp_path, manifest)
+    add_collision_description(manifest, collision_mesh)
+    path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
     monkeypatch.setattr(sensor_head_import, limit, value)
 
     with pytest.raises(ValueError, match=message):
         load_sensor_head_transform(path)
+    with pytest.raises(ValueError, match=message):
+        load_sensor_head(path)
+    assert not has_sensor_head_collision_geometry(path)
 
 
 def test_rejects_non_zip_file(tmp_path):
@@ -206,16 +211,6 @@ def add_collision_description(manifest, data):
     }
 
 
-def test_finds_collision_geometry_without_extracting_files(
-    tmp_path, manifest, collision_mesh,
-):
-    add_collision_description(manifest, collision_mesh)
-    path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
-
-    assert has_sensor_head_collision_geometry(path)
-    assert sorted(item.name for item in tmp_path.iterdir()) == ["head.sensorhead"]
-
-
 @pytest.mark.parametrize("missing", ("description", "member", "placement"))
 def test_missing_collision_data_is_false(tmp_path, manifest, collision_mesh, missing):
     add_collision_description(manifest, collision_mesh)
@@ -229,6 +224,8 @@ def test_missing_collision_data_is_false(tmp_path, manifest, collision_mesh, mis
     path = write_archive(tmp_path, manifest, entries)
 
     assert not has_sensor_head_collision_geometry(path)
+    with pytest.raises(ValueError):
+        load_sensor_head(path)
     assert load_sensor_head_transform(path).position.x == manifest["hand_to_probe"]["translation"][0]
 
 
@@ -246,10 +243,13 @@ def test_rejects_invalid_collision_description(
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
     assert not has_sensor_head_collision_geometry(path)
+    with pytest.raises(ValueError):
+        load_sensor_head(path)
+    load_sensor_head_transform(path)
 
 
 @pytest.mark.parametrize("damage", (
-    "truncated", "empty", "nan_vertex", "inf_normal", "triangle_limit",
+    "truncated", "empty", "nan_vertex", "inf_normal", "triangle_limit", "open",
 ))
 def test_rejects_invalid_stl_even_with_matching_checksum(
     tmp_path, manifest, collision_mesh, damage,
@@ -263,12 +263,16 @@ def test_rejects_invalid_stl_even_with_matching_checksum(
         struct.pack_into("<f", data, 96, math.nan)
     elif damage == "inf_normal":
         struct.pack_into("<f", data, 84, math.inf)
+    elif damage == "open":
+        data = data[:80] + struct.pack("<I", 3) + data[84:-50]
     else:
         struct.pack_into("<I", data, 80, sensor_head_import.MAX_MESH_TRIANGLES + 1)
     add_collision_description(manifest, data)
     path = write_archive(tmp_path, manifest, [("collision.stl", data)])
 
     assert not has_sensor_head_collision_geometry(path)
+    with pytest.raises(ValueError):
+        load_sensor_head(path)
     load_sensor_head_transform(path)
 
 
@@ -284,6 +288,8 @@ def test_rejects_invalid_collision_placement(
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
     assert not has_sensor_head_collision_geometry(path)
+    with pytest.raises(ValueError):
+        load_sensor_head(path)
     load_sensor_head_transform(path)
 
 
@@ -293,19 +299,6 @@ def test_rejects_collision_symlink(tmp_path, manifest, collision_mesh):
     entry.create_system = 3
     entry.external_attr = (stat.S_IFLNK | 0o777) << 16
     path = write_archive(tmp_path, manifest, [(entry, collision_mesh)])
-
-    assert not has_sensor_head_collision_geometry(path)
-
-
-@pytest.mark.parametrize("limit", (
-    "MAX_FILE_BYTES", "MAX_EXPANDED_BYTES", "MAX_ENTRIES", "MAX_MANIFEST_BYTES",
-))
-def test_collision_status_obeys_archive_limits(
-    tmp_path, manifest, collision_mesh, monkeypatch, limit,
-):
-    add_collision_description(manifest, collision_mesh)
-    path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
-    monkeypatch.setattr(sensor_head_import, limit, 1)
 
     assert not has_sensor_head_collision_geometry(path)
 
@@ -324,6 +317,7 @@ def test_full_import_preserves_pose_mesh_and_unverified_provenance(
     manifest["hand_to_geometry"]["translation"] = [-.112, .042, -.065]
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
+    assert has_sensor_head_collision_geometry(path)
     imported = load_sensor_head(path)
 
     assert imported.collision_mesh == collision_mesh
@@ -354,31 +348,6 @@ def test_full_import_rejects_unsupported_metadata(
 
     with pytest.raises(ValueError):
         load_sensor_head(path)
-
-
-@pytest.mark.parametrize("damage", ("missing", "checksum", "open", "placement"))
-def test_full_import_rejects_invalid_geometry_as_one_package(
-    tmp_path, manifest, collision_mesh, damage,
-):
-    if damage == "open":
-        collision_mesh = (
-            collision_mesh[:80] + struct.pack("<I", 3) + collision_mesh[84:-50]
-        )
-    add_collision_description(manifest, collision_mesh)
-    entries = [("collision.stl", collision_mesh)]
-    if damage == "missing":
-        entries = []
-    elif damage == "checksum":
-        manifest["collision_mesh"]["sha256"] = "0" * 64
-    elif damage == "placement":
-        manifest["hand_to_geometry"]["quaternion"] = [0, 0, 0, 0]
-    path = write_archive(tmp_path, manifest, entries)
-
-    with pytest.raises(ValueError):
-        load_sensor_head(path)
-    assert load_sensor_head_transform(path).position.x == (
-        manifest["hand_to_probe"]["translation"][0]
-    )
 
 
 @pytest.mark.parametrize("name", ("../payload", "/payload", "folder\\payload"))

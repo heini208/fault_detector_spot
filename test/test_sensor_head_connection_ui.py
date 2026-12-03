@@ -1,45 +1,23 @@
-"""Tests for the sensor-head connection Qt adapter and status rendering."""
+"""Sensor-head status travels from ROS subscription through Qt to the operator."""
 
 import os
+from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QLabel, QWidget  # noqa: E402, I100
+import pytest
+from PyQt5.QtCore import QCoreApplication, QEvent, Qt
+from PyQt5.QtWidgets import QApplication, QLabel, QWidget
+from fault_detector_msgs.msg import SensorHeadConnectionState
 
-from fault_detector_msgs.msg import (  # noqa: E402, I100
-    SensorHeadConnectionState,
-)
-
-import pytest  # noqa: E402, I100
-
-from fault_detector_spot.ui.fault_detector_ui import (  # noqa: E402, I100
-    Fault_Detector_UI,
-)
-from fault_detector_spot.ui.ros.sensor_head_connection_client import (  # noqa: E402, E501, I100
-    SensorHeadConnectionClient,
-)
-
-
-class _Node:
-
-    def __init__(self):
-        self.callback = None
-        self.destroyed = None
-
-    def create_subscription(self, _type, _topic, callback, _qos):
-        self.callback = callback
-        return object()
-
-    def destroy_subscription(self, subscription):
-        self.destroyed = subscription
+from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
+from fault_detector_spot.ui.ros.sensor_head_connection_client import SensorHeadConnectionClient
 
 
 class _ConnectionControls(QWidget):
-
-    set_sensor_connection_status = (
-        Fault_Detector_UI.set_sensor_connection_status
-    )
-    refresh = Fault_Detector_UI._refresh_sensor_connection_status
+    set_sensor_connection_status = Fault_Detector_UI.set_sensor_connection_status
+    _refresh_sensor_connection_status = Fault_Detector_UI._refresh_sensor_connection_status
+    receive = Fault_Detector_UI._process_sensor_head_connection_state
 
     def __init__(self):
         super().__init__()
@@ -50,56 +28,39 @@ class _ConnectionControls(QWidget):
 
 @pytest.fixture(scope="module", autouse=True)
 def application():
-    """Provide the Qt application shared by widget tests."""
     return QApplication.instance() or QApplication([])
 
 
-def test_client_converts_message_and_tracks_freshness(application):
-    """Convert ROS constants into stable presentation state."""
-    node = _Node()
+def test_head_messages_update_feedback_and_freshness_then_release_subscription(application):
+    node = Mock()
     client = SensorHeadConnectionClient(node)
-    message = SensorHeadConnectionState()
-    message.state = SensorHeadConnectionState.STATE_MATCHED
-    message.expected_sensor_id = "bmm150_probe"
-    message.connected_sensor_ids = ["bmm150_probe"]
-    message.detail = "Connected sensor head matches"
-    received = []
-    client.state_changed.connect(received.append)
-
-    node.callback(message)
-
-    assert received[0].status.value == "matched"
-    assert received[0].connected_sensor_ids == ("bmm150_probe",)
-    assert not client.is_stale(now=client.last_received_at + 2.9)
-    assert client.is_stale(now=client.last_received_at + 3.1)
-    client.destroy()
-    assert node.destroyed is not None
-
-
-def test_main_status_renders_connected_and_mismatch(application):
-    """Use separate visual states for a match and an ID mismatch."""
     view = _ConnectionControls()
-    node = _Node()
-    client = SensorHeadConnectionClient(node)
+    client.state_changed.connect(view.receive, Qt.QueuedConnection)
+    receive = node.create_subscription.call_args.args[2]
+    try:
+        assert client.is_stale()
+        for state, expected_id, connected_ids, text in (
+            (SensorHeadConnectionState.STATE_MATCHED, "bmm150_probe", ["bmm150_probe"], "Connected"),
+            (SensorHeadConnectionState.STATE_MISMATCH, "thermal_probe", ["bmm150_probe"], "ID mismatch"),
+        ):
+            message = SensorHeadConnectionState(
+                state=state, expected_sensor_id=expected_id,
+                connected_sensor_ids=connected_ids, detail=f"Expected {expected_id}",
+            )
 
-    matched = SensorHeadConnectionState()
-    matched.state = SensorHeadConnectionState.STATE_MATCHED
-    matched.expected_sensor_id = "bmm150_probe"
-    matched.connected_sensor_ids = ["bmm150_probe"]
-    matched.detail = "match"
-    view._sensor_head_connection_state = client._state_view(matched)
-    view.refresh()
+            receive(message)
+            application.processEvents()
 
-    assert view.sensor_connection_status_label.text() == "Connected"
-    assert "#2E7D32" in view.sensor_connection_indicator_label.styleSheet()
-
-    mismatch = SensorHeadConnectionState()
-    mismatch.state = SensorHeadConnectionState.STATE_MISMATCH
-    mismatch.expected_sensor_id = "thermal_probe"
-    mismatch.connected_sensor_ids = ["bmm150_probe"]
-    mismatch.detail = "Expected thermal_probe"
-    view._sensor_head_connection_state = client._state_view(mismatch)
-    view.refresh()
-
-    assert view.sensor_connection_status_label.text() == "ID mismatch"
-    assert "#C62828" in view.sensor_connection_indicator_label.styleSheet()
+            assert client.last_state.connected_sensor_ids == tuple(connected_ids)
+            assert client.last_state.expected_sensor_id == expected_id
+            assert view.sensor_connection_status_label.text() == text
+            assert view.sensor_connection_status_label.toolTip() == message.detail
+            assert not client.is_stale(now=client.last_received_at + 2.9)
+            assert client.is_stale(now=client.last_received_at + 3.1)
+    finally:
+        client.destroy()
+        client.deleteLater()
+        view.close()
+        view.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    node.destroy_subscription.assert_called_once_with(node.create_subscription.return_value)

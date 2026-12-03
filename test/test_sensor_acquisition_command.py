@@ -168,6 +168,11 @@ def dispatch(env):
     env.node.drain()
 
 
+def acquisition_update(env, status, *, stopped, detail="Acquisition update"):
+    env.coordinator.set_state(status, stopped=stopped, detail=detail)
+    env.node.drain()
+
+
 def rig(command_id=CommandID.START_SENSOR_RECORDING, *, stopped=False):
     request = request_for(SemanticCommand(command_id, inspection=InspectionSelection()))
     node = FakeNode()
@@ -181,11 +186,14 @@ def rig(command_id=CommandID.START_SENSOR_RECORDING, *, stopped=False):
                            coordinator=coordinator, handler=handler)
 
 
-def test_global_software_stop_aborts_measurement_after_start_command_completed():
-    env = rig()
+@pytest.fixture
+def env():
+    return rig()
+
+
+def test_global_software_stop_aborts_measurement_after_start_command_completed(env):
     dispatch(env)
-    env.coordinator.set_state(SensorAcquisitionStatus.RECORDING, stopped=False)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.RECORDING, stopped=False)
     assert env.handler._pending_request is None
     assert env.controller.statuses[-1].state is CommandControllerState.SUCCEEDED
 
@@ -199,8 +207,7 @@ def test_global_software_stop_aborts_measurement_after_start_command_completed()
     with pytest.raises(RuntimeError, match="unconfirmed"):
         env.handler.reset_software_stop()
 
-    env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=True)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=True)
     assert env.handler.software_stop_status("global-stop")[0]
     with pytest.raises(RuntimeError, match="latched"):
         env.handler.dispatch(env.request)
@@ -211,8 +218,7 @@ def test_global_software_stop_aborts_measurement_after_start_command_completed()
     assert not env.handler.software_stop_status("old-stop")[0]
 
 
-def test_software_stop_admission_and_cached_query_do_not_wait_for_workflow_locks():
-    env = rig()
+def test_software_stop_admission_and_cached_query_do_not_wait_for_workflow_locks(env):
     held = Event()
     release = Event()
     completed = Event()
@@ -256,8 +262,7 @@ def test_software_stop_fences_scheduled_acquisition_without_starting_or_replayin
     assert not env.coordinator.start_calls
 
 
-def test_global_software_stop_failure_remains_latched_without_duplicate_head_requests():
-    env = rig()
+def test_global_software_stop_failure_remains_latched_without_duplicate_head_requests(env):
     env.coordinator.stop_error = RuntimeError("head service unavailable")
     env.handler.request_software_stop("global-stop")
     env.node.drain()
@@ -298,8 +303,7 @@ def test_start_command_waits_for_recording_or_completes_offline_skip(offline):
     if not offline:
         assert all(status.state is CommandControllerState.RUNNING
                    for status in env.controller.statuses)
-        env.coordinator.set_state(SensorAcquisitionStatus.RECORDING, stopped=False)
-        env.node.drain()
+        acquisition_update(env, SensorAcquisitionStatus.RECORDING, stopped=False)
     assert env.controller.statuses[-1].state is CommandControllerState.SUCCEEDED
     assert env.controller.statuses[-1].execution_idle
     assert env.handler._pending_request is None
@@ -328,26 +332,41 @@ def test_startup_timer_cannot_start_acquisition_after_stop_intent(when):
     assert env.controller.statuses[-1].execution_idle
 
 
-def test_requested_stop_retains_owner_until_coordinator_proves_quiescence():
-    env = rig()
+@pytest.mark.parametrize("failure", ["timeout", "submission"])
+def test_requested_stop_retains_owner_and_failure_until_coordinator_proves_quiescence(failure, env):
     dispatch(env)
+    detail = "Stop acknowledgement timed out" if failure == "timeout" else "Stop unavailable"
+    if failure == "submission":
+        env.coordinator.stop_error = RuntimeError(detail)
+    env.controller.request_stop()
     env.controller.request_stop()
     # The listener must not acquire the coordinator lock under the controller lock.
     assert not env.coordinator.stop_calls
     env.node.drain()
     assert env.coordinator.stop_calls == [True]
-    assert env.controller.statuses[-1].state is CommandControllerState.STOP_REQUESTED
-    assert not env.controller.statuses[-1].execution_idle
+    if failure == "timeout":
+        assert env.controller.statuses[-1].state is CommandControllerState.STOP_REQUESTED
+        assert not env.controller.statuses[-1].execution_idle
+        env.coordinator.set_state(SensorAcquisitionStatus.FAILED, stopped=False, detail=detail)
+        env.node.drain()
 
-    env.coordinator.set_state(SensorAcquisitionStatus.FAILED, stopped=False,
-                              detail="Stop acknowledgement timed out")
-    env.node.drain()
-    assert env.controller.statuses[-1].state is CommandControllerState.STOP_UNCONFIRMED
-    assert not env.controller.statuses[-1].execution_idle
+    previous = env.controller.statuses[-1]
+    assert previous.state is CommandControllerState.STOP_UNCONFIRMED
+    assert not previous.execution_idle
+    for _ in range(3):
+        env.controller.request_stop()
+        env.handler.query_status(env.request.request_id)
+        env.node.drain()
+        current = env.controller.statuses[-1]
+        assert current.state is CommandControllerState.STOP_UNCONFIRMED
+        assert current.detail == detail
+        assert current.status_sequence > previous.status_sequence
+        assert not current.execution_idle
+        previous = current
+    assert env.coordinator.stop_calls == [True]
     assert env.handler._pending_request is env.request
 
-    env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=True)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=True)
     assert env.controller.statuses[-1].state is CommandControllerState.STOP_CONFIRMED
     assert env.controller.statuses[-1].execution_idle
     assert env.handler._pending_request is None
@@ -356,14 +375,12 @@ def test_requested_stop_retains_owner_until_coordinator_proves_quiescence():
 def test_stop_command_requires_quiescence_even_when_snapshot_says_idle():
     env = rig(CommandID.STOP_SENSOR_RECORDING)
     dispatch(env)
-    env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=False)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=False)
     assert env.controller.statuses[-1].state is CommandControllerState.UNKNOWN
     assert not env.controller.statuses[-1].execution_idle
     assert env.handler._pending_request is env.request
 
-    env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=True)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=True)
     assert env.controller.statuses[-1].state is CommandControllerState.SUCCEEDED
     assert env.controller.statuses[-1].execution_idle
 
@@ -380,28 +397,14 @@ def test_submission_exception_cannot_claim_completion_without_quiescence(stopped
     assert env.controller.statuses[-1].execution_idle is stopped
     if not stopped:
         assert env.handler._pending_request is env.request
-        env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=True)
-        env.node.drain()
+        acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=True)
         assert env.controller.statuses[-1].state is CommandControllerState.FAILED
         assert env.controller.statuses[-1].detail == "Start submission failed"
         assert env.controller.statuses[-1].execution_idle
 
 
-def test_stop_submission_exception_keeps_the_owner_unresolved():
-    env = rig()
-    dispatch(env)
-    env.coordinator.stop_error = RuntimeError("Stop unavailable")
-    env.controller.request_stop()
-    env.node.drain()
-
-    assert env.controller.statuses[-1].state is CommandControllerState.STOP_UNCONFIRMED
-    assert not env.controller.statuses[-1].execution_idle
-    assert env.handler._pending_request is env.request
-
-
 @pytest.mark.parametrize("defer_notifications", [False, True])
-def test_failed_start_remains_failed_when_cleanup_later_becomes_idle(defer_notifications):
-    env = rig()
+def test_failed_start_remains_failed_when_cleanup_later_becomes_idle(defer_notifications, env):
     dispatch(env)
     env.coordinator.set_state(SensorAcquisitionStatus.FAILED, stopped=False,
                               detail="Sensor startup failed")
@@ -410,15 +413,13 @@ def test_failed_start_remains_failed_when_cleanup_later_becomes_idle(defer_notif
         assert env.controller.statuses[-1].state is CommandControllerState.UNKNOWN
         assert not env.controller.statuses[-1].execution_idle
 
-    env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=True)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.IDLE, stopped=True)
     assert env.controller.statuses[-1].state is CommandControllerState.FAILED
     assert env.controller.statuses[-1].detail == "Sensor startup failed"
     assert env.controller.statuses[-1].execution_idle
 
 
-def test_coordinator_callback_reports_only_after_releasing_owner_locks():
-    env = rig()
+def test_coordinator_callback_reports_only_after_releasing_owner_locks(env):
     dispatch(env)
     report = env.controller.handle_execution_status
 
@@ -436,8 +437,7 @@ def test_coordinator_callback_reports_only_after_releasing_owner_locks():
     assert env.controller.statuses[-1].state is CommandControllerState.SUCCEEDED
 
 
-def test_old_state_callback_cannot_complete_the_next_request_before_execution():
-    env = rig()
+def test_old_state_callback_cannot_complete_the_next_request_before_execution(env):
     dispatch(env)
     next_request = request_for(env.request.command)
     report = env.controller.handle_execution_status
@@ -563,8 +563,7 @@ def test_local_queries_report_fresh_same_owner_status_without_repeating_work(com
     assert len(env.coordinator.start_calls) + len(env.coordinator.stop_calls) == 1
 
 
-def test_status_query_can_acknowledge_scheduled_work_without_starting_it():
-    env = rig()
+def test_status_query_can_acknowledge_scheduled_work_without_starting_it(env):
     env.handler.dispatch(env.request)
     startup = env.node.timers.pop()
     env.handler.query_status(env.request.request_id)
@@ -579,39 +578,13 @@ def test_status_query_can_acknowledge_scheduled_work_without_starting_it():
     assert len(env.coordinator.start_calls) == 1
 
 
-def test_repeated_queries_and_stop_intent_do_not_repeat_cancellation_or_hide_failure():
-    env = rig()
-    dispatch(env)
-    env.controller.request_stop()
-    env.controller.request_stop()
-    env.node.drain()
-    assert env.coordinator.stop_calls == [True]
-    env.coordinator.set_state(SensorAcquisitionStatus.FAILED, stopped=False,
-                              detail="Timed out waiting for the sensor to stop")
-    env.node.drain()
-    previous = env.controller.statuses[-1]
-    for _ in range(3):
-        env.controller.request_stop()
-        env.handler.query_status(env.request.request_id)
-        env.node.drain()
-        current = env.controller.statuses[-1]
-        assert current.state is CommandControllerState.STOP_UNCONFIRMED
-        assert current.detail == previous.detail
-        assert current.status_sequence > previous.status_sequence
-        assert not current.execution_idle
-        previous = current
-    assert env.coordinator.stop_calls == [True]
-    assert env.handler._pending_request is env.request
-
-
-def test_terminal_query_replays_original_evidence_with_fresh_sequence():
+def test_terminal_evidence_replays_freshly_but_cannot_survive_handler_restart():
     env = rig(stopped=True)
     dispatch(env)
     completed = env.controller.statuses[-1]
     assert completed.state is CommandControllerState.SUCCEEDED
     assert env.handler._pending_request is None
-    env.coordinator.set_state(SensorAcquisitionStatus.RECORDING, stopped=False)
-    env.node.drain()
+    acquisition_update(env, SensorAcquisitionStatus.RECORDING, stopped=False)
     env.handler.query_status(env.request.request_id)
     env.node.drain()
     replay = env.controller.statuses[-1]
@@ -623,25 +596,19 @@ def test_terminal_query_replays_original_evidence_with_fresh_sequence():
     assert len(env.coordinator.start_calls) == 1
     assert not env.coordinator.stop_calls
 
-
-def test_new_handler_has_distinct_identity_and_no_old_terminal_evidence():
-    first = rig(stopped=True)
-    first.handler.dispatch(first.request)
-    first.node.drain()
     restarted = rig()
-    assert UUID(first.handler.execution_instance_id) != UUID(restarted.handler.execution_instance_id)
-    restarted.handler.query_status(first.request.request_id)
+    assert UUID(env.handler.execution_instance_id) != UUID(restarted.handler.execution_instance_id)
+    restarted.handler.query_status(env.request.request_id)
     restarted.node.drain()
     status = restarted.controller.statuses[-1]
-    assert status.request_id == first.request.request_id
+    assert status.request_id == env.request.request_id
     assert status.execution_instance_id == restarted.handler.execution_instance_id
     assert status.state is CommandControllerState.UNKNOWN
     assert not status.execution_idle
     assert not restarted.coordinator.start_calls and not restarted.coordinator.stop_calls
 
 
-def test_local_query_is_coalesced_and_close_suppresses_pending_feedback():
-    env = rig()
+def test_local_query_is_coalesced_and_close_suppresses_pending_feedback(env):
     dispatch(env)
     previous = tuple(env.controller.statuses)
     for _ in range(3):
@@ -657,8 +624,7 @@ def test_local_query_is_coalesced_and_close_suppresses_pending_feedback():
     assert not env.coordinator.stop_calls
 
 
-def test_superseded_query_snapshot_cannot_emit_a_newer_running_receipt(monkeypatch):
-    env = rig()
+def test_superseded_query_snapshot_cannot_emit_a_newer_running_receipt(monkeypatch, env):
     dispatch(env)
     finish = env.handler._finish
     interrupted = False

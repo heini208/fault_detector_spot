@@ -86,41 +86,21 @@ def recovery_request(**command_fields):
     )
 
 
-def test_recovery_rechecks_confirmation_and_binds_current_bare_hand(tmp_path):
-    controller, _, _, _ = build_controller(tmp_path)
-    request = recovery_request()
-    with pytest.raises(RuntimeError, match="confirmation is pending"):
-        controller.prepare_request(request)
-
-    controller.confirm_sensor("", controller.snapshot().attachment_revision)
-
-    prepared = controller.prepare_request(request)
-    assert prepared.command.motion_sensor_id == BARE_HAND_MOTION_ID
-    assert not prepared.command.ignore_environment_collisions
-
-
-def test_recovery_rechecks_confirmation_and_binds_current_sensor(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    with pytest.raises(RuntimeError, match="confirmation is pending"):
-        controller.prepare_request(recovery_request())
-    controller.confirm_sensor("bmm150_01", pending.attachment_revision)
-
-    prepared = controller.prepare_request(recovery_request())
-    assert prepared.command.motion_sensor_id == "bmm150_01"
-    assert not prepared.command.ignore_environment_collisions
-    assert controller.prepare_request(prepared) == prepared
-
-
 @pytest.mark.parametrize("sensor_id", ["", "bmm150_01"])
-def test_recovery_refuses_collision_bypass_and_stale_attachment(tmp_path, sensor_id):
+def test_recovery_requires_confirmation_and_preserves_collision_checks(tmp_path, sensor_id):
     controller, repository, _, _ = build_controller(tmp_path)
     if sensor_id:
         repository.create(sensor_definition(sensor_id))
         controller.select_sensor(sensor_id)
-    controller.confirm_sensor(sensor_id, controller.snapshot().attachment_revision)
+    request = recovery_request()
+    with pytest.raises(RuntimeError, match="confirmation is pending"):
+        controller.prepare_request(request)
 
+    controller.confirm_sensor(sensor_id, controller.snapshot().attachment_revision)
+    prepared = controller.prepare_request(request)
+    assert prepared.command.motion_sensor_id == (sensor_id or BARE_HAND_MOTION_ID)
+    assert not prepared.command.ignore_environment_collisions
+    assert controller.prepare_request(prepared) == prepared
     with pytest.raises(ValueError, match="collision checks"):
         controller.prepare_request(recovery_request(ignore_environment_collisions=True))
     with pytest.raises(RuntimeError, match="different attachment"):
@@ -129,7 +109,7 @@ def test_recovery_refuses_collision_bypass_and_stale_attachment(tmp_path, sensor
         ))
 
 
-def test_first_startup_requires_bare_hand_confirmation(tmp_path):
+def test_first_startup_requires_confirmation_before_bare_hand_geometry(tmp_path):
     controller, repository, state_store, _ = build_controller(tmp_path)
 
     state = controller.snapshot()
@@ -145,15 +125,7 @@ def test_first_startup_requires_bare_hand_confirmation(tmp_path):
     with pytest.raises(RuntimeError, match="confirmation is pending"):
         controller.require_motion_attachment()
 
-
-def test_no_sensor_confirmation_activates_bare_hand_geometry(tmp_path):
-    controller, _, state_store, _ = build_controller(tmp_path)
-    initial = controller.snapshot()
-
-    state = controller.confirm_sensor(
-        "",
-        initial.attachment_revision,
-    )
+    state = controller.confirm_sensor("", state.attachment_revision)
     attachment = controller.require_motion_attachment()
 
     assert state.status is SensorAttachmentStatus.ACTIVE
@@ -169,102 +141,66 @@ def test_no_sensor_confirmation_activates_bare_hand_geometry(tmp_path):
     assert attachment.hand_to_probe_orientation == (0.0, 0.0, 0.0, 1.0)
 
 
-def test_no_sensor_confirmation_rejects_sensor_id(tmp_path):
+@pytest.mark.parametrize("selected_id,confirmation_id,revision_offset,error", [
+    ("", "bmm150_01", 0, "pending no-sensor state"),
+    ("bmm150_01", "bmm150_01", -1, "stale"),
+    ("bmm150_01", "thermal_01", 0, "pending sensor"),
+])
+def test_confirmation_rejects_mismatched_identity_or_revision(
+    tmp_path, selected_id, confirmation_id, revision_offset, error,
+):
     controller, repository, _, _ = build_controller(tmp_path)
     repository.create(sensor_definition())
+    repository.create(sensor_definition("thermal_01"))
+    if selected_id:
+        controller.select_sensor(selected_id)
+    before = controller.snapshot()
 
-    with pytest.raises(RuntimeError, match="pending no-sensor state"):
-        controller.confirm_sensor(
-            "bmm150_01",
-            controller.snapshot().attachment_revision,
-        )
+    with pytest.raises(RuntimeError, match=error):
+        controller.confirm_sensor(confirmation_id, before.attachment_revision + revision_offset)
 
-
-def test_selecting_registered_sensor_requires_confirmation(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-
-    state = controller.select_sensor("bmm150_01")
-
-    assert state.status is SensorAttachmentStatus.CONFIRMATION_PENDING
-    assert state.pending_sensor_id == "bmm150_01"
-    assert state.attachment_revision == 1
-    assert state.sensor_dependent_motion_allowed is False
-
-    with pytest.raises(RuntimeError, match="confirmation is pending"):
-        controller.require_motion_attachment()
+    assert controller.snapshot() == before
 
 
-def test_exact_confirmation_activates_sensor(tmp_path):
+def test_selected_sensor_geometry_requires_exact_confirmation(tmp_path):
     controller, repository, _, _ = build_controller(tmp_path)
     repository.create(sensor_definition())
     pending = controller.select_sensor("bmm150_01")
 
-    state = controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+    assert pending.status is SensorAttachmentStatus.CONFIRMATION_PENDING
+    assert pending.pending_sensor_id == "bmm150_01"
+    assert pending.attachment_revision == 1
+    assert pending.sensor_dependent_motion_allowed is False
+    with pytest.raises(RuntimeError, match="confirmation is pending"):
+        controller.require_motion_attachment()
+
+    state = controller.confirm_sensor("bmm150_01", pending.attachment_revision)
     attachment = controller.require_motion_attachment()
 
     assert state.status is SensorAttachmentStatus.ACTIVE
     assert state.active_sensor_id == "bmm150_01"
     assert state.pending_sensor_id == ""
     assert attachment.has_sensor is True
-    assert attachment.sensor_id == "bmm150_01"
-    assert attachment.motion_sensor_id == "bmm150_01"
+    assert attachment.sensor_id == attachment.motion_sensor_id == "bmm150_01"
     assert attachment.probe_frame == "bmm150_01_probe"
     assert attachment.hand_to_probe_position == (0.2, 0.01, -0.02)
-
-
-def test_confirmation_rejects_stale_revision(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-
-    with pytest.raises(RuntimeError, match="stale"):
-        controller.confirm_sensor(
-            "bmm150_01",
-            pending.attachment_revision - 1,
-        )
-
-
-def test_confirmation_rejects_wrong_sensor(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    repository.create(sensor_definition("thermal_01"))
-    pending = controller.select_sensor("bmm150_01")
-
-    with pytest.raises(RuntimeError, match="pending sensor"):
-        controller.confirm_sensor(
-            "thermal_01",
-            pending.attachment_revision,
-        )
-
-
-def test_explicit_expected_sensor_must_match_confirmed_attachment(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    repository.create(sensor_definition("thermal_01"))
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
-
     with pytest.raises(RuntimeError, match="Expected sensor"):
         controller.require_confirmed_sensor("thermal_01")
 
 
-def test_restart_restores_real_sensor_as_unconfirmed(tmp_path):
-    controller, repository, state_store, command_controller = (
-        build_controller(tmp_path)
-    )
+@pytest.fixture
+def confirmed_sensor(tmp_path):
+    system = build_controller(tmp_path)
+    controller, repository, _, _ = system
     repository.create(sensor_definition())
     pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+    controller.confirm_sensor("bmm150_01", pending.attachment_revision)
+    return system
+
+
+def test_restart_restores_real_sensor_as_unconfirmed(confirmed_sensor):
+    controller, repository, state_store, command_controller = confirmed_sensor
+    revision = controller.snapshot().attachment_revision
 
     restarted = SensorAttachmentController(
         repository,
@@ -276,20 +212,14 @@ def test_restart_restores_real_sensor_as_unconfirmed(tmp_path):
     assert state.status is SensorAttachmentStatus.CONFIRMATION_PENDING
     assert state.active_sensor_id == ""
     assert state.pending_sensor_id == "bmm150_01"
-    assert state.attachment_revision == pending.attachment_revision + 1
+    assert state.attachment_revision == revision + 1
 
     with pytest.raises(RuntimeError, match="confirmation is pending"):
         restarted.require_motion_attachment()
 
 
-def test_remove_sensor_requires_bare_hand_confirmation(tmp_path):
-    controller, repository, state_store, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+def test_remove_sensor_requires_bare_hand_confirmation(confirmed_sensor):
+    controller, _, state_store, _ = confirmed_sensor
 
     state = controller.clear_sensor()
 
@@ -333,50 +263,20 @@ def test_restart_requires_no_sensor_reconfirmation(tmp_path):
         restarted.require_motion_attachment()
 
 
-def test_legacy_builtin_hand_selection_is_normalized_to_no_sensor(tmp_path):
+@pytest.mark.parametrize("sensor_id,revision", [(BARE_HAND_MOTION_ID, 7), ("deleted_sensor", 5)])
+def test_restart_drops_legacy_or_deleted_selection_without_confirming_bare_hand(
+    tmp_path, sensor_id, revision,
+):
     repository = SensorRepository(tmp_path / "sensors")
     state_store = SensorAttachmentStateStore(tmp_path / "attachment.yaml")
-    state_store.save(
-        PersistedSensorAttachmentSelection(
-            sensor_id=BARE_HAND_MOTION_ID,
-            attachment_revision=7,
-        )
-    )
+    state_store.save(PersistedSensorAttachmentSelection(sensor_id, revision))
 
-    controller = SensorAttachmentController(
-        repository,
-        state_store,
-        CommandController(),
-    )
-
-    assert controller.snapshot().status is SensorAttachmentStatus.NO_SENSOR
-    assert controller.snapshot().attachment_revision == 7
-    assert state_store.load() is None
-    with pytest.raises(RuntimeError, match="confirmation is pending"):
-        controller.require_motion_attachment()
-
-
-def test_restart_drops_selection_for_deleted_sensor(tmp_path):
-    repository = SensorRepository(tmp_path / "sensors")
-    state_store = SensorAttachmentStateStore(tmp_path / "attachment.yaml")
-    state_store.save(
-        PersistedSensorAttachmentSelection(
-            sensor_id="deleted_sensor",
-            attachment_revision=5,
-        )
-    )
-
-    controller = SensorAttachmentController(
-        repository,
-        state_store,
-        CommandController(),
-    )
+    controller = SensorAttachmentController(repository, state_store, CommandController())
 
     state = controller.snapshot()
     assert state.status is SensorAttachmentStatus.NO_SENSOR
-    assert state.active_sensor_id == ""
-    assert state.pending_sensor_id == ""
-    assert state.attachment_revision == 5
+    assert state.active_sensor_id == state.pending_sensor_id == ""
+    assert state.attachment_revision == revision
     assert state_store.load() is None
     with pytest.raises(RuntimeError, match="confirmation is pending"):
         controller.require_motion_attachment()
@@ -497,14 +397,8 @@ def test_idle_stop_does_not_release_attachment_reservation(tmp_path):
     assert controller.select_sensor("bmm150_01").pending_sensor_id == "bmm150_01"
 
 
-def test_confirmed_geometry_snapshot_is_independent(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+def test_confirmed_geometry_snapshot_is_independent(confirmed_sensor):
+    controller, _, _, _ = confirmed_sensor
 
     attachment = controller.require_motion_attachment()
     pose = attachment.hand_to_probe()
@@ -535,60 +429,34 @@ def test_reserved_head_geometry_is_isolated_from_definition_and_callers():
     assert definition.head_geometry.hand_to_geometry.position.x == 1.0
 
 
+@pytest.mark.parametrize("sensor_id", ["", "bmm150_01"])
 @pytest.mark.parametrize("command_id", [
     CommandID.MOVE_ARM_TO_TAG, CommandID.FOLLOW_MOVE_TO_TAG_PATH,
     CommandID.MOVE_SAFE_APPROACH,
     CommandID.MOVE_CLOSE_TO_SURFACE, CommandID.MEASURE_SENSOR_TIP_DISTANCE,
 ])
-def test_move_to_tag_request_is_bound_to_confirmed_sensor(tmp_path, command_id):
-    controller, repository, _, command_controller = build_controller(
-        tmp_path
-    )
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
-    command_controller.add_request_preparer(controller.prepare_request)
+def test_tag_motion_requires_then_binds_confirmed_attachment(tmp_path, command_id, sensor_id):
+    controller, repository, _, commands = build_controller(tmp_path)
+    if sensor_id:
+        repository.create(sensor_definition(sensor_id))
+        controller.select_sensor(sensor_id)
+    commands.add_request_preparer(controller.prepare_request)
     accepted = []
-    command_controller.add_accepted_listener(accepted.append)
+    commands.add_accepted_listener(accepted.append)
     request = CommandRequest.create(
         command=SemanticCommand(command_id=command_id, tag=SemanticTag(7, StampedPose())),
-        client_id="test",
-        origin=CommandOrigin.SYSTEM,
-        recording_policy=RecordingPolicy.EXCLUDE,
-    )
-
-    command_controller.submit(request)
-
-    assert accepted[0].command.motion_sensor_id == "bmm150_01"
-
-
-@pytest.mark.parametrize("command_id", [
-    CommandID.MOVE_ARM_TO_TAG, CommandID.FOLLOW_MOVE_TO_TAG_PATH,
-    CommandID.MOVE_SAFE_APPROACH,
-    CommandID.MOVE_CLOSE_TO_SURFACE, CommandID.MEASURE_SENSOR_TIP_DISTANCE,
-])
-def test_move_to_tag_requires_then_uses_confirmed_bare_hand(tmp_path, command_id):
-    controller, _, _, command_controller = build_controller(tmp_path)
-    command_controller.add_request_preparer(controller.prepare_request)
-    accepted = []
-    command_controller.add_accepted_listener(accepted.append)
-    request = CommandRequest.create(
-        command=SemanticCommand(command_id=command_id, tag=SemanticTag(7, StampedPose())),
-        client_id="test",
-        origin=CommandOrigin.SYSTEM,
+        client_id="test", origin=CommandOrigin.SYSTEM,
         recording_policy=RecordingPolicy.EXCLUDE,
     )
 
     with pytest.raises(RuntimeError, match="confirmation is pending"):
-        command_controller.submit(request)
+        commands.submit(request)
+    assert not accepted
+    controller.confirm_sensor(sensor_id, controller.snapshot().attachment_revision)
+    commands.submit(request)
 
-    controller.confirm_sensor("", controller.snapshot().attachment_revision)
-    command_controller.submit(request)
-
-    assert accepted[0].command.motion_sensor_id == BARE_HAND_MOTION_ID
+    assert len(accepted) == 1
+    assert accepted[0].command.motion_sensor_id == (sensor_id or BARE_HAND_MOTION_ID)
 
 
 @pytest.mark.parametrize("command_id", (
@@ -646,14 +514,8 @@ def test_explicit_stale_motion_attachment_is_rejected(tmp_path):
     assert command_controller.queued_request_ids == ()
 
 
-def test_sensor_change_is_rejected_during_attachment_reservation(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+def test_sensor_change_is_rejected_during_attachment_reservation(confirmed_sensor):
+    controller, _, _, _ = confirmed_sensor
 
     with controller.reserve_motion_attachment() as attachment:
         assert attachment.sensor_id == "bmm150_01"
@@ -664,22 +526,14 @@ def test_sensor_change_is_rejected_during_attachment_reservation(tmp_path):
     assert state.status is SensorAttachmentStatus.NO_SENSOR
 
 
-def test_explicit_reservation_freezes_revision_and_releases_once(tmp_path):
-    controller, repository, _, _ = build_controller(tmp_path)
-    repository.create(sensor_definition())
-    pending = controller.select_sensor("bmm150_01")
-    controller.confirm_sensor(
-        "bmm150_01",
-        pending.attachment_revision,
-    )
+def test_explicit_reservation_freezes_revision_and_releases_once(confirmed_sensor):
+    controller, _, _, _ = confirmed_sensor
+    revision = controller.snapshot().attachment_revision
 
     reservation = controller.acquire_motion_attachment()
 
     assert reservation.attachment.sensor_id == "bmm150_01"
-    assert (
-        reservation.attachment.attachment_revision
-        == pending.attachment_revision
-    )
+    assert reservation.attachment.attachment_revision == revision
     with pytest.raises(RuntimeError, match="workflow is active"):
         controller.clear_sensor()
     assert reservation.release() is True
