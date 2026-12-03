@@ -1,7 +1,11 @@
 """Focused tests for recording-only ROS and Spot geometry sources."""
 
-import pytest
 import json
+from types import SimpleNamespace
+
+import pytest
+from rclpy.time import Time
+from sensor_msgs.msg import Temperature
 
 from fault_detector_spot.inspection.measurement import (
     MeasurementCompletionState,
@@ -25,22 +29,9 @@ from fault_detector_spot.inspection.model.sensor_models import (
 )
 
 
-class _Time:
-    def __init__(self, nanoseconds):
-        self.nanoseconds = nanoseconds
-
-
-class _Clock:
-    def __init__(self, nanoseconds):
-        self.nanoseconds = nanoseconds
-
-    def now(self):
-        return _Time(self.nanoseconds)
-
-
 class _Node:
     def __init__(self, nanoseconds=7_000_000_011):
-        self.clock = _Clock(nanoseconds)
+        self.clock = SimpleNamespace(now=lambda: Time(nanoseconds=nanoseconds))
         self.subscription = None
         self.subscription_callback = None
         self.timer = None
@@ -67,20 +58,6 @@ class _Node:
         self.destroyed.append(timer)
 
 
-class _Stamp:
-    sec = 5
-    nanosec = 23
-
-
-class _Header:
-    stamp = _Stamp()
-
-
-class _Message:
-    header = _Header()
-    value = 4.5
-
-
 def _pose(x, y=0.0, z=0.0):
     return PoseData(
         position=Vector3Data(x=x, y=y, z=z),
@@ -102,21 +79,14 @@ def _recording(channel, started_at_ns=1_788_371_731_438_271_923):
 
 def test_ros_topic_source_subscribes_only_while_recording(tmp_path):
     channel = SensorChannel(
-        channel_id="magnetic_field",
-        topic="/sensors/probe/magnetic_field",
-        message_type="example_msgs/msg/Reading",
+        channel_id="temperature", topic="/sensors/probe/temperature",
+        message_type="sensor_msgs/msg/Temperature",
     )
     recording = _recording(channel)
     repository = MeasurementRepository(tmp_path)
     repository.create(recording)
     node = _Node()
     first_samples = []
-    resolved_types = []
-
-    def resolve_type(type_name):
-        resolved_types.append(type_name)
-        return _Message
-
     source = RosTopicRecordingSource(
         node=node,
         repository=repository,
@@ -125,21 +95,17 @@ def test_ros_topic_source_subscribes_only_while_recording(tmp_path):
         on_first_sample=lambda channel_id, timestamp: first_samples.append(
             (channel_id, timestamp)
         ),
-        message_type_resolver=resolve_type,
-        message_converter=lambda message: {"value": message.value},
     )
     assert node.subscription is None
     source.start()
-    assert resolved_types == ["example_msgs/msg/Reading"]
-    assert node.subscription[0:2] == (
-        _Message,
-        "/sensors/probe/magnetic_field",
-    )
+    assert node.subscription[0:2] == (Temperature, "/sensors/probe/temperature")
+    message = Temperature(temperature=4.5)
+    message.header.stamp.sec, message.header.stamp.nanosec = 5, 23
 
-    node.subscription_callback(_Message())
-    node.subscription_callback(_Message())
+    node.subscription_callback(message)
+    node.subscription_callback(message)
     source.stop()
-    node.subscription_callback(_Message())
+    node.subscription_callback(message)
     finalized = repository.finalize(
         recording,
         MeasurementCompletionState.COMPLETE,
@@ -153,20 +119,16 @@ def test_ros_topic_source_subscribes_only_while_recording(tmp_path):
             channel.channel_id,
         ).read_text(encoding="utf-8").splitlines()
     ]
-    assert rows == [
-        {
-            "receive_time_ns": 7_000_000_011,
-            "source_time_ns": 5_000_000_023,
-            "data": {"value": 4.5},
+    assert rows == [{
+        "receive_time_ns": 7_000_000_011,
+        "source_time_ns": 5_000_000_023,
+        "data": {
+            "header": {"stamp": {"sec": 5, "nanosec": 23}, "frame_id": ""},
+            "temperature": 4.5, "variance": 0.0,
         },
-        {
-            "receive_time_ns": 7_000_000_011,
-            "source_time_ns": 5_000_000_023,
-            "data": {"value": 4.5},
-        },
-    ]
-    assert first_samples == [("magnetic_field", 7_000_000_011)]
-    assert finalized.sample_counts == {"magnetic_field": 2}
+    }] * 2
+    assert first_samples == [("temperature", 7_000_000_011)]
+    assert finalized.sample_counts == {"temperature": 2}
     assert node.destroyed == [node.subscription]
 
 
@@ -220,7 +182,7 @@ def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, exte
     )
     source.start()
     if externally_sampled:
-        assert source._timer is None
+        assert node.timer is None
         sample = source.sample
     else:
         assert node.timer[0] == 0.1

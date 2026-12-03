@@ -1,12 +1,16 @@
 """Essential coordinator lifecycle tests."""
 
+from dataclasses import replace
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from builtin_interfaces.msg import Time
 from fault_detector_msgs.msg import SensorAcquisitionState as StateMessage
+from fault_detector_msgs.srv import SetSensorAcquisition
 from nav_msgs.msg import Odometry
+from rclpy.task import Future
 from sensor_msgs.msg import MagneticField
 
 from fault_detector_spot.application.api.sensor_acquisition_api import (
@@ -70,8 +74,7 @@ def make_coordinator(tmp_path, service_ready=True):
 
     client = MagicMock()
     client.service_is_ready.return_value = service_ready
-    start_future = MagicMock()
-    stop_future = MagicMock()
+    start_future, stop_future = Future(), Future()
     client.call_async.side_effect = [start_future, stop_future]
     node.create_client.return_value = client
 
@@ -104,48 +107,68 @@ def request():
 
 
 def complete(future, success=True):
-    future.result.return_value = SimpleNamespace(
-        success=success,
-        detail="ok",
-    )
-    future.add_done_callback.call_args.args[0](future)
+    future.set_result(SetSensorAcquisition.Response(success=success, detail="ok"))
 
 
-def test_physical_sample_controls_readiness_and_stop(tmp_path):
-    coordinator, repository, node, client, started, stopped = (
-        make_coordinator(tmp_path)
+def stored(repository, started_at_ns=START_NS):
+    return repository.load(
+        object_id="motor_01", routine_id="magnetic_scan", probe_point_id="bearing_front",
+        sensor_id="bmm150_probe", started_at_ns=started_at_ns,
     )
+
+
+def topic_callback(node, topic="/sensors/bmm150_probe/magnetic_field"):
+    return next(call.args[2] for call in node.create_subscription.call_args_list
+                if call.args[1] == topic)
+
+
+@pytest.mark.parametrize("first", ["acknowledgement", "sample", "completed_future"])
+def test_recording_requires_head_readiness_and_confirmed_stop(tmp_path, first):
+    coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
     publisher = MagicMock()
     node.create_publisher.return_value = publisher
     api = SensorAcquisitionApi(node, coordinator)
+    if first == "completed_future":
+        complete(started)  # A service reply can precede callback registration.
 
     assert coordinator.start(request()).status is SensorAcquisitionStatus.STARTING
-    callbacks = {
-        call.args[1]: call.args[2]
-        for call in node.create_subscription.call_args_list
-    }
-    callbacks["/odom"](Odometry())
-    complete(started)
+    topic_callback(node, "/odom")(Odometry())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
-
-    callbacks["/sensors/bmm150_probe/magnetic_field"](MagneticField())
+    sample = MagneticField()
+    sample.header.stamp = Time(sec=12, nanosec=345)
+    sample.magnetic_field.x = 1.25
+    receive = topic_callback(node)
+    if first == "acknowledgement":
+        complete(started)
+        assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
+    receive(sample)
+    if first == "sample":
+        assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
+        complete(started)
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
+
     assert coordinator.stop().status is SensorAcquisitionStatus.STOPPING
+    assert not coordinator.recording_stopped
+    assert stored(repository).completion_state is MeasurementCompletionState.RECORDING
+    receive(sample)  # A queued sample after stop must not enter the file.
+    node.get_clock.return_value.now.return_value.nanoseconds = START_NS + 20
     complete(stopped)
     assert coordinator.snapshot().status is SensorAcquisitionStatus.IDLE
-    assert [call.args[0].enabled for call in client.call_async.call_args_list] == [
-        True,
-        False,
-    ]
+    assert coordinator.recording_stopped
+    assert [call.args[0].enabled for call in client.call_async.call_args_list] == [True, False]
 
-    saved = repository.load(
-        object_id="motor_01",
-        routine_id="magnetic_scan",
-        probe_point_id="bearing_front",
-        sensor_id="bmm150_probe",
-        started_at_ns=START_NS,
-    )
+    saved = stored(repository)
+    assert saved.identity == ("motor_01", "magnetic_scan", "bearing_front", "bmm150_probe", START_NS)
+    assert saved.attachment_revision == 4
+    assert saved.configured_channels == definition().channels
     assert saved.completion_state is MeasurementCompletionState.COMPLETE
+    assert saved.finished_at_ns == START_NS + 20
+    assert saved.sample_counts == {"magnetic_field": 1, "odometry": 1}
+    sample_path = repository.get_channel_path(saved, "magnetic_field")
+    row, = [json.loads(line) for line in sample_path.read_text().splitlines()]
+    assert row["receive_time_ns"] == START_NS
+    assert row["source_time_ns"] == 12_000_000_345
+    assert row["data"]["magnetic_field"] == {"x": 1.25, "y": 0.0, "z": 0.0}
     states = [call.args[0].state for call in publisher.publish.call_args_list]
     assert StateMessage.STATE_RECORDING in states
     assert states[-1] == StateMessage.STATE_IDLE
@@ -192,10 +215,7 @@ def test_software_stop_during_preparation_prevents_sensor_start_and_retains_canc
     assert coordinator.recording_stopped
     assert coordinator.software_stop_latched
     assert not client.call_async.called
-    saved = repository.load(
-        object_id="motor_01", routine_id="magnetic_scan", probe_point_id="bearing_front",
-        sensor_id="bmm150_probe", started_at_ns=START_NS,
-    )
+    saved = stored(repository)
     assert saved.completion_state is MeasurementCompletionState.CANCELLED
     assert saved.sample_counts["magnetic_field"] == 0
 
@@ -204,20 +224,17 @@ def test_software_stop_during_preparation_prevents_sensor_start_and_retains_canc
 def test_latch_alone_preserves_cancelled_metadata_when_head_ack_overtakes_abort_callback(
     tmp_path, ordinary_stop_started,
 ):
-    coordinator, repository, _, _, started, stopped = make_coordinator(tmp_path)
+    coordinator, repository, node, _, started, stopped = make_coordinator(tmp_path)
     coordinator.start(request())
     complete(started)
-    coordinator._session.sources[0]._receive_message(MagneticField())
+    topic_callback(node)(MagneticField())
     if ordinary_stop_started:
         coordinator.stop()
     coordinator.latch_software_stop()
     if not ordinary_stop_started:
         coordinator.stop()  # A timer can request ordinary completion before the abort callback runs.
     complete(stopped)
-    saved = repository.load(
-        object_id="motor_01", routine_id="magnetic_scan", probe_point_id="bearing_front",
-        sensor_id="bmm150_probe", started_at_ns=START_NS,
-    )
+    saved = stored(repository)
     assert saved.completion_state is MeasurementCompletionState.CANCELLED
     assert saved.sample_counts["magnetic_field"] == 1
 
@@ -226,11 +243,7 @@ def test_sample_write_failure_is_preserved_through_source_and_stop(tmp_path, mon
     coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
     coordinator.start(request())
     complete(started)
-    callbacks = {
-        call.args[1]: call.args[2]
-        for call in node.create_subscription.call_args_list
-    }
-    receive = callbacks["/sensors/bmm150_probe/magnetic_field"]
+    receive = topic_callback(node)
     receive(MagneticField())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     active = coordinator._session.recording
@@ -248,11 +261,7 @@ def test_sample_write_failure_is_preserved_through_source_and_stop(tmp_path, mon
 
     assert coordinator.snapshot().status is SensorAcquisitionStatus.FAILED
     assert "samples could not be saved" in coordinator.snapshot().detail
-    saved = repository.load(
-        object_id="motor_01", routine_id="magnetic_scan",
-        probe_point_id="bearing_front", sensor_id="bmm150_probe",
-        started_at_ns=START_NS,
-    )
+    saved = stored(repository)
     assert saved.completion_state is MeasurementCompletionState.FAILED
     assert saved.sample_counts["magnetic_field"] == 2
     assert not repository.is_open(active)
@@ -265,7 +274,7 @@ def test_failed_attempt_is_finalized_and_retry_creates_separate_recording(tmp_pa
     coordinator.start(request())
     complete(started)
     first_sample = coordinator._session.sources[0]._on_first_sample
-    coordinator._session.sources[0]._receive_message(MagneticField())
+    topic_callback(node)(MagneticField())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     assert not coordinator.recording_stopped
     coordinator.abort_recording()
@@ -273,32 +282,25 @@ def test_failed_attempt_is_finalized_and_retry_creates_separate_recording(tmp_pa
     complete(stopped)
     assert coordinator.recording_stopped
     assert coordinator.snapshot().status is SensorAcquisitionStatus.FAILED
-    failed = repository.load(object_id="motor_01", routine_id="magnetic_scan",
-                             probe_point_id="bearing_front", sensor_id="bmm150_probe",
-                             started_at_ns=START_NS)
+    failed = stored(repository)
     assert failed.completion_state is MeasurementCompletionState.FAILED
-    next_started, next_stopped = MagicMock(), MagicMock()
+    next_started, next_stopped = Future(), Future()
     client.call_async.side_effect = [next_started, next_stopped]
     coordinator.start(request())
     complete(next_started)
     first_sample("magnetic_field", START_NS)  # Late callback from the failed attempt.
     assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
-    coordinator._session.sources[0]._receive_message(MagneticField())
+    topic_callback(node)(MagneticField())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     assert coordinator._session.recording.started_at_ns == START_NS + 1
     coordinator.stop()
     complete(next_stopped)
     assert coordinator.recording_stopped
-    assert repository.load(object_id="motor_01", routine_id="magnetic_scan",
-                           probe_point_id="bearing_front", sensor_id="bmm150_probe",
-                           started_at_ns=START_NS + 1).completion_state is MeasurementCompletionState.COMPLETE
-    assert repository.load(object_id="motor_01", routine_id="magnetic_scan",
-                           probe_point_id="bearing_front", sensor_id="bmm150_probe",
-                           started_at_ns=START_NS).completion_state is MeasurementCompletionState.FAILED
+    assert stored(repository, START_NS + 1).completion_state is MeasurementCompletionState.COMPLETE
+    assert stored(repository).completion_state is MeasurementCompletionState.FAILED
 
 
 def test_failed_sensor_stop_cannot_be_cleared_to_allow_a_retry(tmp_path):
-    import pytest
     coordinator, _, _, _, started, stopped = make_coordinator(tmp_path)
     coordinator.start(request())
     complete(started)
@@ -312,11 +314,11 @@ def test_failed_sensor_stop_cannot_be_cleared_to_allow_a_retry(tmp_path):
 
 @pytest.mark.parametrize("phase", ["starting", "recording", "stopping", "failed"])
 def test_software_stop_retains_interrupted_measurement_and_requests_shutdown_once(tmp_path, phase):
-    coordinator, repository, _, client, started, stopped = make_coordinator(tmp_path)
+    coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
     coordinator.start(request())
     if phase != "starting":
         complete(started)
-        coordinator._session.sources[0]._receive_message(MagneticField())
+        topic_callback(node)(MagneticField())
     if phase == "stopping":
         coordinator.stop()
     elif phase == "failed":
@@ -327,7 +329,7 @@ def test_software_stop_retains_interrupted_measurement_and_requests_shutdown_onc
     assert not coordinator.recording_stopped
     assert [call.args[0].enabled for call in client.call_async.call_args_list] == [True, False]
     if phase == "starting":
-        refreshed_stop = MagicMock()
+        refreshed_stop = Future()
         client.call_async.side_effect = [refreshed_stop]
         complete(started)
         complete(stopped)  # Earlier stop response does not cover the late start.
@@ -335,10 +337,7 @@ def test_software_stop_retains_interrupted_measurement_and_requests_shutdown_onc
         stopped = refreshed_stop
     complete(stopped)
 
-    saved = repository.load(
-        object_id="motor_01", routine_id="magnetic_scan",
-        probe_point_id="bearing_front", sensor_id="bmm150_probe", started_at_ns=START_NS,
-    )
+    saved = stored(repository)
     assert saved.completion_state is (
         MeasurementCompletionState.FAILED if phase == "failed"
         else MeasurementCompletionState.CANCELLED
@@ -367,95 +366,67 @@ def test_software_stop_timeout_uses_monotonic_time_and_retains_failed_metadata(
     assert not coordinator.recording_stopped
     assert coordinator.snapshot().status is SensorAcquisitionStatus.FAILED
     assert "Timed out" in coordinator.snapshot().detail
-    saved = repository.load(
-        object_id="motor_01", routine_id="magnetic_scan",
-        probe_point_id="bearing_front", sensor_id="bmm150_probe", started_at_ns=START_NS,
-    )
+    saved = stored(repository)
     assert saved.completion_state is MeasurementCompletionState.FAILED
 
 
-def test_timeout_timer_survives_finish_and_is_reused(tmp_path):
-    coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
-    timer = node.create_timer.return_value
-    callback = node.create_timer.call_args.args[1]
-    coordinator.start(request())
-    complete(started)
-    coordinator.stop()
-    complete(stopped)
-    timer.cancel.assert_called()
-    node.destroy_timer.assert_not_called()
-    callback()  # Executor may already have taken a callback before cancellation.
-    assert coordinator.snapshot().status is SensorAcquisitionStatus.IDLE
-    client.call_async.side_effect = None
-    coordinator.start(request())
-    assert node.create_timer.call_count == 1
-    assert timer.reset.call_count == 2
-    coordinator.request_shutdown()
-    coordinator.close(stop_unconfirmed=True)
-    callback()
-    node.destroy_timer.assert_not_called()
-
-
-def test_recording_resources_reused_and_idle_messages_ignored(tmp_path):
-    coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
-    for attempt in range(3):
-        started, stopped = MagicMock(), MagicMock()
-        client.call_async.side_effect = [started, stopped]
-        coordinator.start(request())
-        complete(started)
-        receive = node.create_subscription.call_args_list[0].args[2]
-        receive(MagneticField())
-        recording = coordinator._session.recording
-        assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
-        coordinator.stop()
-        complete(stopped)
-        receive(MagneticField())  # Already queued when finalization stopped the source.
-        saved = repository.load(
-            object_id=recording.object_id, routine_id=recording.routine_id,
-            probe_point_id=recording.probe_point_id, sensor_id=recording.sensor_id,
-            started_at_ns=recording.started_at_ns,
-        )
-        assert saved.sample_counts['magnetic_field'] == 1
-    assert node.create_subscription.call_count == 2
-    assert node.create_client.call_count == 1
-    node.destroy_subscription.assert_not_called()
-    node.destroy_client.assert_not_called()
-
-
-def test_geometry_tf_listener_survives_recording_finalization(tmp_path, monkeypatch):
+@pytest.mark.parametrize("with_geometry", [False, True])
+def test_recordings_reuse_resources_and_ignore_late_callbacks(tmp_path, monkeypatch, with_geometry):
     from fault_detector_spot.inspection.model.sensor_models import SensorChannelSource
-    coordinator, _, node, client, _, _ = make_coordinator(tmp_path)
-    definition_with_geometry = definition()
-    from dataclasses import replace
-    coordinator.sensors.load.return_value = replace(
-        definition_with_geometry,
-        channels=definition_with_geometry.channels + (SensorChannel(
-            channel_id='geometry', topic='', message_type='',
-            source_kind=SensorChannelSource.SPOT_GEOMETRY,
-        ),),
-    )
-    listener = MagicMock()
-    buffer_factory = MagicMock()
+
+    coordinator, repository, node, client, _, _ = make_coordinator(tmp_path)
+    timer = node.create_timer.return_value
+    tick = node.create_timer.call_args.args[1]
+    listener, buffer_factory = MagicMock(), MagicMock()
     listener_factory = MagicMock(return_value=listener)
     module = 'fault_detector_spot.application.coordinators.sensor_acquisition_coordinator.tf2_ros'
     monkeypatch.setattr(module + '.Buffer', buffer_factory)
     monkeypatch.setattr(module + '.TransformListener', listener_factory)
-    for _ in range(2):
-        started, stopped = MagicMock(), MagicMock()
+    if with_geometry:
+        coordinator.sensors.load.return_value = replace(definition(), channels=definition().channels + (
+            SensorChannel(channel_id='geometry', topic='', message_type='',
+                          source_kind=SensorChannelSource.SPOT_GEOMETRY),
+        ))
+
+    for attempt in range(3):
+        started, stopped = Future(), Future()
         client.call_async.side_effect = [started, stopped]
         coordinator.start(request())
         complete(started)
+        receive = topic_callback(node)
+        if attempt:  # Also exercise a stop before the first physical sample.
+            receive(MagneticField())
+            assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
         coordinator.stop()
         complete(stopped)
-    listener_factory.assert_called_once()
-    buffer_factory.assert_called_once()
+        timer.cancel.assert_called()
+        # ROS may already have queued these callbacks when finalization finishes.
+        receive(MagneticField())
+        tick()
+        assert coordinator.snapshot().status is SensorAcquisitionStatus.IDLE
+        assert stored(repository, START_NS + attempt).sample_counts['magnetic_field'] == int(attempt > 0)
+
+    assert node.create_subscription.call_count == 2
+    assert node.create_client.call_count == 1
+    assert listener_factory.call_count == buffer_factory.call_count == int(with_geometry)
     listener.unregister.assert_not_called()
     node.destroy_subscription.assert_not_called()
+    node.destroy_client.assert_not_called()
+    node.destroy_timer.assert_not_called()
+
+    client.call_async.side_effect = [Future(), Future()]
+    coordinator.start(request())
+    assert node.create_timer.call_count == 1
+    assert timer.reset.call_count == 4
+    coordinator.request_shutdown()
+    coordinator.close(stop_unconfirmed=True)
+    tick()
+    node.destroy_timer.assert_not_called()
 
 
 def test_shutdown_waits_for_delayed_start_and_a_fresh_stop_reply(tmp_path):
     coordinator, _, node, client, started, stopped = make_coordinator(tmp_path)
-    refreshed = MagicMock()
+    refreshed = Future()
     client.call_async.side_effect = [started, stopped, refreshed]
     coordinator.start(request())
     coordinator.request_shutdown()
@@ -482,9 +453,7 @@ def test_shutdown_close_needs_confirmation_or_explicit_timeout(tmp_path):
     coordinator.close(stop_unconfirmed=True)
     assert not coordinator.recording_stopped
     assert 'stop-unconfirmed' in coordinator.snapshot().detail
-    assert repository.load(object_id='motor_01', routine_id='magnetic_scan',
-                           probe_point_id='bearing_front', sensor_id='bmm150_probe',
-                           started_at_ns=START_NS).completion_state is MeasurementCompletionState.FAILED
+    assert stored(repository).completion_state is MeasurementCompletionState.FAILED
     coordinator.close(stop_unconfirmed=True)
 
 
@@ -516,7 +485,7 @@ def test_recording_source_cleanup_error_does_not_block_head_stop_or_other_source
     coordinator.request_shutdown()
     assert not client.call_async.call_args.args[0].enabled
     other.stop.assert_called_once()
-    with pytest.raises(RuntimeError, match='source busy'):
+    with pytest.warns(UserWarning, match="Unhandled exception in done callback:.*source busy"):
         complete(stopped)
     assert coordinator._session is not None
     coordinator.close(stop_unconfirmed=True)
@@ -541,7 +510,7 @@ def test_normal_finalization_failure_remains_owned_until_shutdown_retry(tmp_path
     coordinator.stop()
     with monkeypatch.context() as patch:
         patch.setattr(file_storage.os, 'replace', fail_replace)
-        with pytest.raises(OSError, match='disk unavailable'):
+        with pytest.warns(UserWarning, match="Unhandled exception in done callback:.*disk unavailable"):
             complete(stopped)
     assert coordinator._session is not None
     assert repository.is_open(active)
@@ -552,6 +521,4 @@ def test_normal_finalization_failure_remains_owned_until_shutdown_retry(tmp_path
     assert coordinator.shutdown_status()[0]
     coordinator.close()
     assert not repository.is_open(active)
-    assert repository.load(object_id='motor_01', routine_id='magnetic_scan',
-                           probe_point_id='bearing_front', sensor_id='bmm150_probe',
-                           started_at_ns=START_NS).completion_state is MeasurementCompletionState.FAILED
+    assert stored(repository).completion_state is MeasurementCompletionState.FAILED

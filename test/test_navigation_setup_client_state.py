@@ -1,84 +1,81 @@
-"""Tests for navigation client rendering safety."""
+"""07.01–07.05: navigation feedback preserves observed state and saved choices."""
 
-import inspect
+from unittest.mock import Mock
 
-from fault_detector_msgs.msg import (
-    NavigationSetupIntent,
-    NavigationSetupState,
-)
-
-from fault_detector_spot.ui.ros.navigation_setup_client import (
-    NavigationSetupClient,
-)
+import pytest
+from fault_detector_msgs.msg import NavigationSetupIntent as Intent, NavigationSetupState as State
+from fault_detector_spot.ui.ros import navigation_setup_client as module
 
 
-def _state(operation, state_code, mode):
-    message = NavigationSetupState()
-    message.operation = operation
-    message.state = state_code
-    message.mode = mode
-    return message
-
-
-def test_runtime_state_preserves_last_known_map_list():
-    source = inspect.getsource(NavigationSetupClient._emit_state)
-
-    assert "_last_map_names" in source
-    assert "_RUNTIME_OPERATIONS" in source
-    assert "state.map_names = list(self._last_map_names)" in source
-
-
-def test_inflight_and_failed_requests_keep_observed_mode(monkeypatch):
-    from unittest.mock import Mock
-    import fault_detector_spot.ui.ros.navigation_setup_client as module
+@pytest.fixture
+def client(monkeypatch):
     monkeypatch.setattr(module, "ActionClient", Mock())
-    client = NavigationSetupClient(Mock(), "ui")
+    value = module.NavigationSetupClient(Mock(), "ui")
     received = []
-    client.state_changed.connect(received.append)
-    for operation in (
-        NavigationSetupIntent.OPERATION_START_MAPPING,
-        NavigationSetupIntent.OPERATION_START_LOCALIZATION,
-        NavigationSetupIntent.OPERATION_STOP_MAPPING,
-    ):
-        for code in (NavigationSetupState.STATE_RUNNING, NavigationSetupState.STATE_FAILED):
-            for mode in (NavigationSetupState.MODE_NONE, NavigationSetupState.MODE_MAPPING):
-                message = _state(operation, code, mode)
-                message.client_id = "ui"
-                message.context_id = "context"
-                message.revision = len(received) + 1
-                client._emit_state(message)
-                assert received[-1].mode == mode
+    value.state_changed.connect(received.append)
+    yield value, received
+    value.destroy()
 
 
-def test_state_fingerprint_contains_visible_navigation_state():
-    source = inspect.getsource(NavigationSetupClient._emit_state)
-
-    assert "int(state.mode)" in source
-    assert "state.active_map" in source
-    assert "state.runtime_error" in source
-    assert "tuple(state.waypoint_names)" in source
-    assert "tuple(state.landmark_names)" in source
+def state(**changes):
+    fields = dict(client_id="ui", context_id="context", revision=1,
+                  operation=Intent.OPERATION_OPEN, state=State.STATE_READY)
+    fields.update(changes)
+    return State(**fields)
 
 
-def test_unavailable_server_reports_save_rejection_but_open_retries_quietly(monkeypatch):
-    from unittest.mock import Mock
-    import fault_detector_spot.ui.ros.navigation_setup_client as module
+@pytest.mark.parametrize("operation,code,mode", [
+    pytest.param(Intent.OPERATION_START_MAPPING, State.STATE_RUNNING, State.MODE_NONE,
+                 id="mapping-not-yet-started"),
+    pytest.param(Intent.OPERATION_START_LOCALIZATION, State.STATE_FAILED, State.MODE_NONE,
+                 id="localization-failed"),
+    pytest.param(Intent.OPERATION_STOP_MAPPING, State.STATE_FAILED, State.MODE_MAPPING,
+                 id="failed-stop-still-mapping"),
+])
+def test_runtime_feedback_keeps_maps_and_reports_observed_mode(client, operation, code, mode):
+    adapter, received = client
+    adapter._receive_state(state(map_names=["plant", "workshop"]))
+    update = state(revision=2, operation=operation, state=code, mode=mode)
 
-    action = Mock()
-    action.server_is_ready.return_value = False
-    monkeypatch.setattr(module, 'ActionClient', Mock(return_value=action))
-    client = NavigationSetupClient(Mock(), 'ui')
+    adapter._receive_state(update)
+
+    assert received[-1].map_names == ["plant", "workshop"]
+    assert received[-1].mode == mode
+    assert update.map_names == []  # Rendering must not change the received ROS message.
+    adapter._receive_state(state(revision=3, map_names=[]))
+    assert received[-1].map_names == []  # An authoritative empty catalogue removes old maps.
+
+
+@pytest.mark.parametrize("change", [
+    pytest.param(dict(mode=State.MODE_MAPPING), id="mode"),
+    pytest.param(dict(active_map="plant"), id="active-map"),
+    pytest.param(dict(runtime_error="Localization unavailable"), id="runtime-error"),
+    pytest.param(dict(waypoint_names=["loading-bay"]), id="waypoints"),
+    pytest.param(dict(landmark_names=["tag-7"]), id="landmarks"),
+])
+def test_changed_visible_state_is_emitted_even_without_a_new_revision(client, change):
+    adapter, received = client
+    adapter._receive_state(state())
+    update = state(**change)
+
+    adapter._receive_state(update)
+    adapter._receive_state(update)
+
+    assert received == [state(), update]
+
+
+def test_unavailable_server_reports_save_rejection_but_open_retries_quietly(client):
+    adapter, _ = client
+    adapter._action_client.server_is_ready.return_value = False
     rejected = []
-    client.request_rejected.connect(rejected.append)
-    assert client.open() is None
+    adapter.request_rejected.connect(rejected.append)
+    assert adapter.open() is None
     assert rejected == []
 
-    client.context_id = 'context'
-    intent = NavigationSetupIntent(
-        operation=NavigationSetupIntent.OPERATION_ADD_CURRENT_WAYPOINT,
-        map_name='plant', waypoint_name='motor_front',
-    )
-    assert client.execute(intent) is None
+    adapter.context_id = "context"
+    intent = Intent(operation=Intent.OPERATION_ADD_CURRENT_WAYPOINT,
+                    map_name="plant", waypoint_name="motor_front")
+    assert adapter.execute(intent) is None
     assert len(rejected) == 1
-    assert 'unavailable' in rejected[0]
-    action.send_goal_async.assert_not_called()
+    assert "unavailable" in rejected[0]
+    adapter._action_client.send_goal_async.assert_not_called()

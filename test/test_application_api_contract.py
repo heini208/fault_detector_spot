@@ -1,8 +1,13 @@
+from unittest.mock import Mock
+
+from builtin_interfaces.msg import Time
 from fault_detector_msgs.msg import (
     ApplicationCommandState,
     NavigationSetupState,
     ProbeSetupState,
+    ProbeSetupIntent,
 )
+from fault_detector_msgs.srv import ExecuteProbeSetup
 
 from fault_detector_spot.application.api.application_api_node import (
     ApplicationApiNode,
@@ -14,6 +19,29 @@ from fault_detector_spot.application.api.navigation_setup_api import (
     NavigationSetupApi,
 )
 from fault_detector_spot.application.api.probe_setup_motion_api import ProbeSetupMotionApi
+from fault_detector_spot.application.api.probe_setup_api import ProbeSetupApi
+
+
+def test_unsupported_setup_request_reports_failure_without_touching_the_context():
+    node, coordinator, publisher = Mock(), Mock(), Mock()
+    node.get_clock.return_value.now.return_value.to_msg.return_value = Time()
+    api = ProbeSetupApi(node, coordinator, publisher, Mock(), Mock(), admission=Mock())
+    request = ExecuteProbeSetup.Request(
+        client_id="ui", context_id="setup", intent=ProbeSetupIntent(operation=255),
+    )
+    try:
+        response = api._execute(request, ExecuteProbeSetup.Response())
+
+        assert response.state.state == ProbeSetupState.STATE_FAILED
+        assert response.state.detail == "Unsupported probe setup operation: 255"
+        assert (response.state.client_id, response.state.context_id, response.state.operation) == (
+            "ui", "setup", 255,
+        )
+        publisher.publish.assert_called_once_with(response.state)
+        coordinator.context.assert_not_called()
+        coordinator.open_context.assert_not_called()
+    finally:
+        api.close()
 
 
 def test_controller_states_have_distinct_public_states():

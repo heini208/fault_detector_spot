@@ -1,35 +1,12 @@
-"""Lock mapping model and runtime ownership boundaries."""
+"""Waypoint navigation reads the configured persistent map store."""
 
-import inspect
 from types import SimpleNamespace
 
 import pytest
-from fault_detector_spot.mapping.model.models import (
-    LocalizationLandmark,
-    MapDefinition,
-    ObjectApproach,
-    Waypoint,
-)
-from fault_detector_spot.mapping.repository.map_repository import MapRepository
 from fault_detector_spot.navigation.behaviours.set_waypoint_as_goal import (
     SetWaypointAsGoal,
 )
 from fault_detector_spot.shared.persistence.runtime_paths import default_map_root
-
-
-def test_map_repository_uses_mapping_models():
-    source = inspect.getsource(MapRepository)
-    assert "inspection.model.models" not in source
-    assert "mapping.model.models" in inspect.getsource(
-        __import__(
-            "fault_detector_spot.mapping.repository.map_repository",
-            fromlist=["MapRepository"],
-        )
-    )
-    assert all(
-        value.__module__ == "fault_detector_spot.mapping.model.models"
-        for value in (Waypoint, LocalizationLandmark, ObjectApproach, MapDefinition)
-    )
 
 
 @pytest.mark.parametrize("configuration", ["explicit", "blank", "absent"])

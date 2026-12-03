@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import math
 
 import pytest
+from action_msgs.msg import GoalStatus
 from bosdyn.api import robot_command_pb2
 from bosdyn.api.spot import robot_command_pb2 as spot_command_pb2
 from bosdyn_spot_api_msgs.conversions import convert
@@ -18,7 +19,7 @@ from fault_detector_spot.navigation.posture_state_source import PostureState
 from fault_detector_spot.shared.geometry.models import PoseData, Vector3Data
 from fault_detector_spot.shared.geometry.rotation import quaternion_from_euler
 from test_base_movement_executor import (
-    FakeGoalHandle, FakePostureStateSource, ManualClock, ManualFuture, ReadyHeight,
+    FakeGoalHandle, FakePostureStateSource, ManualClock, ManualFuture, ReadyHeight, action_result,
 )
 
 
@@ -81,8 +82,9 @@ class WalkingRig:
         return self.executor.poll()
 
     def complete(self, success=True):
-        self.results[-1].set_result(SimpleNamespace(
-            result=SimpleNamespace(success=success)
+        self.results[-1].set_result(action_result(
+            success=success,
+            status=GoalStatus.STATUS_SUCCEEDED if success else GoalStatus.STATUS_ABORTED,
         ))
         return self.executor.poll()
 
@@ -122,6 +124,8 @@ def test_walk_waits_for_arrival_then_stand_and_new_stationary_feedback():
     assert rig.poll(3.1).outcome is Outcome.RUNNING
     assert rig.poll(3.7).outcome is Outcome.SUCCESS
     assert not executor.active
+    assert executor.goals_settled()
+    assert executor.execution_idle
     assert len(rig.goals) == 2
 
 
@@ -175,6 +179,7 @@ def test_walk_completion_waits_for_full_body_settling_after_stand(navigation, ax
     assert rig.poll(start + 0.7).outcome is Outcome.RUNNING
     assert rig.executor.active
     assert rig.poll(start + 1.3).outcome is Outcome.SUCCESS
+    assert rig.executor.execution_idle
 
 
 def test_small_turn_holds_achieved_lean_and_yaw_without_recentring_or_retry():
@@ -210,6 +215,7 @@ def test_small_turn_holds_achieved_lean_and_yaw_without_recentring_or_retry():
     rig.complete()
     assert rig.poll(0.7).outcome is Outcome.RUNNING
     assert rig.poll(1.3).outcome is Outcome.SUCCESS
+    assert rig.executor.execution_idle
     assert len(rig.goals) == 2
 
 
@@ -240,6 +246,7 @@ def test_finish_navigation_confirms_settling_at_any_world_position():
     assert rig.poll(0.1).outcome is Outcome.RUNNING
     assert rig.poll(0.7).outcome is Outcome.SUCCESS
     assert not rig.executor.active
+    assert rig.executor.execution_idle
     assert len(rig.goals) == 1
 
 
@@ -300,5 +307,7 @@ def test_cancel_stationary_stand_retains_ownership_until_goal_terminates():
     rig.executor.cancel()
     assert rig.handles[-1].cancel_calls == 1
     assert rig.executor.finish_walking().outcome is Outcome.BUSY
-    rig.results[-1].set_result(SimpleNamespace(result=SimpleNamespace(success=False)))
+    rig.results[-1].set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
     assert not rig.executor.active
+    assert rig.executor.goals_settled()
+    assert not rig.executor.execution_idle

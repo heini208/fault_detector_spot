@@ -30,29 +30,18 @@ def channels():
     )
 
 
-def recording():
-    return MeasurementRecording.start(
-        object_id="motor_01",
-        routine_id="magnetic_scan",
-        probe_point_id="bearing_front",
-        sensor_id="environmental_probe",
-        attachment_revision=4,
-        started_at_ns=STARTED_AT_NS,
-        configured_channels=channels(),
+def recording(**overrides):
+    values = dict(
+        object_id="motor_01", routine_id="magnetic_scan", probe_point_id="bearing_front",
+        sensor_id="environmental_probe", attachment_revision=4,
+        started_at_ns=STARTED_AT_NS, configured_channels=channels(),
     )
+    return MeasurementRecording.start(**(values | overrides))
 
 
 def test_measurement_requires_at_least_one_configured_channel():
     with pytest.raises(ValueError, match="at least one channel"):
-        MeasurementRecording.start(
-            object_id="motor_01",
-            routine_id="magnetic_scan",
-            probe_point_id="bearing_front",
-            sensor_id="offline_probe",
-            attachment_revision=4,
-            started_at_ns=STARTED_AT_NS,
-            configured_channels=(),
-        )
+        recording(configured_channels=())
 
 
 def test_repository_writes_channels_and_final_metadata(tmp_path):
@@ -161,14 +150,8 @@ def test_optional_context_uses_only_present_directories(
     directories,
 ):
     repository = MeasurementRepository(tmp_path)
-    active = MeasurementRecording.start(
-        object_id=context[0],
-        routine_id=context[1],
-        probe_point_id=context[2],
-        sensor_id="environmental_probe",
-        attachment_revision=4,
-        started_at_ns=STARTED_AT_NS,
-        configured_channels=channels(),
+    active = recording(
+        object_id=context[0], routine_id=context[1], probe_point_id=context[2],
     )
 
     assert repository.get_metadata_path(active) == (
@@ -185,15 +168,7 @@ def test_optional_context_uses_only_present_directories(
 )
 def test_optional_context_rejects_hierarchy_gaps(context):
     with pytest.raises(ValueError, match="requires"):
-        MeasurementRecording.start(
-            object_id=context[0],
-            routine_id=context[1],
-            probe_point_id=context[2],
-            sensor_id="environmental_probe",
-            attachment_revision=4,
-            started_at_ns=STARTED_AT_NS,
-            configured_channels=channels(),
-        )
+        recording(object_id=context[0], routine_id=context[1], probe_point_id=context[2])
 
 
 @pytest.mark.parametrize("failure", ["write", "short_write", "serialization"])
@@ -231,13 +206,13 @@ def test_sample_failure_survives_later_success_and_finalization(
 
 
 @pytest.mark.parametrize("field", ["object_id", "routine_id", "probe_point_id", "sensor_id"])
-@pytest.mark.parametrize("value", [None, True, 1, 1.5])
+@pytest.mark.parametrize("value", [None, True, 1, 1.5, pytest.param(..., id="missing")])
 def test_measurement_identity_is_not_coerced(field, value):
     document = recording().to_dict()
-    document[field] = value
-    with pytest.raises((TypeError, ValueError), match="ID"):
-        MeasurementRecording.from_dict(document)
-    del document[field]
+    if value is ...:
+        del document[field]
+    else:
+        document[field] = value
     with pytest.raises((TypeError, ValueError), match="ID"):
         MeasurementRecording.from_dict(document)
 

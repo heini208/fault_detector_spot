@@ -2,7 +2,10 @@
 
 from types import SimpleNamespace
 
+import pytest
+from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
+from spot_msgs.action import RobotCommand
 
 from fault_detector_spot.navigation.base_motion_planner import (
     BaseMovementPlan,
@@ -125,6 +128,12 @@ class ManualClock:
         return self.now
 
 
+def action_result(*, success=True, status=GoalStatus.STATUS_SUCCEEDED):
+    return RobotCommand.Impl.GetResultService.Response(
+        status=status, result=RobotCommand.Result(success=success),
+    )
+
+
 def movement_plan(executor):
     target = PoseStamped()
     target.header.frame_id = "odom"
@@ -136,7 +145,8 @@ def movement_plan(executor):
     )
 
 
-def test_stand_uses_executor_lifecycle_until_success():
+@pytest.mark.parametrize("posture", ["stand", "sit"])
+def test_posture_success_settles_ownership_and_allows_next_command(posture):
     send_future = ManualFuture()
     result_future = ManualFuture()
     client = FakeActionClient(send_future)
@@ -145,9 +155,9 @@ def test_stand_uses_executor_lifecycle_until_success():
         tf_listener=object(),
         action_client=client,
     )
-    executor._build_stand_goal = lambda: object()
+    setattr(executor, f"_build_{posture}_goal", lambda: object())
 
-    update = executor.stand()
+    update = getattr(executor, posture)()
     assert update.outcome is BaseMovementOutcome.RUNNING
     assert client.send_calls == 1
 
@@ -156,44 +166,15 @@ def test_stand_uses_executor_lifecycle_until_success():
     update = executor.poll()
     assert update.outcome is BaseMovementOutcome.RUNNING
 
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        )
-    )
+    result_future.set_result(action_result())
     update = executor.poll()
     assert update.outcome is BaseMovementOutcome.SUCCESS
     assert not executor.active
-
-
-def test_sit_uses_executor_lifecycle_until_success():
-    send_future = ManualFuture()
-    result_future = ManualFuture()
-    client = FakeActionClient(send_future)
-    executor = BaseMovementExecutor(
-        height_readiness=ReadyHeight(),
-        tf_listener=object(),
-        action_client=client,
-    )
-    executor._build_sit_goal = lambda: object()
-
-    update = executor.sit()
-    assert update.outcome is BaseMovementOutcome.RUNNING
-    assert client.send_calls == 1
-
-    handle = FakeGoalHandle(result_future)
-    send_future.set_result(handle)
-    update = executor.poll()
-    assert update.outcome is BaseMovementOutcome.RUNNING
-
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        )
-    )
-    update = executor.poll()
-    assert update.outcome is BaseMovementOutcome.SUCCESS
-    assert not executor.active
+    assert executor.goals_settled()
+    assert executor.execution_idle
+    client.send_future = ManualFuture()
+    assert getattr(executor, posture)().outcome is BaseMovementOutcome.RUNNING
+    assert client.send_calls == 2
 
 
 def test_standing_relative_starts_without_stand():
@@ -252,11 +233,7 @@ def test_sitting_relative_stands_before_resolving_requested_plan():
     stand_send_future.set_result(stand_handle)
     assert executor.poll().outcome is BaseMovementOutcome.RUNNING
 
-    stand_result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        )
-    )
+    stand_result_future.set_result(action_result())
     waiting = executor.poll()
 
     assert waiting.outcome is BaseMovementOutcome.RUNNING
@@ -370,11 +347,7 @@ def test_stand_confirmation_requires_reported_standing():
     )
     assert executor.poll().outcome is BaseMovementOutcome.RUNNING
 
-    stand_result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        )
-    )
+    stand_result_future.set_result(action_result())
     assert executor.poll().outcome is BaseMovementOutcome.RUNNING
 
     clock.now = 2.0
@@ -404,46 +377,7 @@ def test_executor_rejects_second_base_operation_while_active():
     )
 
 
-def test_executor_remains_busy_while_cancellation_is_pending():
-    send_future = ManualFuture()
-    result_future = ManualFuture()
-    handle = FakeGoalHandle(result_future)
-    send_future.set_result(handle)
-
-    executor = BaseMovementExecutor(
-        height_readiness=ReadyHeight(),
-        tf_listener=object(),
-        action_client=FakeActionClient(send_future),
-    )
-    executor._build_stand_goal = lambda: object()
-
-    assert (
-        executor.stand().outcome
-        is BaseMovementOutcome.RUNNING
-    )
-    assert (
-        executor.poll().outcome
-        is BaseMovementOutcome.RUNNING
-    )
-
-    executor.cancel()
-
-    assert executor.active
-    assert (
-        executor.sit().outcome
-        is BaseMovementOutcome.BUSY
-    )
-
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
-    )
-
-    assert not executor.active
-
-
-def test_cancel_retains_executor_until_goal_reaches_terminal_state():
+def test_cancel_keeps_base_busy_until_terminal_result_without_claiming_physical_stop():
     send_future = ManualFuture()
     result_future = ManualFuture()
     handle = FakeGoalHandle(result_future)
@@ -469,14 +403,16 @@ def test_cancel_retains_executor_until_goal_reaches_terminal_state():
 
     assert handle.cancel_calls == 1
     assert executor.active
-
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
+    assert (
+        executor.sit().outcome
+        is BaseMovementOutcome.BUSY
     )
 
+    result_future.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
+
     assert not executor.active
+    assert executor.goals_settled()
+    assert not executor.execution_idle
 
 
 
@@ -507,11 +443,7 @@ def test_cancel_before_goal_acceptance_retains_ownership_until_terminal():
     assert handle.cancel_calls == 1
     assert executor.active
 
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
-    )
+    result_future.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
 
     assert not executor.active
 
@@ -545,11 +477,7 @@ def test_goal_response_timeout_retains_base_ownership_until_terminal():
     assert handle.cancel_calls == 1
     assert executor.active
 
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
-    )
+    result_future.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
 
     assert executor.active
     terminal = executor.poll()
@@ -583,11 +511,7 @@ def test_result_timeout_retains_base_ownership_until_terminal():
     assert executor.active
     assert executor.sit().outcome is BaseMovementOutcome.BUSY
 
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
-    )
+    result_future.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
 
     assert executor.active
     terminal = executor.poll()
@@ -618,11 +542,7 @@ def test_explicit_cancel_during_timeout_cleanup_releases_without_polling():
     assert executor.active
 
     executor.cancel()
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=False)
-        )
-    )
+    result_future.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
 
     assert not executor.active
 
@@ -656,7 +576,6 @@ def test_absolute_base_retry_uses_odom_pose_without_relative_resolution():
 
 
 def test_shutdown_base_retains_late_action_without_cancelling_or_waiting_for_pose():
-    from action_msgs.msg import GoalStatus
     from fault_detector_spot.navigation.base_pose_source import BasePoseSample
     from fault_detector_spot.shared.geometry.models import PoseData
 
@@ -685,7 +604,7 @@ def test_shutdown_base_retains_late_action_without_cancelling_or_waiting_for_pos
     assert handle.cancel_calls == 0
     clock.now = 1.0
     assert not executor.poll_shutdown()[0]
-    result.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
+    result.set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
     assert not executor.poll_shutdown()[0]
     clock.now = 1.6
     assert not executor.poll_shutdown()[0]

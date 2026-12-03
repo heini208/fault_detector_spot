@@ -50,6 +50,17 @@ def test_dialog_contact_commit_submits_geometry_and_waits_for_state(controls):
     assert controls.use_current_alignment_button.isEnabled()
 
 
+def test_leaving_an_unchanged_distance_field_does_not_submit(controls):
+    dialog = controls.refinement_dialog
+
+    dialog.target_distance_field.editingFinished.emit()
+    dialog.aligned_distance_field.editingFinished.emit()
+
+    assert controls.ui.requests == []
+    assert dialog.target_distance_field.isEnabled()
+    assert controls.use_current_alignment_button.isEnabled()
+
+
 def test_reference_selection_rejects_invalid_clearance_without_raising(
     controls, monkeypatch,
 ):

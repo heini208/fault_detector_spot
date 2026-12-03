@@ -1,19 +1,11 @@
 """Regression coverage for aborting pending probe-point creation."""
 
-import inspect
-
 import pytest
 
 from fault_detector_spot.inspection.model.models import ImagePoint
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionKind,
     ProbeMotionRequest,
-)
-from fault_detector_spot.ui.inspection.finalizing_controls import (
-    FinalizingInspectionControls,
-)
-from fault_detector_spot.ui.inspection.probe_refinement_dialog import (
-    ProbeRefinementDialog,
 )
 
 from test_probe_setup_coordinator import (
@@ -93,17 +85,3 @@ def test_abort_revokes_active_finalization_and_ignores_late_failure(tmp_path):
     assert late.refinement is None
     attachment = probe.refinement_controller.sensor_attachment_controller
     assert attachment.active_reservations == 0
-
-
-def test_abort_control_is_available_in_dialog_and_main_panel():
-    dialog_source = inspect.getsource(ProbeRefinementDialog.__init__)
-    controls_source = inspect.getsource(
-        FinalizingInspectionControls._configure_probe_point_entry_ui
-    )
-    handler_source = inspect.getsource(
-        FinalizingInspectionControls.handle_abort_probe_refinement
-    )
-
-    assert "Abort Setup" in dialog_source
-    assert "Abort Probe Point Setup" in controls_source
-    assert "OPERATION_END_REFINEMENT" in handler_source

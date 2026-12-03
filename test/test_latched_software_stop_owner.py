@@ -22,6 +22,25 @@ from test_command_request_correlation import semantic_request
 from test_execution_stop_evidence import resource_harness
 
 
+class CheckedThread(Thread):
+    """Keep bounded joins while reporting worker failures in the test thread."""
+
+    def __init__(self, **kwargs):
+        super().__init__(daemon=True, **kwargs)
+        self._result = Future()
+
+    def run(self):
+        try:
+            self._result.set_result(super().run())
+        except BaseException as error:
+            self._result.set_exception(error)
+
+    def join(self, timeout):
+        super().join(timeout)
+        assert not self.is_alive(), "Worker did not finish before its deadline"
+        self._result.result()
+
+
 def test_confirmed_stop_remains_latched_rejects_motion_and_repeated_stop_never_replays():
     owner = consumer()
     stop = stop_request()
@@ -130,7 +149,7 @@ def test_stop_callback_cancels_each_owner_before_a_tree_tick_or_resource_workflo
             held.set()
             release.wait(2.0)
 
-    worker = Thread(target=ordinary_workflow)
+    worker = CheckedThread(target=ordinary_workflow)
     worker.start()
     assert held.wait(1.0)
     try:
@@ -214,10 +233,10 @@ def test_shutdown_fences_inflight_action_submission_before_its_single_stop(monke
     arm._active = True
     resources._arm_movement_executors[""] = arm
     client = resources.get_action_client(object())
-    worker = Thread(target=client.send_goal_async, args=(object(),))
+    worker = CheckedThread(target=client.send_goal_async, args=(object(),))
     worker.start()
     assert entered.wait(1.0)
-    closer = Thread(target=lambda: (resources.begin_shutdown(), closed.set()))
+    closer = CheckedThread(target=lambda: (resources.begin_shutdown(), closed.set()))
     closer.start()
     try:
         assert not closed.wait(0.05)
@@ -310,10 +329,10 @@ def test_nav2_shutdown_waits_only_for_inflight_publish_and_then_drops_queued_cal
     navigation.accepts_navigation_velocity = True
     publishing, release, closed = Event(), Event(), Event()
     publisher.publish.side_effect = lambda _message: (publishing.set(), release.wait(2.0))
-    sender = Thread(target=receive, args=(Twist(),))
+    sender = CheckedThread(target=receive, args=(Twist(),))
     sender.start()
     assert publishing.wait(1.0)
-    closer = Thread(target=lambda: (resources.close_admission(), closed.set()))
+    closer = CheckedThread(target=lambda: (resources.close_admission(), closed.set()))
     closer.start()
     try:
         assert not closed.wait(0.05)
@@ -591,14 +610,13 @@ def test_new_stop_latches_and_cancels_while_ledger_reset_lock_is_held():
         owner.append_request_to_buffer(message)
 
     with owner.status_ledger._lock:
-        worker = Thread(target=deliver)
+        worker = CheckedThread(target=deliver)
         worker.start()
         assert entered.wait(1.0)
         assert cancelled.wait(1.0)
         assert resources.stop_latched and owner.blackboard.estop_flag
         assert worker.is_alive()  # Evidence publication still waits for the ledger.
     worker.join(2.0)
-    assert not worker.is_alive()
     generation = resources._stop_generation
     owner.append_request_to_buffer(message)
     assert resources._stop_generation == generation
@@ -619,7 +637,7 @@ def test_every_owner_gets_fast_cancellation_before_any_preparation_lock_wait():
         release.wait(2.0)
 
     navigation.cancel.side_effect = busy_navigation_preparation
-    worker = Thread(target=resources.request_software_stop)
+    worker = CheckedThread(target=resources.request_software_stop)
     worker.start()
     try:
         assert blocked.wait(1.0)
@@ -650,11 +668,10 @@ def test_fast_owner_cancellation_does_not_wait_for_execution_lock_or_claim_idle(
     requested = Event()
     handle.cancel_goal_async.side_effect = requested.set
     with lock:
-        worker = Thread(target=owner.request_cancel)
+        worker = CheckedThread(target=owner.request_cancel)
         worker.start()
         assert requested.wait(1.0)
         worker.join(1.0)
-        assert not worker.is_alive()
     handle.cancel_goal_async.assert_called_once()
     if owner_kind == "arm":
         assert owner.active and not owner.execution_idle

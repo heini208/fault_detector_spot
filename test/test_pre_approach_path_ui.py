@@ -1,7 +1,7 @@
 """Path popup state and intents, independent of a running robot."""
 
 from copy import deepcopy
-from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -125,7 +125,7 @@ def test_final_tolerance_is_only_shown_in_alignment_and_sent_on_save(application
 
 @pytest.mark.parametrize("achieved_pose", ["reached", "off_target", "unavailable"])
 def test_candidate_motion_restores_editing_after_terminal_verification(
-    application, tmp_path, achieved_pose,
+    application, tmp_path, achieved_pose, monkeypatch, request,
 ):
     from fault_detector_spot.application.api.probe_setup_motion_api import ProbeSetupMotionApi
     from fault_detector_spot.application.controllers.command_controller import (
@@ -135,28 +135,17 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
         ProbeMotionKind, ProbeMotionRequest,
     )
     from fault_detector_spot.inspection.setup.probe_setup_state_adapter import ProbeSetupStateAdapter
-    from fault_detector_spot.ui.ros.command_state_order import CommandStateOrder
-    from fault_detector_spot.ui.ros.probe_setup_client import ProbeSetupClient
-    from fault_detector_spot.ui.ros.setup_state_order import SetupStateOrder
+    import fault_detector_spot.ui.ros.probe_setup_client as client_module
     from test_pre_approach_path import begin_setup
     from test_probe_setup_coordinator import coordinator
 
     probe, commands = coordinator(tmp_path)
     initial = begin_setup(probe, commands)
     controls = FinalizingInspectionControls(FakeUI())
-    client = SimpleNamespace(
-        client_id=initial.context.client_id,
-        context_id=initial.context.context_id,
-        _command_state_order=CommandStateOrder(),
-        _state_order=SetupStateOrder(),
-        _last_state_fingerprint=None,
-        _action_request_ids={},
-        _motion_goal_handles={},
-        _finalization_goal_handles={},
-        _capture_goal_handles={},
-        _closing=False,
-        state_changed=SimpleNamespace(emit=controls.apply_setup_state),
-    )
+    monkeypatch.setattr(client_module, "ActionClient", Mock())
+    client = client_module.ProbeSetupClient(Mock(), initial.context.client_id)
+    client.state_changed.connect(controls.apply_setup_state)
+    request.addfinalizer(client.destroy)
 
     def message(snapshot, state_code):
         state = safe_state()
@@ -168,7 +157,7 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
         ProbeSetupStateAdapter._write_approved_poses(state, snapshot.setup)
         return state
 
-    assert ProbeSetupClient._emit_state(client, message(initial, ProbeSetupState.STATE_READY))
+    assert client._emit_state(message(initial, ProbeSetupState.STATE_READY))
     dialog = controls.refinement_dialog
     dialog.show_stage(RefinementStage.ALIGNMENT)
     accepted = []
@@ -179,7 +168,7 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
         state.execution_instance_id = status.execution_instance_id
         state.status_sequence = status.status_sequence
         state.detail = status.detail
-        accepted.append(ProbeSetupClient._emit_state(client, state))
+        accepted.append(client._emit_state(state))
 
     probe.add_motion_status_listener(receive_status)
     operation = probe.prepare_motion(
@@ -243,7 +232,7 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
     approved = probe.approve_aligned_pose(
         probe.context(initial.context.context_id, initial.context.client_id),
     )
-    assert ProbeSetupClient._emit_state(client, message(approved, ProbeSetupState.STATE_SUCCEEDED))
+    assert client._emit_state(message(approved, ProbeSetupState.STATE_SUCCEEDED))
     assert dialog.next_button.isEnabled()
     dialog.next_button.click()
     assert dialog.workflow_stack.currentIndex() == dialog.PROBE_PAGE

@@ -67,6 +67,8 @@ class ProbeSetupClient(QObject):
         self._action_request_ids = {}
         self._preview_generations = {}
         self._pending_preview_requests = {}
+        self._preview_generation = 0
+        self._preview_selection = None
         self._execute_client = node.create_client(
             ExecuteProbeSetup,
             "fault_detector/application/execute_probe_setup",
@@ -246,6 +248,7 @@ class ProbeSetupClient(QObject):
         goal.replace_existing = replace_existing
         local_id = uuid4().hex
         self._capture_goal_handles[local_id] = None
+        self._invalidate_reference_previews()
         future = self._capture_client.send_goal_async(
             goal,
             feedback_callback=partial(
@@ -304,7 +307,8 @@ class ProbeSetupClient(QObject):
                 "Reference view ID must not be empty",
             )
             return None
-        generation = self._preview_generations.get(view_id, 0) + 1
+        self._preview_generation += 1
+        generation = self._preview_generation
         self._preview_generations[view_id] = generation
         if not self._preview_client.service_is_ready():
             self._pending_preview_requests[view_id] = generation
@@ -342,8 +346,14 @@ class ProbeSetupClient(QObject):
             self._send_preview_request(view_id, generation)
 
     def _refresh_reference_previews(self, state):
+        self._invalidate_reference_previews()
         for view_id in preloaded_reference_view_ids(state):
             self.request_preview(view_id)
+
+    def _invalidate_reference_previews(self):
+        """Retire replies for the old dataset without reusing request generations."""
+        self._pending_preview_requests.clear()
+        self._preview_generations.clear()
 
     def _send(self, intent, context_id):
         if not isinstance(intent, ProbeSetupIntent):
@@ -405,6 +415,13 @@ class ProbeSetupClient(QObject):
                     self._action_request_ids.pop(local_id, None)
         if not accepted or not self._state_order.accept(state):
             return False
+        selection = (
+            state.context_id, state.selected_object_id, state.selected_routine_id,
+            tuple(state.reference_view_ids), tuple(state.reference_camera_ids),
+        )
+        if selection != self._preview_selection:
+            self._invalidate_reference_previews()
+            self._preview_selection = selection
         if state.context_id:
             self.context_id = state.context_id
             if self._closing:
@@ -434,8 +451,8 @@ class ProbeSetupClient(QObject):
             self._state_order.close_context(self.context_id)
             self._last_state_fingerprint = None
             self.context_id = ""
-            self._pending_preview_requests.clear()
-            self._preview_generations.clear()
+            self._invalidate_reference_previews()
+            self._preview_selection = None
         self.close_finished.emit(response.closed, response.detail)
 
     def _receive_preview(self, view_id, generation, future):
@@ -589,8 +606,7 @@ class ProbeSetupClient(QObject):
         self._finalization_goal_handles.clear()
         self._capture_goal_handles.clear()
         self._action_request_ids.clear()
-        self._pending_preview_requests.clear()
-        self._preview_generations.clear()
+        self._invalidate_reference_previews()
 
 
 __all__ = ["ProbeSetupClient"]

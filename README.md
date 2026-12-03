@@ -212,6 +212,10 @@ dependencies and is not sufficient evidence for that claim.
 
 ### 3.2 Offline tests and settings isolation
 
+The [workflow verification guide](documentation/testing.md) maps the complete
+system to the thesis's 71 use cases, with automated test entry points, manual
+evidence and criteria for consolidating redundant tests.
+
 `test/conftest.py` assigns a temporary `ROS_HOME` before collection and a fresh
 runtime directory for each test, including its subprocesses. Tests use the
 application defaults unless they explicitly save their own settings. Startup

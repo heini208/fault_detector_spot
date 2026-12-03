@@ -5,7 +5,7 @@ from concurrent.futures import Future
 from unittest.mock import Mock
 
 import pytest
-from fault_detector_msgs.msg import ApplicationCommandState, OperationalIntent
+from fault_detector_msgs.msg import ApplicationCommandState, OperationalIntent, ProbeSetupIntent
 
 from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage
 from fault_detector_spot.ui.inspection.finalizing_controls import FinalizingInspectionControls
@@ -167,7 +167,10 @@ def test_finalization_keeps_abort_available_after_refresh(wizard, fully_custom):
     assert not controls.request_close_refinement_workflow()
     controls.ask_question = Mock(return_value=True)
     controls.handle_refinement_emergency_stop = Mock()
+    submitted = len(controls.ui.requests)
     assert controls.handle_abort_probe_refinement()
+    assert len(controls.ui.requests) == submitted + 1
+    assert controls.ui.requests[-1].operation == ProbeSetupIntent.OPERATION_END_REFINEMENT
     assert controls.refinement_dialog.abort_button.isEnabled()
     assert controls.abort_probe_refinement_button.isEnabled()
 

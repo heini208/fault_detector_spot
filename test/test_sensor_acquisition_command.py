@@ -156,13 +156,20 @@ class FakeCoordinator:
         return self.state
 
 
-def rig(command_id=CommandID.START_SENSOR_RECORDING, *, stopped=False):
-    request = CommandRequest.create(
-        command=SemanticCommand(command_id, inspection=InspectionSelection()),
-        client_id="test",
-        origin=CommandOrigin.OPERATIONAL,
+def request_for(command):
+    return CommandRequest.create(
+        command=command, client_id="test", origin=CommandOrigin.OPERATIONAL,
         recording_policy=RecordingPolicy.INCLUDE_IF_RECORDING_ACTIVE,
     )
+
+
+def dispatch(env):
+    assert env.handler.dispatch(env.request)
+    env.node.drain()
+
+
+def rig(command_id=CommandID.START_SENSOR_RECORDING, *, stopped=False):
+    request = request_for(SemanticCommand(command_id, inspection=InspectionSelection()))
     node = FakeNode()
     controller = FakeController(request.request_id)
     coordinator = FakeCoordinator(SensorAcquisitionState(
@@ -176,8 +183,7 @@ def rig(command_id=CommandID.START_SENSOR_RECORDING, *, stopped=False):
 
 def test_global_software_stop_aborts_measurement_after_start_command_completed():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.coordinator.set_state(SensorAcquisitionStatus.RECORDING, stopped=False)
     env.node.drain()
     assert env.handler._pending_request is None
@@ -285,8 +291,7 @@ def test_new_stop_during_reset_supersedes_old_cached_confirmation_without_starti
 @pytest.mark.parametrize("offline", [False, True])
 def test_start_command_waits_for_recording_or_completes_offline_skip(offline):
     env = rig(stopped=offline)
-    assert env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
 
     assert env.coordinator.request.object_id == ""
     assert env.coordinator.request.object_pose_execution is not None
@@ -325,8 +330,7 @@ def test_startup_timer_cannot_start_acquisition_after_stop_intent(when):
 
 def test_requested_stop_retains_owner_until_coordinator_proves_quiescence():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.controller.request_stop()
     # The listener must not acquire the coordinator lock under the controller lock.
     assert not env.coordinator.stop_calls
@@ -351,8 +355,7 @@ def test_requested_stop_retains_owner_until_coordinator_proves_quiescence():
 
 def test_stop_command_requires_quiescence_even_when_snapshot_says_idle():
     env = rig(CommandID.STOP_SENSOR_RECORDING)
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.coordinator.set_state(SensorAcquisitionStatus.IDLE, stopped=False)
     env.node.drain()
     assert env.controller.statuses[-1].state is CommandControllerState.UNKNOWN
@@ -369,8 +372,7 @@ def test_stop_command_requires_quiescence_even_when_snapshot_says_idle():
 def test_submission_exception_cannot_claim_completion_without_quiescence(stopped):
     env = rig(stopped=stopped)
     env.coordinator.start_error = RuntimeError("Start submission failed")
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
 
     assert env.controller.statuses[-1].state is (
         CommandControllerState.FAILED if stopped else CommandControllerState.UNKNOWN
@@ -387,8 +389,7 @@ def test_submission_exception_cannot_claim_completion_without_quiescence(stopped
 
 def test_stop_submission_exception_keeps_the_owner_unresolved():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.coordinator.stop_error = RuntimeError("Stop unavailable")
     env.controller.request_stop()
     env.node.drain()
@@ -401,8 +402,7 @@ def test_stop_submission_exception_keeps_the_owner_unresolved():
 @pytest.mark.parametrize("defer_notifications", [False, True])
 def test_failed_start_remains_failed_when_cleanup_later_becomes_idle(defer_notifications):
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.coordinator.set_state(SensorAcquisitionStatus.FAILED, stopped=False,
                               detail="Sensor startup failed")
     if not defer_notifications:
@@ -419,8 +419,7 @@ def test_failed_start_remains_failed_when_cleanup_later_becomes_idle(defer_notif
 
 def test_coordinator_callback_reports_only_after_releasing_owner_locks():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     report = env.controller.handle_execution_status
 
     def assert_unlocked(status):
@@ -439,14 +438,8 @@ def test_coordinator_callback_reports_only_after_releasing_owner_locks():
 
 def test_old_state_callback_cannot_complete_the_next_request_before_execution():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
-    next_request = CommandRequest.create(
-        command=env.request.command,
-        client_id="test",
-        origin=CommandOrigin.OPERATIONAL,
-        recording_policy=RecordingPolicy.INCLUDE_IF_RECORDING_ACTIVE,
-    )
+    dispatch(env)
+    next_request = request_for(env.request.command)
     report = env.controller.handle_execution_status
 
     def dispatch_next_after_success(status):
@@ -496,12 +489,7 @@ def test_controller_waits_for_both_local_acquisition_and_emergency_stop_proofs(w
     controller.add_status_listener(statuses.append)
     controller.submit(env.request)
     node.drain()
-    next_request = CommandRequest.create(
-        command=SemanticCommand(CommandID.STAND_UP),
-        client_id="test",
-        origin=CommandOrigin.OPERATIONAL,
-        recording_policy=RecordingPolicy.INCLUDE_IF_RECORDING_ACTIVE,
-    )
+    next_request = request_for(SemanticCommand(CommandID.STAND_UP))
     controller.submit(next_request)
     stop_id = controller.cancel_all()
     controller.poll()
@@ -534,11 +522,7 @@ def test_controller_waits_for_both_local_acquisition_and_emergency_stop_proofs(w
     assert controller.software_stop_status.latched
     assert controller.software_stop_status.stop_confirmed
     with pytest.raises(SoftwareStopLatched):
-        controller.submit(CommandRequest.create(
-            command=SemanticCommand(CommandID.STAND_UP), client_id="test",
-            origin=CommandOrigin.OPERATIONAL,
-            recording_policy=RecordingPolicy.INCLUDE_IF_RECORDING_ACTIVE,
-        ))
+        controller.submit(request_for(SemanticCommand(CommandID.STAND_UP)))
     stopped = [status for status in statuses
                if status.request_id == env.request.request_id
                and status.state is CommandControllerState.STOP_CONFIRMED]
@@ -597,8 +581,7 @@ def test_status_query_can_acknowledge_scheduled_work_without_starting_it():
 
 def test_repeated_queries_and_stop_intent_do_not_repeat_cancellation_or_hide_failure():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     env.controller.request_stop()
     env.controller.request_stop()
     env.node.drain()
@@ -623,8 +606,7 @@ def test_repeated_queries_and_stop_intent_do_not_repeat_cancellation_or_hide_fai
 
 def test_terminal_query_replays_original_evidence_with_fresh_sequence():
     env = rig(stopped=True)
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     completed = env.controller.statuses[-1]
     assert completed.state is CommandControllerState.SUCCEEDED
     assert env.handler._pending_request is None
@@ -660,8 +642,7 @@ def test_new_handler_has_distinct_identity_and_no_old_terminal_evidence():
 
 def test_local_query_is_coalesced_and_close_suppresses_pending_feedback():
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     previous = tuple(env.controller.statuses)
     for _ in range(3):
         env.handler.query_status(env.request.request_id)
@@ -678,8 +659,7 @@ def test_local_query_is_coalesced_and_close_suppresses_pending_feedback():
 
 def test_superseded_query_snapshot_cannot_emit_a_newer_running_receipt(monkeypatch):
     env = rig()
-    env.handler.dispatch(env.request)
-    env.node.drain()
+    dispatch(env)
     finish = env.handler._finish
     interrupted = False
 
