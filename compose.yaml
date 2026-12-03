@@ -1,0 +1,13 @@
+name: spot-workspace
+
+services:
+  spot:
+    platform: linux/amd64
+    build: ./docker
+    init: true
+    command: ["sleep", "infinity"]
+    volumes:
+      - spot-config:/home/spot/spot_ws/config
+
+volumes:
+  spot-config:

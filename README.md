@@ -181,6 +181,22 @@ deliberately for a release, not for each cleanup. This repository uses
 [Apache-2.0](LICENSE), also declared in both metadata files and installed under
 `share/fault_detector_spot/LICENSE`.
 
+### Docker workspace on Windows or Linux
+
+Use Docker Compose with a Linux container engine. On Windows, start Docker Desktop with the WSL 2 backend. From the root of a full Git checkout of this repository, run:
+
+```sh
+git bundle create docker/source.bundle HEAD
+docker compose up --build -d
+docker compose exec -T spot spot-check
+```
+
+The bundle captures the current commit, including local commits. Regenerate it after committing changes you want in the image. The build runs the project installer on Ubuntu 22.04 amd64 with ROS 2 Humble. It downloads the pinned source dependencies and builds the runtime and RViz overlay. Internet access is required during the build.
+
+`spot-check` runs offline and exits with status zero on success. It checks generated ROS interfaces, application imports, the installed Spot driver and the active RViz overlay. Run `docker compose exec spot bash` for an interactive shell with the workspace sourced. Inside that shell, `ros2 pkg prefix fault_detector_spot` should print `/home/spot/spot_ws/install/fault_detector_spot`. The container starts idle and these checks can run without a robot.
+
+Use `docker compose stop` and `docker compose start` between sessions. Recreating the container resets changes made inside it. The driver configuration under `/home/spot/spot_ws/config` persists in a named volume. The installer writes its resolved revisions and build logs to `/home/spot/spot_ws/evidence`.
+
 ### 3.1 Offline installation check
 
 Run the check from outside the source tree, after sourcing the new install:

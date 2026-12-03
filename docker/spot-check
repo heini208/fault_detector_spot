@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+workspace=/home/spot/spot_ws
+source "$workspace/setup.bash"
+cd /tmp
+exec /usr/bin/python3 "$workspace/src/fault_detector_spot/scripts/check_install.py" \
+    --prefix "$workspace/install/fault_detector_spot" \
+    --messages-prefix "$workspace/install/fault_detector_msgs" \
+    --source-tree "$workspace/src/fault_detector_spot" \
+    --runtime-workspace "$workspace"
