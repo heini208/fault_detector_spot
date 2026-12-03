@@ -46,64 +46,29 @@ def test_discovery_requires_exact_namespace_and_service_type():
     assert discovered_sensor_ids(services) == ("bmm150_probe",)
 
 
-def test_confirmed_matching_head_is_reported_connected():
-    """Match a connected endpoint against the confirmed sensor ID."""
-    state, expected, detail = classify_connection(
-        True,
-        attachment(
-            SensorAttachmentState.STATUS_ACTIVE,
-            active="bmm150_probe",
-        ),
-        ("bmm150_probe",),
-    )
+@pytest.mark.parametrize("selected,heads,state,expected", [
+    (attachment(SensorAttachmentState.STATUS_ACTIVE, active="bmm150_probe"),
+     ("bmm150_probe",), SensorHeadConnectionState.STATE_MATCHED, "bmm150_probe"),
+    (attachment(SensorAttachmentState.STATUS_CONFIRMATION_PENDING,
+                active="old_probe", pending="bmm150_probe"),
+     ("bmm150_probe",), SensorHeadConnectionState.STATE_MATCHED, "bmm150_probe"),
+    (attachment(SensorAttachmentState.STATUS_ACTIVE),
+     ("bmm150_probe",), SensorHeadConnectionState.STATE_UNASSIGNED, ""),
+    (attachment(SensorAttachmentState.STATUS_ACTIVE, active="bmm150_probe"),
+     (), SensorHeadConnectionState.STATE_NO_HEADS, "bmm150_probe"),
+    (attachment(SensorAttachmentState.STATUS_ACTIVE, active="bmm150_probe"),
+     ("thermal_probe",), SensorHeadConnectionState.STATE_MISMATCH, "bmm150_probe"),
+], ids=["confirmed", "pending-overrides-old", "unassigned", "offline", "wrong-head"])
+def test_connection_feedback_distinguishes_selected_and_detected_heads(
+    selected, heads, state, expected,
+):
+    actual, expected_id, detail = classify_connection(True, selected, heads)
 
-    assert state == SensorHeadConnectionState.STATE_MATCHED
-    assert expected == "bmm150_probe"
-    assert "matches" in detail
-
-
-def test_pending_selection_is_used_for_identity_matching():
-    """Prefer the pending ID while physical confirmation is outstanding."""
-    state, expected, _ = classify_connection(
-        True,
-        attachment(
-            SensorAttachmentState.STATUS_CONFIRMATION_PENDING,
-            active="old_probe",
-            pending="bmm150_probe",
-        ),
-        ("bmm150_probe",),
-    )
-
-    assert state == SensorHeadConnectionState.STATE_MATCHED
-    assert expected == "bmm150_probe"
-
-
-def test_connected_head_without_selection_is_unassigned():
-    """Expose connected heads for setup when no mount is selected."""
-    state, expected, _ = classify_connection(
-        True,
-        attachment(SensorAttachmentState.STATUS_ACTIVE),
-        ("bmm150_probe",),
-    )
-
-    assert state == SensorHeadConnectionState.STATE_UNASSIGNED
-    assert expected == ""
-
-
-def test_offline_and_mismatch_are_distinct_states():
-    """Distinguish no connected endpoint from a different connected ID."""
-    active = attachment(
-        SensorAttachmentState.STATUS_ACTIVE,
-        active="bmm150_probe",
-    )
-
-    offline, _, _ = classify_connection(True, active, ())
-    mismatch, _, _ = classify_connection(
-        True, active, ("thermal_probe",)
-    )
-
-    assert offline == SensorHeadConnectionState.STATE_NO_HEADS
-    assert mismatch == SensorHeadConnectionState.STATE_MISMATCH
+    assert actual == state
+    assert expected_id == expected
+    assert detail
+    if state == SensorHeadConnectionState.STATE_MATCHED:
+        assert "matches" in detail
 
 
 def connection_monitor(servers):
