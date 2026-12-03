@@ -2,10 +2,14 @@
 
 from collections import deque
 import json
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from fault_detector_msgs.msg import CommandStatus, SoftwareStopState
 from std_msgs.msg import Bool
+from rclpy.node import Node
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.commanding.command_request import (
@@ -22,7 +26,6 @@ from fault_detector_spot.application.commanding.semantic_command import (
     StampedPose,
 )
 from fault_detector_spot.application.recording.record_manager_node import RecordManager
-from fault_detector_spot.application.recording.recording_repository import RecordingRepository
 from fault_detector_spot.application.recording.recorded_step import RecordedStep
 from fault_detector_spot.application.recording.semantic_command_codec import (
     deserialize_recorded_command,
@@ -60,64 +63,56 @@ class FakeLogger:
         self.error_messages.append(message)
 
 
-class RecordManagerHarness:
-    handle_software_stop_state = RecordManager.handle_software_stop_state
-    _latch_software_stop = RecordManager._latch_software_stop
-    _adjacent_skip_block = RecordManager._adjacent_skip_block
-    _publish_skip_state = RecordManager._publish_skip_state
-    set_skip_block = RecordManager.set_skip_block
-    _publish_retry_setting = RecordManager._publish_retry_setting
-    set_recording_retries = RecordManager.set_recording_retries
-    _dispatch_playback_step = RecordManager._dispatch_playback_step
-    _publish_recording_feedback = RecordManager._publish_recording_feedback
-    _publish_command_recording_outcome = RecordManager._publish_command_recording_outcome
-    handle_command_status = RecordManager.handle_command_status
-    handle_recording_status = RecordManager.handle_recording_status
-    _refresh_successful_commands = RecordManager._refresh_successful_commands
-    _has_pending_commands = RecordManager._has_pending_commands
-    capture_request = RecordManager.capture_request
-    handle_playback_status = RecordManager.handle_playback_status
-    _dispatch_next_playback_command = RecordManager._dispatch_next_playback_command
-    _finish_playback = RecordManager._finish_playback
+class RecordManagerHarness(RecordManager):
+    """Run the real recorder initialization with only ROS transport replaced."""
 
-    def __init__(self):
-        self.recording = False
-        self.current_name = None
-        self.recording_paused = False
-        self.temp_data = []
-        self._recorded_request_ids = set()
-        self._recording_commands = {}
-        self._recording_results = {}
-        self._recording_stop_requested = False
-        self._last_recording_request_id = ""
-        self.recording_feedback_pub = FakePublisher()
-        self._playback_commands = deque()
-        self._playback_request_id = ""
-        self._playback_name = ""
-        self._playback_step = None
-        self._playback_retries_left = 0
-        self._playback_acquisition_active = False
-        self._retry_generation = 0
-        self._retry_settings = {0: 0}
-        self._retry_tokens = {}
-        self._recording_retries = {}
-        self._skip_block = 0
-        self._last_skip_block = 0
-        self._skip_boundary = 0
-        self._next_skip_block = 1
-        self._recording_skip_blocks = {}
-        self._playback_had_skips = False
-        self._software_stop_latched = False
-        self._software_stop_request_id = ""
-        self._software_stop_status_sequence = 0
-        self.recording_skip_pub = FakePublisher()
-        self.recording_retries_pub = FakePublisher()
-        self.command_submission_pub = FakePublisher()
-        self.playback_state_pub = FakePublisher()
+    def __init__(self, root=None, *, admitted=True):
+        self._test_directory = TemporaryDirectory() if root is None else None
+        self._test_root = root if root is not None else self._test_directory.name
+        self._test_publishers = []
         self.logger = FakeLogger()
+        with patch.object(Node, "__init__", return_value=None):
+            super().__init__()
+        if admitted:
+            self.handle_software_stop_state(SoftwareStopState(latched=False, status_sequence=1))
+        # Tests below observe events after startup, not its initial latched snapshots.
+        for publisher in self._test_publishers:
+            publisher.messages.clear()
+
+    def declare_parameter(self, *_args):
+        pass
+
+    def get_parameter(self, _name):
+        return SimpleNamespace(value=self._test_root)
+
+    def create_publisher(self, *_args):
+        publisher = FakePublisher()
+        self._test_publishers.append(publisher)
+        return publisher
+
+    def create_subscription(self, *_args):
+        pass
 
     def get_logger(self):
         return self.logger
+
+    def control(self, mode, name=""):
+        from fault_detector_msgs.msg import CommandRecordControl
+        self.handle_control(CommandRecordControl(mode=mode, name=name))
+
+
+# Existing integration tests import this storage-capable harness name.
+RecordingStorageHarness = RecordManagerHarness
+
+
+@pytest.fixture
+def manager(tmp_path):
+    return RecordingStorageHarness(tmp_path)
+
+
+def start_playback(manager, steps):
+    manager.repository.save("session", steps)
+    manager.control("play", "session")
 
 
 def make_request(
@@ -267,14 +262,10 @@ def test_topic_based_recording_document_is_rejected():
         ])
 
 
-def test_playback_dispatches_one_command_after_each_success():
-    manager = RecordManagerHarness()
-    first = SemanticCommand(command_id=CommandID.STAND_UP)
-    second = SemanticCommand(command_id=CommandID.STOW_ARM)
-    manager._playback_commands = deque([RecordedStep(first), RecordedStep(second)])
-    manager._playback_name = "inspection"
-
-    manager._dispatch_next_playback_command()
+@pytest.mark.parametrize("outcome", [CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED])
+def test_playback_advances_only_after_matching_success(manager, outcome):
+    start_playback(manager, [SemanticCommand(CommandID.MOVE_TO_WAYPOINT),
+                             SemanticCommand(CommandID.STOW_ARM)])
 
     assert len(manager.command_submission_pub.messages) == 1
     first_request = command_request_from_message(
@@ -285,7 +276,8 @@ def test_playback_dispatches_one_command_after_each_success():
         first_request.recording_policy
         is RecordingPolicy.INCLUDE_IF_RECORDING_ACTIVE
     )
-    assert first_request.command.command_id is CommandID.STAND_UP
+    assert first_request.command.command_id is CommandID.MOVE_TO_WAYPOINT
+    assert not manager.handle_playback_status(terminal_status("unrelated", outcome))
     assert manager.handle_playback_status(terminal_status(
         first_request.request_id,
         CommandStatus.STATE_RUNNING,
@@ -294,72 +286,21 @@ def test_playback_dispatches_one_command_after_each_success():
 
     manager.handle_playback_status(terminal_status(
         first_request.request_id,
-        CommandStatus.STATE_SUCCEEDED,
+        outcome,
     ))
 
-    assert len(manager.command_submission_pub.messages) == 2
-    second_request = command_request_from_message(
-        manager.command_submission_pub.messages[1]
-    )
-    assert second_request.request_id != first_request.request_id
-    assert second_request.command.command_id is CommandID.STOW_ARM
-
-    manager.handle_playback_status(terminal_status(
-        second_request.request_id,
-        CommandStatus.STATE_SUCCEEDED,
-    ))
-
-    assert manager._playback_request_id == ""
-    assert manager._playback_commands == deque()
-    assert manager.playback_state_pub.messages == [Bool(data=False)]
-
-
-def test_playback_stops_and_discards_remaining_commands_on_failure():
-    manager = RecordManagerHarness()
-    first = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    second = SemanticCommand(command_id=CommandID.STOW_ARM)
-    manager._playback_commands = deque([RecordedStep(first), RecordedStep(second)])
-    manager._playback_name = "inspection"
-    manager._dispatch_next_playback_command()
-    request = command_request_from_message(
-        manager.command_submission_pub.messages[0]
-    )
-
-    manager.handle_playback_status(terminal_status(
-        request.request_id,
-        CommandStatus.STATE_FAILED,
-        CommandID.MOVE_TO_WAYPOINT.value,
-    ))
-
-    assert len(manager.command_submission_pub.messages) == 1
+    if outcome == CommandStatus.STATE_SUCCEEDED:
+        assert len(manager.command_submission_pub.messages) == 2
+        second_request = command_request_from_message(manager.command_submission_pub.messages[1])
+        assert second_request.request_id != first_request.request_id
+        assert second_request.command.command_id is CommandID.STOW_ARM
+        manager.handle_playback_status(terminal_status(second_request.request_id, outcome))
+    else:
+        assert len(manager.command_submission_pub.messages) == 1
+        assert manager.logger.warning_messages
     assert manager._playback_commands == deque()
     assert manager._playback_request_id == ""
-    assert manager.playback_state_pub.messages == [Bool(data=False)]
-    assert manager.logger.warning_messages
-
-
-class RecordingStorageHarness(RecordManagerHarness):
-    set_recording_paused = RecordManager.set_recording_paused
-    publish_recording_state = RecordManager.publish_recording_state
-    handle_control = RecordManager.handle_control
-    start_recording = RecordManager.start_recording
-    stop_recording = RecordManager.stop_recording
-    play_recording = RecordManager.play_recording
-    delete_recording = RecordManager.delete_recording
-    publish_recordings_list = RecordManager.publish_recordings_list
-
-    def __init__(self, root):
-        super().__init__()
-        self.repository = RecordingRepository(root)
-        self.current_name = None
-        self.list_pub = FakePublisher()
-        self.recording_state_pub = FakePublisher()
-        self.recording_paused_pub = FakePublisher()
-        self.recording_finishing_pub = FakePublisher()
-
-    def control(self, mode, name=""):
-        from fault_detector_msgs.msg import CommandRecordControl
-        self.handle_control(CommandRecordControl(mode=mode, name=name))
+    assert manager.playback_state_pub.messages == [Bool(data=True), Bool(data=False)]
 
 
 @pytest.mark.parametrize("mode", ["start", "play", "delete"])
@@ -416,8 +357,7 @@ def test_recording_save_rechecks_path_and_keeps_unsaved_data(tmp_path):
     assert manager.logger.error_messages
 
 
-def test_valid_recording_storage_lifecycle(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_valid_recording_storage_lifecycle(tmp_path, manager):
     (tmp_path / "directory.json").mkdir()
     manager.control("start", "inspection run-1")
     manager.control("stop")
@@ -432,10 +372,9 @@ def test_valid_recording_storage_lifecycle(tmp_path):
     assert not manager.logger.error_messages
 
 
-def test_recording_start_rejects_directory_without_changing_state(tmp_path):
+def test_recording_start_rejects_directory_without_changing_state(tmp_path, manager):
     destination = tmp_path / "session.json"
     destination.mkdir()
-    manager = RecordingStorageHarness(tmp_path)
 
     manager.control("start", "session")
 
@@ -448,8 +387,7 @@ def test_recording_start_rejects_directory_without_changing_state(tmp_path):
 
 
 @pytest.mark.parametrize("deferred", [False, True])
-def test_recording_overwrite_preserves_original_until_save_succeeds(tmp_path, monkeypatch, deferred):
-    manager = RecordingStorageHarness(tmp_path)
+def test_recording_overwrite_preserves_original_until_save_succeeds(tmp_path, manager, monkeypatch, deferred):
     original = SemanticCommand(CommandID.STAND_UP)
     manager.repository.save("session", [original])
     path = manager.repository.path("session")
@@ -503,8 +441,7 @@ def test_recording_overwrite_preserves_original_until_save_succeeds(tmp_path, mo
     assert manager.list_pub.messages[-1].names == ["session"]
 
 
-def test_recording_state_reports_actual_start_stop_and_failures(tmp_path, monkeypatch):
-    manager = RecordingStorageHarness(tmp_path)
+def test_recording_state_reports_actual_start_stop_and_failures(manager, monkeypatch):
     manager.publish_recording_state()
     manager.control("start", "../invalid")
     manager.control("start", "valid")
@@ -527,8 +464,7 @@ def test_recording_state_reports_actual_start_stop_and_failures(tmp_path, monkey
     ]
 
 
-def test_paused_commands_are_logged_but_absent_from_saved_recording(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_paused_commands_are_logged_but_absent_from_saved_recording(manager):
     manager.control("start", "session")
     before = make_request(CommandID.STAND_UP)
     excluded = make_request(CommandID.WAIT_TIME)
@@ -541,20 +477,21 @@ def test_paused_commands_are_logged_but_absent_from_saved_recording(tmp_path):
     assert not manager.capture_request(message)
     assert any(excluded.request_id in entry for entry in manager.logger.info_messages)
     assert command_request_from_message(message) == excluded
+    manager.handle_command_status(terminal_status(before.request_id, CommandStatus.STATE_SUCCEEDED))
     manager.control("resume")
     # A duplicate accepted event must not include an excluded command later.
     assert not manager.capture_request(message)
     assert manager.capture_request(command_request_to_message(after))
-    manager.handle_command_status(terminal_status(before.request_id, CommandStatus.STATE_SUCCEEDED))
     manager.handle_command_status(terminal_status(after.request_id, CommandStatus.STATE_SUCCEEDED))
     manager.control("stop")
+    assert not manager.recording  # The excluded command does not delay saving.
+    manager.handle_command_status(terminal_status(excluded.request_id, CommandStatus.STATE_SUCCEEDED))
     assert manager.repository.load("session") == [before.command, after.command]
     assert not manager.command_submission_pub.messages
     assert not manager.playback_state_pub.messages
 
 
-def test_pause_is_idempotent_and_resets_between_recordings(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_pause_is_idempotent_and_resets_between_recordings(manager):
     manager.control("pause")
     assert not manager.recording_paused
     manager.control("start", "first")
@@ -568,8 +505,7 @@ def test_pause_is_idempotent_and_resets_between_recordings(tmp_path):
     assert manager.capture_request(command_request_to_message(make_request(CommandID.STAND_UP)))
 
 
-def test_failed_save_preserves_paused_recording(tmp_path, monkeypatch):
-    manager = RecordingStorageHarness(tmp_path)
+def test_failed_save_preserves_paused_recording(manager, monkeypatch):
     manager.control("start", "session")
     manager.control("pause")
 
@@ -582,8 +518,7 @@ def test_failed_save_preserves_paused_recording(tmp_path, monkeypatch):
     assert manager.recording_paused_pub.messages[-1].data
 
 
-def test_stop_waits_for_outcomes_and_keeps_successes_in_accepted_order(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_stop_waits_for_outcomes_and_keeps_successes_in_accepted_order(manager):
     manager.control("start", "session")
     requests = [make_request(command) for command in (
         CommandID.STAND_UP, CommandID.WAIT_TIME, CommandID.SIT_DOWN, CommandID.STOW_ARM,
@@ -612,8 +547,7 @@ def test_stop_waits_for_outcomes_and_keeps_successes_in_accepted_order(tmp_path)
 
 @pytest.mark.parametrize("outcome", [CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED,
                                      CommandStatus.STATE_CANCELLED, CommandStatus.STATE_STOP_CONFIRMED])
-def test_outcome_before_acceptance_and_duplicate_status(tmp_path, outcome):
-    manager = RecordingStorageHarness(tmp_path)
+def test_outcome_before_acceptance_and_duplicate_status(manager, outcome):
     manager.control("start", "session")
     request = make_request(CommandID.STAND_UP)
     manager.handle_command_status(terminal_status(request.request_id, outcome))
@@ -624,24 +558,7 @@ def test_outcome_before_acceptance_and_duplicate_status(tmp_path, outcome):
     assert manager.repository.load("session") == expected
 
 
-def test_pause_is_decided_at_acceptance_not_completion(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.control("start", "session")
-    included = make_request(CommandID.STAND_UP)
-    excluded = make_request(CommandID.SIT_DOWN)
-    manager.capture_request(command_request_to_message(included))
-    manager.control("pause")
-    manager.capture_request(command_request_to_message(excluded))
-    manager.handle_command_status(terminal_status(included.request_id, CommandStatus.STATE_SUCCEEDED))
-    manager.control("resume")
-    manager.control("stop")
-    assert not manager.recording  # Excluded command does not delay saving.
-    manager.handle_command_status(terminal_status(excluded.request_id, CommandStatus.STATE_SUCCEEDED))
-    assert manager.repository.load("session") == [included.command]
-
-
-def test_deferred_save_failure_can_be_retried(tmp_path, monkeypatch):
-    manager = RecordingStorageHarness(tmp_path)
+def test_deferred_save_failure_can_be_retried(manager, monkeypatch):
     manager.control("start", "session")
     request = make_request(CommandID.STAND_UP)
     manager.capture_request(command_request_to_message(request))
@@ -665,8 +582,7 @@ def test_deferred_save_failure_can_be_retried(tmp_path, monkeypatch):
     (CommandStatus.STATE_CANCELLED, "cancelled"),
     (CommandStatus.STATE_STOP_CONFIRMED, "cancelled"),
 ])
-def test_recording_feedback_reports_confirmed_outcome(tmp_path, state, outcome):
-    manager = RecordingStorageHarness(tmp_path)
+def test_recording_feedback_reports_confirmed_outcome(manager, state, outcome):
     manager.control("start", "session")
     request = make_request(CommandID.STAND_UP)
     manager.capture_request(command_request_to_message(request))
@@ -677,8 +593,7 @@ def test_recording_feedback_reports_confirmed_outcome(tmp_path, state, outcome):
     }
 
 
-def test_latest_command_feedback_survives_older_completion(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_latest_command_feedback_survives_older_completion(manager):
     manager.control("start", "session")
     first = make_request(CommandID.STAND_UP)
     manager.capture_request(command_request_to_message(first))
@@ -696,8 +611,7 @@ def test_latest_command_feedback_survives_older_completion(tmp_path):
     assert json.loads(manager.recording_feedback_pub.messages[-1].data)["outcome"] == "idle"
 
 
-def test_retry_setting_survives_failure_pause_and_out_of_order_success(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_retry_setting_survives_failure_pause_and_out_of_order_success(manager):
     manager.control("start", "session")
     manager.set_recording_retries(2)
     first, second, third = [make_request(CommandID.MOVE_ARM_TO_TAG) for _ in range(3)]
@@ -716,24 +630,9 @@ def test_retry_setting_survives_failure_pause_and_out_of_order_success(tmp_path)
     assert [step.playback_retries for step in manager.repository.load_steps("session")] == [2, 2]
 
 
-def test_retry_setting_does_not_retroactively_change_accepted_commands(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.control("start", "session")
-    first = make_request(CommandID.MOVE_ARM_TO_TAG)
-    manager.set_recording_retries(2)
-    manager.capture_request(command_request_to_message(first))
-    manager.set_recording_retries(4)
-    manager.handle_command_status(terminal_status(first.request_id, CommandStatus.STATE_SUCCEEDED))
-    assert manager.recording_retries_pub.messages[-1].data == 4
-    manager.control("stop")
-    assert manager.repository.load_steps("session")[0].playback_retries == 2
-
-
-def test_playback_retry_uses_new_ids_and_stops_at_budget(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_playback_retry_uses_new_ids_and_stops_at_budget(manager):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2)])
-    manager.control("play", "session")
+    start_playback(manager, [RecordedStep(command, 2)])
     ids = []
     for attempt in range(3):
         request_id = manager._playback_request_id
@@ -749,40 +648,32 @@ def test_playback_retry_uses_new_ids_and_stops_at_budget(tmp_path):
     assert not manager._playback_request_id
 
 
-@pytest.mark.parametrize("cancelled, safe, acquisition", [
+@pytest.mark.parametrize("policy", ["retry", "skip"])
+@pytest.mark.parametrize("cancelled,safe,acquisition", [
     (True, True, False), (False, False, False), (False, True, True),
-])
-def test_playback_retry_requires_safe_failure_without_active_acquisition(tmp_path, cancelled, safe, acquisition):
-    manager = RecordingStorageHarness(tmp_path)
+], ids=["cancelled", "unsafe-failure", "acquisition-active"])
+def test_playback_failure_policy_requires_safe_idle_failure_without_acquisition(
+    manager, policy, cancelled, safe, acquisition,
+):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2)])
-    manager.control("play", "session")
+    step = RecordedStep(command, 2) if policy == "retry" else RecordedStep(command, 0, 1)
+    start_playback(manager, [step, RecordedStep(command)])
     manager._playback_acquisition_active = acquisition
     status = terminal_status(manager._playback_request_id,
                              CommandStatus.STATE_CANCELLED if cancelled else CommandStatus.STATE_FAILED)
-    status.retry_safe = safe
+    if policy == "retry":
+        status.retry_safe = safe
+    else:
+        status.continuation_safe = safe
     manager.handle_playback_status(status)
     assert len(manager.command_submission_pub.messages) == 1
     assert not manager._playback_request_id
+    assert not manager._playback_commands
 
 
-def test_unsupported_retry_is_reported_without_changing_probe_retries(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.control("start", "session")
-    manager.set_recording_retries(3)
-    request = make_request(CommandID.STOW_ARM)
-    manager.capture_request(command_request_to_message(request))
-    manager.handle_command_status(terminal_status(request.request_id, CommandStatus.STATE_SUCCEEDED))
-    assert json.loads(manager.recording_feedback_pub.messages[-1].data)["retry_unsupported"]
-    manager.control("stop")
-    assert manager.repository.load_steps("session")[0].playback_retries == 0
-
-
-def test_retry_success_advances_and_new_step_gets_its_own_budget(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_retry_success_advances_and_new_step_gets_its_own_budget(manager):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 1), RecordedStep(command, 2)])
-    manager.control("play", "session")
+    start_playback(manager, [RecordedStep(command, 1), RecordedStep(command, 2)])
     failed = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
     failed.retry_safe = True
     manager.handle_playback_status(failed)
@@ -790,20 +681,6 @@ def test_retry_success_advances_and_new_step_gets_its_own_budget(tmp_path):
     manager.handle_playback_status(terminal_status(manager._playback_request_id, CommandStatus.STATE_SUCCEEDED))
     assert manager._playback_retries_left == 2
     assert len(manager.command_submission_pub.messages) == 3
-
-
-def test_emergency_command_stops_retry_playback(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2)])
-    manager.control("play", "session")
-    original_id = manager._playback_request_id
-    manager.capture_request(command_request_to_message(make_request(CommandID.EMERGENCY_CANCEL)))
-    failed = terminal_status(original_id, CommandStatus.STATE_FAILED)
-    failed.retry_safe = True
-    manager.handle_playback_status(failed)
-    assert len(manager.command_submission_pub.messages) == 1
-    assert not manager._playback_request_id
 
 
 def test_repeated_software_stop_updates_are_silent_without_playback():
@@ -826,28 +703,36 @@ def test_repeated_software_stop_updates_are_silent_without_playback():
     assert not manager.logger.info_messages
 
 
-@pytest.mark.parametrize("first_stop_source", ["state", "accepted", "status"])
-def test_software_stop_reports_playback_cancellation_once(tmp_path, first_stop_source):
-    manager = RecordingStorageHarness(tmp_path)
+@pytest.mark.parametrize("first_stop_source,stop_status", [
+    ("state", CommandStatus.STATE_STOP_UNCONFIRMED),
+    ("accepted", CommandStatus.STATE_STOP_UNCONFIRMED),
+    ("status", CommandStatus.STATE_STOP_REQUESTED),
+    ("status", CommandStatus.STATE_STOP_UNCONFIRMED),
+], ids=["state", "accepted", "stop-requested", "stop-unconfirmed"])
+def test_software_stop_reports_playback_cancellation_once(manager, first_stop_source, stop_status):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2), RecordedStep(command)])
-    manager.control("play", "session")
+    start_playback(manager, [RecordedStep(command, 2, 1), RecordedStep(command)])
     request_id = manager._playback_request_id
     stop = command_request_to_message(make_request(CommandID.EMERGENCY_CANCEL))
-    status = terminal_status(request_id, CommandStatus.STATE_STOP_UNCONFIRMED, execution_idle=False)
-    state = SoftwareStopState(request_id="software-stop", latched=True, status_sequence=1)
+    status = terminal_status(request_id, stop_status, execution_idle=False)
+    state = SoftwareStopState(request_id="software-stop", latched=True, status_sequence=2)
     {
         "state": lambda: manager.handle_software_stop_state(state),
         "accepted": lambda: manager.capture_request(stop),
         "status": lambda: manager.handle_playback_status(status),
     }[first_stop_source]()
 
-    for sequence in range(2, 5):
+    for outcome in (CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED,
+                    CommandStatus.STATE_STOP_CONFIRMED):
+        late = terminal_status(request_id, outcome)
+        late.retry_safe = True
+        late.continuation_safe = True
+        manager.handle_playback_status(late)
+    for sequence in range(3, 6):
         state.status_sequence = sequence
         manager.handle_software_stop_state(state)
         manager.capture_request(stop)
         manager.handle_playback_status(status)
-    manager.handle_playback_status(terminal_status(request_id, CommandStatus.STATE_SUCCEEDED))
 
     assert manager.logger.warning_messages == [
         "Software stop cancelled playback; remaining commands discarded.",
@@ -859,11 +744,9 @@ def test_software_stop_reports_playback_cancellation_once(tmp_path, first_stop_s
     assert manager._playback_retries_left == 0
 
 
-def test_latched_stop_blocks_new_playback_and_reset_never_replays_discarded_work(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_latched_stop_blocks_new_playback_and_reset_never_replays_discarded_work(manager):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command), RecordedStep(command)])
-    manager.control("play", "session")
+    start_playback(manager, [RecordedStep(command), RecordedStep(command)])
     request_id = manager._playback_request_id
     stop = SoftwareStopState(request_id="software-stop", latched=True,
                              stop_confirmed=False, status_sequence=2)
@@ -890,10 +773,8 @@ def test_latched_stop_blocks_new_playback_and_reset_never_replays_discarded_work
 
 
 def test_playback_waits_for_initial_authoritative_stop_state(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    manager._software_stop_latched = True
-    manager.repository.save("session", [RecordedStep(SemanticCommand(command_id=CommandID.STAND_UP))])
-    manager.control("play", "session")
+    manager = RecordingStorageHarness(tmp_path, admitted=False)
+    start_playback(manager, [RecordedStep(SemanticCommand(command_id=CommandID.STAND_UP))])
     manager.handle_software_stop_state(SoftwareStopState(latched=False, status_sequence=0))
     manager.control("play", "session")
     assert not manager.command_submission_pub.messages
@@ -902,8 +783,7 @@ def test_playback_waits_for_initial_authoritative_stop_state(tmp_path):
     assert len(manager.command_submission_pub.messages) == 1
 
 
-def test_delayed_accepted_stop_cannot_replace_newer_authoritative_latch_or_reset(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_delayed_accepted_stop_cannot_replace_newer_authoritative_latch_or_reset(manager):
     manager.repository.save("session", [RecordedStep(SemanticCommand(command_id=CommandID.STAND_UP))])
     old_stop = make_request(CommandID.EMERGENCY_CANCEL)
     manager.handle_software_stop_state(SoftwareStopState(
@@ -936,27 +816,30 @@ def test_reset_and_recovery_are_never_recorded_for_automatic_playback(command_id
 
 
 @pytest.mark.parametrize("command_id", [CommandID.RESET_SOFTWARE_STOP, CommandID.RECOVER_ARM])
-def test_existing_recording_cannot_automate_reset_or_recovery(tmp_path, command_id):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.repository.save("session", [RecordedStep(SemanticCommand(command_id=command_id))])
-    manager.control("play", "session")
+def test_existing_recording_cannot_automate_reset_or_recovery(manager, command_id):
+    start_playback(manager, [RecordedStep(SemanticCommand(command_id=command_id))])
     assert not manager.command_submission_pub.messages
     assert not manager._playback_commands
     assert "explicit operator request" in manager.logger.error_messages[-1]
 
 
-@pytest.mark.parametrize("idle", [False, True])
-def test_uncertain_playback_preserves_correlation_queue_and_retry_policy(tmp_path, idle):
-    manager = RecordingStorageHarness(tmp_path)
+@pytest.mark.parametrize("state,idle", [
+    (CommandStatus.STATE_UNKNOWN, False),
+    (CommandStatus.STATE_UNKNOWN, True),
+    (CommandStatus.STATE_SUCCEEDED, False),
+    (CommandStatus.STATE_FAILED, False),
+    (CommandStatus.STATE_CANCELLED, False),
+    (CommandStatus.STATE_STOP_CONFIRMED, False),
+])
+def test_playback_retains_pending_step_until_terminal_outcome_and_idle_proof(manager, state, idle):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [
+    start_playback(manager, [
         RecordedStep(command, 2, 1), RecordedStep(command, 0, 1), RecordedStep(command),
     ])
-    manager.control("play", "session")
     request_id = manager._playback_request_id
     step = manager._playback_step
     queued = tuple(manager._playback_commands)
-    status = terminal_status(request_id, CommandStatus.STATE_UNKNOWN, execution_idle=idle)
+    status = terminal_status(request_id, state, execution_idle=idle)
     status.retry_safe = True
     status.continuation_safe = True
 
@@ -970,66 +853,15 @@ def test_uncertain_playback_preserves_correlation_queue_and_retry_policy(tmp_pat
     assert len(manager.command_submission_pub.messages) == 1
     assert manager.playback_state_pub.messages[-1].data
 
-    # A later controller-confirmed success advances once using the same request.
-    succeeded = terminal_status(request_id, CommandStatus.STATE_SUCCEEDED)
-    manager.handle_playback_status(succeeded)
-    manager.handle_playback_status(succeeded)
-    assert len(manager.command_submission_pub.messages) == 2
-    assert manager._playback_request_id != request_id
-
-
-@pytest.mark.parametrize("state", [CommandStatus.STATE_STOP_REQUESTED,
-                                   CommandStatus.STATE_STOP_UNCONFIRMED])
-def test_stop_intent_discards_playback_and_late_success_cannot_resume(tmp_path, state):
-    manager = RecordingStorageHarness(tmp_path)
-    command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2, 1), RecordedStep(command)])
-    manager.control("play", "session")
-    request_id = manager._playback_request_id
-
-    assert manager.handle_playback_status(terminal_status(request_id, state, execution_idle=False))
-    for outcome in (CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED,
-                    CommandStatus.STATE_STOP_CONFIRMED):
-        late = terminal_status(request_id, outcome)
-        late.retry_safe = True
-        late.continuation_safe = True
-        manager.handle_playback_status(late)
-
-    assert not manager._playback_request_id
-    assert not manager._playback_commands
-    assert not manager.playback_state_pub.messages[-1].data
-    assert len(manager.command_submission_pub.messages) == 1
-
-
-@pytest.mark.parametrize("state", [
-    CommandStatus.STATE_SUCCEEDED,
-    CommandStatus.STATE_FAILED,
-    CommandStatus.STATE_CANCELLED,
-    CommandStatus.STATE_STOP_CONFIRMED,
-])
-def test_playback_terminal_outcome_waits_for_execution_idle_proof(tmp_path, state):
-    manager = RecordingStorageHarness(tmp_path)
-    command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 2, 1), RecordedStep(command)])
-    manager.control("play", "session")
-    request_id = manager._playback_request_id
-    status = terminal_status(request_id, state, execution_idle=False)
-    status.retry_safe = True
-    status.continuation_safe = True
-    manager.handle_playback_status(status)
-
-    assert manager._playback_request_id == request_id
-    assert manager._playback_retries_left == 2
-    assert len(manager._playback_commands) == 1
-    assert not manager._playback_had_skips
-    assert len(manager.command_submission_pub.messages) == 1
-
+    status.state = CommandStatus.STATE_SUCCEEDED if state == CommandStatus.STATE_UNKNOWN else state
     status.execution_idle = True
     manager.handle_playback_status(status)
+    manager.handle_playback_status(status)  # A duplicate cannot advance or retry twice.
     if state in (CommandStatus.STATE_CANCELLED, CommandStatus.STATE_STOP_CONFIRMED):
         assert not manager._playback_request_id
-        assert len(manager.command_submission_pub.messages) == 1
         assert not manager._playback_had_skips
+        assert not manager._playback_commands
+        assert len(manager.command_submission_pub.messages) == 1
     else:
         assert manager._playback_request_id != request_id
         assert len(manager.command_submission_pub.messages) == 2
@@ -1039,13 +871,11 @@ def test_playback_terminal_outcome_waits_for_execution_idle_proof(tmp_path, stat
     (CommandID.START_SENSOR_RECORDING, False),
     (CommandID.STOP_SENSOR_RECORDING, True),
 ])
-def test_acquisition_playback_flag_changes_only_after_confirmed_transition(tmp_path, command_id, active):
-    manager = RecordingStorageHarness(tmp_path)
+def test_acquisition_playback_flag_changes_only_after_confirmed_transition(manager, command_id, active):
     command = SemanticCommand(command_id=command_id)
-    manager.repository.save("session", [
+    start_playback(manager, [
         RecordedStep(command), RecordedStep(SemanticCommand(CommandID.WAIT_TIME)),
     ])
-    manager.control("play", "session")
     manager._playback_acquisition_active = active
     request_id = manager._playback_request_id
     for state in (CommandStatus.STATE_UNKNOWN, CommandStatus.STATE_SUCCEEDED):
@@ -1058,8 +888,7 @@ def test_acquisition_playback_flag_changes_only_after_confirmed_transition(tmp_p
 
 
 @pytest.mark.parametrize("outcome", [CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_STOP_CONFIRMED])
-def test_recording_waits_through_uncertainty_and_finishes_on_confirmed_outcome(tmp_path, outcome):
-    manager = RecordingStorageHarness(tmp_path)
+def test_recording_waits_through_uncertainty_and_finishes_on_confirmed_outcome(manager, outcome):
     manager.control("start", "session")
     request = make_request(CommandID.STAND_UP)
     manager.capture_request(command_request_to_message(request))
@@ -1082,8 +911,7 @@ def test_recording_waits_through_uncertainty_and_finishes_on_confirmed_outcome(t
     )
 
 
-def test_skip_membership_is_captured_at_acceptance_and_adjacent_ids_stay_separate(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_skip_membership_is_captured_at_acceptance_and_adjacent_ids_stay_separate(manager):
     manager.control("start", "session")
     manager.control("skip_start")
     first = make_request(CommandID.MOVE_TO_WAYPOINT)
@@ -1101,8 +929,7 @@ def test_skip_membership_is_captured_at_acceptance_and_adjacent_ids_stay_separat
     assert [step.skip_block for step in manager.repository.load_steps("session")] == [1, 2]
 
 
-def test_continue_block_ignores_failed_and_excluded_outside_commands(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_continue_block_ignores_failed_and_excluded_outside_commands(manager):
     manager.control("start", "session")
     manager.control("skip_start")
     first = make_request(CommandID.STAND_UP)
@@ -1128,8 +955,7 @@ def test_continue_block_ignores_failed_and_excluded_outside_commands(tmp_path):
     assert [step.skip_block for step in manager.repository.load_steps("session")] == [1, 1]
 
 
-def test_recorded_outside_command_prevents_continuation_and_nested_start_is_rejected(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_recorded_outside_command_prevents_continuation_and_nested_start_is_rejected(manager):
     manager.control("start", "session")
     manager.control("skip_start")
     with pytest.raises(ValueError, match="nested"):
@@ -1149,14 +975,12 @@ def test_recorded_outside_command_prevents_continuation_and_nested_start_is_reje
     assert manager._skip_block == 1
 
 
-def test_playback_retries_before_skipping_only_the_failed_block(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_playback_retries_before_skipping_only_the_failed_block(manager):
     command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [
+    start_playback(manager, [
         RecordedStep(command, 2, 1), RecordedStep(command, 0, 1),
         RecordedStep(command, 0, 2), RecordedStep(command),
     ])
-    manager.control("play", "session")
     for attempt in range(3):
         status = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
         status.retry_safe = True
@@ -1171,28 +995,9 @@ def test_playback_retries_before_skipping_only_the_failed_block(tmp_path):
     assert manager.logger.info_messages[-1] == "Playback finished with skips."
 
 
-@pytest.mark.parametrize("cancelled,safe,acquisition", [
-    (True, True, False), (False, False, False), (False, True, True),
-])
-def test_skip_does_not_override_cancellation_or_unconfirmed_cleanup(tmp_path, cancelled, safe, acquisition):
-    manager = RecordingStorageHarness(tmp_path)
-    command = SemanticCommand(command_id=CommandID.MOVE_TO_WAYPOINT)
-    manager.repository.save("session", [RecordedStep(command, 0, 1), RecordedStep(command)])
-    manager.control("play", "session")
-    manager._playback_acquisition_active = acquisition
-    status = terminal_status(manager._playback_request_id,
-                             CommandStatus.STATE_CANCELLED if cancelled else CommandStatus.STATE_FAILED)
-    status.continuation_safe = safe
-    manager.handle_playback_status(status)
-    assert not manager._playback_request_id
-    assert len(manager.command_submission_pub.messages) == 1
-
-
-def test_safe_failure_can_skip_without_being_retryable(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+def test_safe_failure_can_skip_without_being_retryable(manager):
     command = SemanticCommand(command_id=CommandID.STAND_UP)
-    manager.repository.save("session", [RecordedStep(command, 0, 1)])
-    manager.control("play", "session")
+    start_playback(manager, [RecordedStep(command, 0, 1)])
     status = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
     status.continuation_safe = True
     manager.handle_playback_status(status)
@@ -1205,10 +1010,9 @@ def test_safe_failure_can_skip_without_being_retryable(tmp_path):
     (CommandID.MOVE_BASE_RELATIVE, CommandID.MOVE_BASE_TO_POSE),
     (CommandID.WAIT_TIME, CommandID.WAIT_TIME),
 ])
-def test_retry_replacement_is_generic_retained_and_not_saved(tmp_path, relative_id, absolute_id):
+def test_retry_replacement_is_generic_retained_and_not_saved(manager, relative_id, absolute_id):
     from fault_detector_spot.application.ros.semantic_command_adapter import semantic_command_to_message
 
-    manager = RecordingStorageHarness(tmp_path)
     original = SemanticCommand(command_id=relative_id)
     replacement = SemanticCommand(
         command_id=absolute_id,
@@ -1216,9 +1020,8 @@ def test_retry_replacement_is_generic_retained_and_not_saved(tmp_path, relative_
                            orientation=CommandQuaternion(w=1.0)),
         arm_speed_scale=0.4, walking_profile="precision", precision_mode=True,
     )
-    manager.repository.save("session", [RecordedStep(original, 2, 1), RecordedStep(original, 0, 1),
+    start_playback(manager, [RecordedStep(original, 2, 1), RecordedStep(original, 0, 1),
                                         RecordedStep(SemanticCommand(CommandID.WAIT_TIME), 0, 2)])
-    manager.control("play", "session")
     failed = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
     failed.retry_safe = True
     failed.has_retry_command = True
@@ -1237,10 +1040,8 @@ def test_retry_replacement_is_generic_retained_and_not_saved(tmp_path, relative_
 
 
 @pytest.mark.parametrize("command_id", [CommandID.MOVE_ARM_RELATIVE, CommandID.MOVE_BASE_RELATIVE])
-def test_relative_failure_without_resolved_target_never_reapplies_offset(tmp_path, command_id):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.repository.save("session", [RecordedStep(SemanticCommand(command_id), 2)])
-    manager.control("play", "session")
+def test_relative_failure_without_resolved_target_never_reapplies_offset(manager, command_id):
+    start_playback(manager, [RecordedStep(SemanticCommand(command_id), 2)])
     failed = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
     failed.retry_safe = True
     manager.handle_playback_status(failed)
@@ -1248,10 +1049,8 @@ def test_relative_failure_without_resolved_target_never_reapplies_offset(tmp_pat
     assert not manager._playback_request_id
 
 
-def test_invalid_replacement_cannot_fall_back_to_original_command(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
-    manager.repository.save("session", [RecordedStep(SemanticCommand(CommandID.WAIT_TIME), 2)])
-    manager.control("play", "session")
+def test_invalid_replacement_cannot_fall_back_to_original_command(manager):
+    start_playback(manager, [RecordedStep(SemanticCommand(CommandID.WAIT_TIME), 2)])
     failed = terminal_status(manager._playback_request_id, CommandStatus.STATE_FAILED)
     failed.retry_safe = True
     failed.has_retry_command = True
@@ -1261,23 +1060,25 @@ def test_invalid_replacement_cannot_fall_back_to_original_command(tmp_path):
     assert not manager._playback_request_id
 
 
-def test_retry_setting_persists_across_recordings_until_disabled(tmp_path):
-    manager = RecordingStorageHarness(tmp_path)
+@pytest.mark.parametrize("later_retries", [0, 4], ids=["disabled", "changed-count"])
+def test_retry_settings_bind_at_acceptance_and_persist_across_recordings(manager, later_retries):
     manager.control("start", "first")
     manager.set_recording_retries(3)
     unsupported = make_request(CommandID.STOW_ARM)
     manager.capture_request(command_request_to_message(unsupported))
     manager.handle_command_status(terminal_status(unsupported.request_id, CommandStatus.STATE_SUCCEEDED))
     assert manager.recording_retries_pub.messages[-1].data == 3
+    assert json.loads(manager.recording_feedback_pub.messages[-1].data)["retry_unsupported"]
     manager.control("stop")
+    assert manager.repository.load_steps("first")[0].playback_retries == 0
     manager.control("start", "second")
     before = make_request(CommandID.WAIT_TIME)
     manager.capture_request(command_request_to_message(before))
-    manager.set_recording_retries(0)
+    manager.set_recording_retries(later_retries)
     after = make_request(CommandID.WAIT_TIME)
     manager.capture_request(command_request_to_message(after))
     for request in (after, before):
         manager.handle_command_status(terminal_status(request.request_id, CommandStatus.STATE_SUCCEEDED))
-    assert manager.recording_retries_pub.messages[-1].data == 0
+    assert manager.recording_retries_pub.messages[-1].data == later_retries
     manager.control("stop")
-    assert [step.playback_retries for step in manager.repository.load_steps("second")] == [3, 0]
+    assert [step.playback_retries for step in manager.repository.load_steps("second")] == [3, later_retries]

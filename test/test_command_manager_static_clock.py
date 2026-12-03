@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from py_trees.common import Status
 
 from fault_detector_spot.application.commanding.command_ids import (
@@ -59,73 +60,26 @@ def stamp_nanoseconds(stamp):
     return stamp.sec * 1_000_000_000 + stamp.nanosec
 
 
-def test_static_clock_dispatches_distinct_command_stamps():
-    commands = [
-        make_command(CommandID.STAND_UP),
-        make_command(CommandID.READY_ARM),
-    ]
+@pytest.mark.parametrize("second_clock_ns", [42_000_000_000, 20_000_000_000],
+                         ids=["static-clock", "rewound-clock"])
+def test_dispatch_stamps_advance_and_guard_accepts_each_command(second_clock_ns):
+    commands = [make_command(CommandID.STAND_UP), make_command(CommandID.READY_ARM)]
     manager = CommandManager()
     manager.node = FakeNode(42_000_000_000)
     manager.blackboard = FakeManagerBlackboard(commands)
     manager._last_dispatch_stamp_nanoseconds = -1
-
-    assert manager.update() == Status.SUCCESS
-    first_command = manager.blackboard.last_command
-    assert manager.blackboard.command_tree_status is None
-    manager.blackboard.command_tree_status = Status.SUCCESS
-
-    assert manager.update() == Status.SUCCESS
-    second_command = manager.blackboard.last_command
-    assert manager.blackboard.command_tree_status is None
-
-    assert stamp_nanoseconds(second_command.stamp) == (
-        stamp_nanoseconds(first_command.stamp) + 1
-    )
-
-
-def test_rewound_clock_keeps_command_stamps_increasing():
-    commands = [
-        make_command(CommandID.STOW_ARM),
-        make_command(CommandID.READY_ARM),
-    ]
-    manager = CommandManager()
-    manager.node = FakeNode(100_000_000_000)
-    manager.blackboard = FakeManagerBlackboard(commands)
-    manager._last_dispatch_stamp_nanoseconds = -1
-
-    manager.update()
-    first_stamp = manager.blackboard.last_command.stamp
-    manager.node.clock.nanoseconds = 20_000_000_000
-    manager.blackboard.command_tree_status = Status.SUCCESS
-    manager.update()
-    second_stamp = manager.blackboard.last_command.stamp
-
-    assert stamp_nanoseconds(second_stamp) == (
-        stamp_nanoseconds(first_stamp) + 1
-    )
-
-
-def test_new_command_guard_accepts_static_clock_dispatches():
-    commands = [
-        make_command(CommandID.STAND_UP),
-        make_command(CommandID.STOW_ARM),
-    ]
-    manager = CommandManager()
-    manager.node = FakeNode(42_000_000_000)
-    manager.blackboard = FakeManagerBlackboard(commands)
-    manager._last_dispatch_stamp_nanoseconds = -1
-
     guard = NewCommandGuard()
     guard.blackboard = FakeGuardBlackboard()
 
-    manager.update()
-    guard.blackboard.last_command = manager.blackboard.last_command
-    assert guard.update() == Status.SUCCESS
-
-    manager.blackboard.command_tree_status = Status.SUCCESS
-    manager.update()
-    guard.blackboard.last_command = manager.blackboard.last_command
-    assert guard.update() == Status.SUCCESS
+    for now, command in zip((42_000_000_000, second_clock_ns), commands):
+        manager.node.clock.nanoseconds = now
+        manager.blackboard.command_tree_status = Status.SUCCESS
+        assert manager.update() == Status.SUCCESS
+        assert manager.blackboard.last_command is command
+        assert manager.blackboard.command_tree_status is None
+        guard.blackboard.last_command = command
+        assert guard.update() == Status.SUCCESS
+    assert stamp_nanoseconds(commands[1].stamp) == stamp_nanoseconds(commands[0].stamp) + 1
 
 
 def test_failure_discards_remaining_internal_commands_only():

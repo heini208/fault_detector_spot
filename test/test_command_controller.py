@@ -45,54 +45,57 @@ def execution_status(request_id, state, buffered_count=0, detail="", *,
     )
 
 
-def test_controller_dispatches_only_one_semantic_request_at_a_time():
-    dispatched = []
-    accepted = []
-    states = []
-    controller = CommandController(dispatch_request=dispatched.append)
+def test_semantic_queue_is_fifo_and_internal_success_cannot_release_ownership():
+    dispatched, accepted, states = [], [], []
+    controller = CommandController(dispatched.append)
     controller.add_accepted_listener(accepted.append)
     controller.add_status_listener(states.append)
-    first = make_request(CommandID.STAND_UP)
-    second = make_request(CommandID.STOW_ARM)
+    first = make_request(CommandID.MOVE_ARM_TO_TAG_AND_WAIT)
+    second, third = make_request(CommandID.READY_ARM), make_request(CommandID.STOW_ARM)
+    for request in (first, second, third):
+        controller.submit(request)
 
-    controller.submit(first)
-    controller.submit(second)
-
-    assert accepted == [first, second]
+    assert accepted == [first, second, third]
+    assert states[1].state is CommandControllerState.DISPATCHED
+    assert states[1].detail.startswith(f"Dispatched {first.command.command_id.value} to behavior tree")
     assert dispatched == [first]
     assert controller.active_request_id == first.request_id
-    assert controller.queued_request_ids == (second.request_id,)
+    assert controller.queued_request_ids == (second.request_id, third.request_id)
     assert isinstance(controller._active.command, SemanticCommand)
+    assert states[-1].request_id == third.request_id
+    assert states[-1].state is CommandControllerState.QUEUED
+    assert states[-1].buffered_command_count == 2
+
+    for sequence, state, buffered in (
+        (1, CommandControllerState.RUNNING, 2),
+        (2, CommandControllerState.SUCCEEDED, 1),
+    ):
+        assert controller.handle_execution_status(execution_status(
+            first.request_id, state, buffered_count=buffered, sequence=sequence,
+        ))
+        assert dispatched == [first]
+        assert controller.active_request_id == first.request_id
+        assert controller.queued_request_ids == (second.request_id, third.request_id)
 
     controller.handle_execution_status(execution_status(
-        first.request_id,
-        CommandControllerState.SUCCEEDED,
+        first.request_id, CommandControllerState.SUCCEEDED, sequence=3,
     ))
-
     assert dispatched == [first, second]
     assert controller.active_request_id == second.request_id
+    assert controller.queued_request_ids == (third.request_id,)
+    assert states[-2].request_id == first.request_id
     assert states[-2].state is CommandControllerState.SUCCEEDED
+    assert states[-2].buffered_command_count == 2
+    assert states[-1].request_id == second.request_id
     assert states[-1].state is CommandControllerState.DISPATCHED
+    assert states[-1].buffered_command_count == 1
 
-
-def test_internal_success_does_not_release_the_next_request():
-    dispatched = []
-    controller = CommandController(dispatch_request=dispatched.append)
-    first = make_request(CommandID.MOVE_ARM_TO_TAG_AND_WAIT)
-    second = make_request(CommandID.STOW_ARM)
-    controller.submit(first)
-    controller.submit(second)
-
-    handled = controller.handle_execution_status(execution_status(
-        first.request_id,
-        CommandControllerState.SUCCEEDED,
-        buffered_count=1,
+    controller.handle_execution_status(execution_status(
+        second.request_id, CommandControllerState.SUCCEEDED, sequence=4,
     ))
-
-    assert handled is True
-    assert controller.active_request_id == first.request_id
-    assert controller.queued_request_ids == (second.request_id,)
-    assert dispatched == [first]
+    assert dispatched == [first, second, third]
+    assert controller.active_request_id == third.request_id
+    assert controller.queued_request_ids == ()
 
 
 def test_duplicate_request_identity_is_rejected():
@@ -134,19 +137,6 @@ def test_emergency_stop_clears_queue_and_bypasses_active_request():
     assert dispatched[-1].command.command_id is CommandID.EMERGENCY_CANCEL
 
 
-def test_dispatch_reports_transport_independent_stage():
-    states = []
-    controller = CommandController(dispatch_request=lambda _request: None)
-    controller.add_status_listener(states.append)
-
-    controller.submit(make_request(CommandID.READY_ARM))
-
-    assert states[-1].state is CommandControllerState.DISPATCHED
-    assert states[-1].detail.startswith(
-        "Dispatched ready_arm to behavior tree"
-    )
-
-
 def test_controller_rejects_non_semantic_payload():
     request = CommandRequest.create(
         command=object(),
@@ -160,31 +150,13 @@ def test_controller_rejects_non_semantic_payload():
         controller.submit(request)
 
 
-def test_unacknowledged_dispatch_retains_ownership_without_ros_clock_or_messages():
-    now = {"value": 10.0}
-    states = []
-    controller = CommandController(
-        dispatch_request=lambda _request: None,
-        monotonic_clock=lambda: now["value"],
-        ack_timeout_sec=3.0,
-    )
-    controller.add_status_listener(states.append)
-    request = make_request(CommandID.READY_ARM)
-    controller.submit(request)
-
-    now["value"] = 13.1
-    controller.poll()
-
-    assert controller.active_request_id == request.request_id
-    assert states[-1].state is CommandControllerState.UNKNOWN
-    assert "did not acknowledge" in states[-1].detail
-
-
-def test_lost_ack_queries_owner_without_resending_and_accepts_late_feedback():
+@pytest.mark.parametrize("query_owner", [False, True])
+def test_lost_ack_retains_lane_and_accepts_late_feedback_without_resending(query_owner):
     now = [0.0]
     dispatched, queried, states = [], [], []
     controller = CommandController(dispatched.append, monotonic_clock=lambda: now[0])
-    controller.configure_reconciliation(queried.append)
+    if query_owner:
+        controller.configure_reconciliation(queried.append)
     controller.add_status_listener(states.append)
     first, second = make_request(CommandID.READY_ARM), make_request(CommandID.STOW_ARM)
     controller.submit(first)
@@ -192,7 +164,10 @@ def test_lost_ack_queries_owner_without_resending_and_accepts_late_feedback():
     for instant in (3.1, 3.2, 6.2):
         now[0] = instant
         controller.poll()
-    assert queried == [first.request_id, first.request_id]
+    latest = next(status for status in reversed(states) if status.request_id == first.request_id)
+    assert latest.state is CommandControllerState.UNKNOWN
+    assert "did not acknowledge" in latest.detail
+    assert queried == ([first.request_id, first.request_id] if query_owner else [])
     assert dispatched == [first]
     assert controller.active_request_id == first.request_id
     assert controller.queued_request_ids == (second.request_id,)

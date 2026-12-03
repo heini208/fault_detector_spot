@@ -44,43 +44,31 @@ def test_measurement_requires_at_least_one_configured_channel():
         recording(configured_channels=())
 
 
-def test_repository_writes_channels_and_final_metadata(tmp_path):
+@pytest.mark.parametrize("context, directories", [
+    pytest.param(("motor_01", "magnetic_scan", "bearing_front"),
+                 ("motor_01", "magnetic_scan", "bearing_front"), id="saved-probe"),
+    pytest.param(("", "", ""), ("manual",), id="manual"),
+    pytest.param(("motor_01", "", ""), ("motor_01",), id="object"),
+    pytest.param(("motor_01", "magnetic_scan", ""), ("motor_01", "magnetic_scan"), id="routine"),
+])
+def test_recording_round_trip_preserves_context_channels_and_final_metadata(tmp_path, context, directories):
     repository = MeasurementRepository(tmp_path)
-    active = recording()
+    context_fields = dict(zip(("object_id", "routine_id", "probe_point_id"), context))
+    active = recording(**context_fields)
     repository.create(active)
-
-    magnetic_path = repository.get_channel_path(
-        active,
-        "magnetic_field",
-    )
-    temperature_path = repository.get_channel_path(
-        active,
-        "temperature",
-    )
     expected_prefix = (
-        tmp_path
-        / "motor_01"
-        / "magnetic_scan"
-        / "bearing_front"
+        tmp_path.joinpath(*directories)
         / "2026-09-02"
         / "2026-09-02T17-55-31.438271923Z"
     )
-    assert magnetic_path == expected_prefix / "magnetic_field.jsonl"
-    assert temperature_path == expected_prefix / "temperature.jsonl"
-    assert repository.get_metadata_path(active) == (
-        expected_prefix / "metadata.json"
-    )
-
-    repository.append_sample(
-        active,
-        "magnetic_field",
-        {"source_time_ns": 10, "data": {"x": 1.5}},
-    )
-    repository.append_sample(
-        active,
-        "temperature",
-        {"source_time_ns": None, "data": {"value": 21.0}},
-    )
+    assert repository.get_metadata_path(active) == expected_prefix / "metadata.json"
+    samples = {
+        "magnetic_field": {"source_time_ns": 10, "data": {"x": 1.5}},
+        "temperature": {"source_time_ns": None, "data": {"value": 21.0}},
+    }
+    for channel, sample in samples.items():
+        assert repository.get_channel_path(active, channel) == expected_prefix / f"{channel}.jsonl"
+        repository.append_sample(active, channel, sample)
     finalized = repository.finalize(
         active,
         MeasurementCompletionState.COMPLETE,
@@ -88,18 +76,11 @@ def test_repository_writes_channels_and_final_metadata(tmp_path):
     )
 
     assert not repository.is_open(active)
-    assert finalized.sample_counts == {
-        "magnetic_field": 1,
-        "temperature": 1,
-    }
-    assert json.loads(magnetic_path.read_text(encoding="utf-8")) == {
-        "source_time_ns": 10,
-        "data": {"x": 1.5},
-    }
+    assert finalized.sample_counts == {"magnetic_field": 1, "temperature": 1}
+    for channel, sample in samples.items():
+        assert json.loads(repository.get_channel_path(active, channel).read_text()) == sample
     restored = repository.load(
-        object_id="motor_01",
-        routine_id="magnetic_scan",
-        probe_point_id="bearing_front",
+        **context_fields,
         sensor_id="environmental_probe",
         started_at_ns=STARTED_AT_NS,
     )
@@ -131,35 +112,6 @@ def test_repository_rejects_recording_identity_collision(tmp_path):
         metadata_only_repository.create(recording())
 
     assert metadata_path.read_text(encoding="utf-8") == "existing"
-
-
-@pytest.mark.parametrize(
-    ("context", "directories"),
-    (
-        (("", "", ""), ("manual",)),
-        (("motor_01", "", ""), ("motor_01",)),
-        (
-            ("motor_01", "magnetic_scan", ""),
-            ("motor_01", "magnetic_scan"),
-        ),
-    ),
-)
-def test_optional_context_uses_only_present_directories(
-    tmp_path,
-    context,
-    directories,
-):
-    repository = MeasurementRepository(tmp_path)
-    active = recording(
-        object_id=context[0], routine_id=context[1], probe_point_id=context[2],
-    )
-
-    assert repository.get_metadata_path(active) == (
-        tmp_path.joinpath(*directories)
-        / "2026-09-02"
-        / "2026-09-02T17-55-31.438271923Z"
-        / "metadata.json"
-    )
 
 
 @pytest.mark.parametrize(
