@@ -45,14 +45,22 @@ else:
         manifest = Path(get_package_share_directory(package)) / 'package.xml'
         assert ET.parse(manifest).findtext('version') == '5.0.1', package
     from fault_detector_msgs.action import ExecuteOperation
-    from fault_detector_msgs.msg import (SensorHeadGeometry, CommandRequest,
-                                        CommandStatus, OperationalIntent, SoftwareStopState)
+    from fault_detector_msgs.msg import (
+        ApplicationCommandState, CommandPayload, CommandRequest, CommandStatus,
+        NavigationSetupIntent, OperationalIntent, ProbeSetupIntent, SensorHeadGeometry,
+        SoftwareStopState,
+    )
     from fault_detector_msgs.srv import EmergencyStop, GetCommandStatus, ResetSoftwareStop
     from rclpy.type_support import check_for_type_support
     for interface in (SensorHeadGeometry, EmergencyStop, ExecuteOperation,
                       CommandRequest, CommandStatus, GetCommandStatus,
                       OperationalIntent, SoftwareStopState, ResetSoftwareStop):
         check_for_type_support(interface)
+    NavigationSetupIntent(operation=NavigationSetupIntent.OPERATION_SET_MAPPING_VISUALIZATION,
+                          mapping_rviz=False)
+    CommandPayload(mapping_rviz=False)
+    ApplicationCommandState(continuation_safe=True)
+    ProbeSetupIntent(allow_unmeasured_alignment=True)
     CommandRequest(execution_instance_id='install-check', stop_execution_instance_ids=[])
     CommandStatus(execution_instance_id='install-check', status_sequence=1,
                   software_stop_latched=True, software_stop_confirmed=False)

@@ -5,7 +5,7 @@ repositories:
   fault_detector_msgs:
     type: git
     url: https://github.com/heini208/fault_detector_msgs.git
-    version: d14370e2cdb17bab67afa4bb6ea8e06212ce667f
+    version: c7150a4b1265bcd74d66347b580bd539eb04d2f9
   spot_moveit_config:
     type: git
     url: https://github.com/heini208/spot_moveit_config.git

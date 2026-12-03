@@ -120,7 +120,7 @@ if [[ -n $runtime ]]; then
         "$repository_root/patches/moveit-2.5.10/check_lifetime.py" \
         "$repository_root/requirements-humble-runtime.txt" \
         >> "$dependency_workspace/evidence/provisioning-inputs.sha256"
-    as_root apt-get install -y qttools5-dev python3-opencv python3-pil
+    as_root apt-get install -y qttools5-dev python3-opencv python3-pil python3-colcon-override-check
 fi
 
 # Download the official release debs directly. The upstream .run installer also
