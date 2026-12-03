@@ -2,6 +2,10 @@
 
 from dataclasses import replace
 
+import pytest
+
+from fault_detector_spot.inspection.repository.object_repository import ObjectRepository
+
 from fault_detector_spot.inspection.model.models import (
     ReferenceTag,
     ReferenceView,
@@ -14,71 +18,14 @@ from fault_detector_spot.inspection.setup.probe_definition_service import (
 )
 
 
-class FakeObjectRepository:
-    def __init__(self):
-        self.definitions = {}
-
-    def create(self, definition):
-        self.definitions[definition.object_id] = definition
-
-    def load(self, object_id):
-        if object_id not in self.definitions:
-            raise FileNotFoundError(object_id)
-        return self.definitions[object_id]
-
-    def delete_object(self, object_id):
-        return self.definitions.pop(object_id, None) is not None
-
-    def add_routine(self, object_id, routine):
-        definition = self.load(object_id)
-        self.definitions[object_id] = replace(
-            definition,
-            routines=[*definition.routines, routine],
-        )
-
-    def set_routine_base_position(
-        self,
-        object_id,
-        routine_id,
-        base_position,
-        base_body_height_m=0.0,
-    ):
-        definition = self.load(object_id)
-        routine = definition.get_routine(routine_id)
-        stored = replace(
-            routine,
-            base_position=base_position,
-            base_body_height_m=base_body_height_m,
-        )
-        self.definitions[object_id] = replace(
-            definition,
-            routines=[
-                stored
-                if candidate.routine_id == routine_id
-                else candidate
-                for candidate in definition.routines
-            ],
-        )
-
-    def delete_routine(self, object_id, routine_id):
-        definition = self.load(object_id)
-        self.definitions[object_id] = replace(
-            definition,
-            routines=[
-                routine
-                for routine in definition.routines
-                if routine.routine_id != routine_id
-            ],
-        )
-
-
-def service():
-    objects = FakeObjectRepository()
+@pytest.fixture
+def service(tmp_path):
+    objects = ObjectRepository(tmp_path)
     return ProbeDefinitionService(objects), objects
 
 
-def test_definition_service_creates_and_selects_object_and_routine():
-    definitions, objects = service()
+def test_definition_service_creates_and_selects_object_and_routine(service):
+    definitions, objects = service
 
     definition = definitions.create_object(
         "motor",
@@ -110,8 +57,8 @@ def test_definition_service_creates_and_selects_object_and_routine():
     ) is not None
 
 
-def test_definition_service_builds_snapshot_metadata():
-    definitions, objects = service()
+def test_definition_service_builds_snapshot_metadata(service):
+    definitions, objects = service
     definitions.create_object(
         "motor",
         "Motor",
@@ -140,10 +87,7 @@ def test_definition_service_builds_snapshot_metadata():
             )
         ],
     )
-    objects.definitions["motor"] = replace(
-        definition,
-        routines=[stored],
-    )
+    objects.save(replace(definition, routines=[stored]))
 
     metadata = definitions.selected_definition_lists(
         "motor",
@@ -183,8 +127,8 @@ def test_definition_service_builds_snapshot_metadata():
     assert objects.load("motor").get_routine("magnetic_scan").base_body_height_m == 0.13
 
 
-def test_definition_service_delete_operations_are_repository_owned():
-    definitions, objects = service()
+def test_definition_service_delete_operations_are_repository_owned(service):
+    definitions, objects = service
     definitions.create_object(
         "motor",
         "Motor",
@@ -203,3 +147,4 @@ def test_definition_service_delete_operations_are_repository_owned():
     ) == ("motor", "magnetic_scan")
     assert objects.load("motor").routines == []
     assert definitions.delete_object("motor") == "motor"
+    assert not objects.exists("motor")

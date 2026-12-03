@@ -1,69 +1,33 @@
-"""Regression guards for physical-stage backtracking."""
+"""Preparing an earlier stage invalidates later reach before the command boundary."""
 
-import inspect
-from types import SimpleNamespace
-
-from fault_detector_spot.application.coordinators.probe_refinement_controller import (
-    ProbeRefinementController,
-)
-from fault_detector_spot.inspection.setup.probe_refinement_session import (
-    RefinementMotionState,
-    RefinementStage,
-)
+import pytest
+from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementMotionState, RefinementStage
+from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind, ProbeMotionRequest
+from test_pre_approach_path import begin_setup
+from test_probe_setup_coordinator import coordinator
 
 
-def refinement_state():
-    return SimpleNamespace(
-        motion_states={
-            RefinementStage.SAFE_APPROACH: RefinementMotionState.REACHED,
-            RefinementStage.ALIGNMENT: RefinementMotionState.REACHED,
-            RefinementStage.PROBE: RefinementMotionState.REACHED,
-        },
-    )
+@pytest.mark.parametrize("kind,alignment_state", [
+    (ProbeMotionKind.MOVE_SAFE_APPROACH, RefinementMotionState.NOT_TESTED),
+    (ProbeMotionKind.MOVE_ALIGNED_PREAPPROACH, RefinementMotionState.REACHED),
+])
+def test_preparing_motion_invalidates_only_downstream_reach(tmp_path, monkeypatch, kind, alignment_state):
+    probe, commands = coordinator(tmp_path)
+    state = begin_setup(probe, commands, approved=True)
+    draft = probe._selected_draft(state.context)
+    assert all(value is RefinementMotionState.REACHED for value in draft.refinement.motion_states.values())
+    observed = []
+    prepare = probe.setup_coordinator.prepare_command
 
+    def record_states(*args, **kwargs):
+        observed.append(dict(draft.refinement.motion_states))
+        return prepare(*args, **kwargs)
 
-def test_safe_approach_motion_invalidates_downstream_physical_reach():
-    refinement = refinement_state()
+    monkeypatch.setattr(probe.setup_coordinator, "prepare_command", record_states)
+    probe.prepare_motion(state.context, ProbeMotionRequest(kind))
 
-    ProbeRefinementController._invalidate_downstream_motion_state(
-        refinement,
-        RefinementStage.SAFE_APPROACH,
-    )
-
-    assert refinement.motion_states[RefinementStage.SAFE_APPROACH] is (
-        RefinementMotionState.REACHED
-    )
-    assert refinement.motion_states[RefinementStage.ALIGNMENT] is (
-        RefinementMotionState.NOT_TESTED
-    )
-    assert refinement.motion_states[RefinementStage.PROBE] is (
-        RefinementMotionState.NOT_TESTED
-    )
-
-
-def test_alignment_motion_invalidates_only_probe_physical_reach():
-    refinement = refinement_state()
-
-    ProbeRefinementController._invalidate_downstream_motion_state(
-        refinement,
-        RefinementStage.ALIGNMENT,
-    )
-
-    assert refinement.motion_states[RefinementStage.SAFE_APPROACH] is (
-        RefinementMotionState.REACHED
-    )
-    assert refinement.motion_states[RefinementStage.ALIGNMENT] is (
-        RefinementMotionState.REACHED
-    )
-    assert refinement.motion_states[RefinementStage.PROBE] is (
-        RefinementMotionState.NOT_TESTED
-    )
-
-
-def test_motion_preparation_invalidates_downstream_before_dispatch():
-    source = inspect.getsource(ProbeRefinementController.prepare_motion)
-
-    assert "_invalidate_downstream_motion_state" in source
-    assert source.index("_invalidate_downstream_motion_state") < source.index(
-        "prepare_command"
-    )
+    assert observed == [{
+        RefinementStage.SAFE_APPROACH: RefinementMotionState.REACHED,
+        RefinementStage.ALIGNMENT: alignment_state,
+        RefinementStage.PROBE: RefinementMotionState.NOT_TESTED,
+    }]

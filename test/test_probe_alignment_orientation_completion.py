@@ -32,32 +32,9 @@ from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionKind,
     ProbeMotionRequest,
 )
-from fault_detector_spot.inspection.setup.reference_probe_setup import (
-    initialize_reference_probe_setup,
-)
-from fault_detector_spot.inspection.setup.reference_view_surface_target import (
-    ReferenceSurfaceTarget,
-)
 
 
-def pose(x=0.0, y=0.0, z=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=QuaternionData.identity(),
-    )
-
-
-def calculated_setup():
-    target = ReferenceSurfaceTarget(
-        surface_point_object=Vector3Data.zero(),
-        outward_direction_object=Vector3Data(x=1.0, y=0.0, z=0.0),
-        target_pose_object=pose(x=0.03),
-        aligned_preapproach_pose_object=pose(x=0.08),
-        target_surface_distance_m=0.03,
-        aligned_preapproach_distance_m=0.08,
-        direction_source="surface_fit",
-    )
-    return initialize_reference_probe_setup(target)
+from test_probe_refinement_session import calculated_setup, pose
 
 
 class AlignmentController(ProbeRefinementController):

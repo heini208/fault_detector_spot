@@ -60,91 +60,6 @@ def test_freeze_uses_fitted_surface_plane():
     assert plan.planned_travel_m == pytest.approx(0.25)
 
 
-def test_evaluation_uses_frozen_plane_without_new_depth():
-    plan = freeze_probe_surface_approach(
-        current_probe_pose_execution=_pose(),
-        surface_plane_probe=_plane(),
-        target_distance_m=0.05,
-        maximum_travel_m=0.27,
-    )
-
-    evaluation = evaluate_probe_surface_approach(
-        plan,
-        current_probe_pose_execution=_pose(x=0.10),
-        maximum_step_m=0.01,
-        tolerance_m=0.005,
-    )
-
-    assert evaluation.estimated_distance_m == pytest.approx(0.20)
-    assert evaluation.remaining_inward_travel_m == pytest.approx(0.15)
-    assert evaluation.requested_step_m == pytest.approx(0.01)
-    assert evaluation.axis_error_rad == pytest.approx(0.0)
-    assert not evaluation.reached
-
-
-def test_evaluation_halves_remaining_travel_near_target():
-    plan = freeze_probe_surface_approach(
-        current_probe_pose_execution=_pose(),
-        surface_plane_probe=_plane(),
-        target_distance_m=0.05,
-        maximum_travel_m=0.27,
-    )
-
-    evaluation = evaluate_probe_surface_approach(
-        plan,
-        current_probe_pose_execution=_pose(x=0.236),
-        maximum_step_m=0.01,
-        tolerance_m=0.005,
-    )
-
-    assert evaluation.estimated_distance_m == pytest.approx(0.064)
-    assert evaluation.remaining_inward_travel_m == pytest.approx(0.014)
-    assert evaluation.requested_step_m == pytest.approx(0.007)
-    assert not evaluation.reached
-
-
-def test_evaluation_uses_minimum_normal_step_outside_tolerance():
-    plan = freeze_probe_surface_approach(
-        current_probe_pose_execution=_pose(),
-        surface_plane_probe=_plane(),
-        target_distance_m=0.05,
-        maximum_travel_m=0.27,
-    )
-
-    evaluation = evaluate_probe_surface_approach(
-        plan,
-        current_probe_pose_execution=_pose(x=0.244),
-        maximum_step_m=0.01,
-        minimum_step_m=0.004,
-        tolerance_m=0.001,
-    )
-
-    assert evaluation.remaining_inward_travel_m == pytest.approx(0.006)
-    assert evaluation.requested_step_m == pytest.approx(0.004)
-    assert not evaluation.reached
-
-
-def test_evaluation_allows_final_step_below_minimum():
-    plan = freeze_probe_surface_approach(
-        current_probe_pose_execution=_pose(),
-        surface_plane_probe=_plane(),
-        target_distance_m=0.05,
-        maximum_travel_m=0.27,
-    )
-
-    evaluation = evaluate_probe_surface_approach(
-        plan,
-        current_probe_pose_execution=_pose(x=0.2485),
-        maximum_step_m=0.01,
-        minimum_step_m=0.004,
-        tolerance_m=0.001,
-    )
-
-    assert evaluation.remaining_inward_travel_m == pytest.approx(0.0015)
-    assert evaluation.requested_step_m == pytest.approx(0.0015)
-    assert not evaluation.reached
-
-
 def test_tilted_plane_changes_required_axis_travel():
     normal = Vector3Data(
         x=-math.cos(math.radians(30.0)),
@@ -198,26 +113,6 @@ def test_evaluation_reports_lateral_and_axis_drift():
     assert evaluation.axis_error_rad == pytest.approx(math.radians(4.0))
 
 
-def test_evaluation_stops_inside_requested_tolerance():
-    plan = freeze_probe_surface_approach(
-        current_probe_pose_execution=_pose(),
-        surface_plane_probe=_plane(),
-        target_distance_m=0.05,
-        maximum_travel_m=0.27,
-    )
-
-    evaluation = evaluate_probe_surface_approach(
-        plan,
-        current_probe_pose_execution=_pose(x=0.248),
-        maximum_step_m=0.01,
-        tolerance_m=0.005,
-    )
-
-    assert evaluation.estimated_distance_m == pytest.approx(0.052)
-    assert evaluation.requested_step_m == pytest.approx(0.0)
-    assert evaluation.reached
-
-
 def test_freeze_requires_fitted_plane():
     with pytest.raises(TypeError, match="fitted SurfacePlane"):
         freeze_probe_surface_approach(
@@ -252,3 +147,28 @@ def test_freeze_rejects_required_travel_beyond_limit():
             target_distance_m=0.05,
             maximum_travel_m=0.20,
         )
+
+
+@pytest.mark.parametrize("x,minimum,tolerance,distance,remaining,step,reached", [
+    pytest.param(.10, .002, .005, .20, .15, .01, False, id="maximum-step"),
+    pytest.param(.236, .002, .005, .064, .014, .007, False, id="half-remaining"),
+    pytest.param(.244, .004, .001, .056, .006, .004, False, id="minimum-step"),
+    pytest.param(.2485, .004, .001, .0515, .0015, .0015, False, id="final-below-minimum"),
+    pytest.param(.248, .002, .005, .052, 0., 0., True, id="within-tolerance"),
+])
+def test_frozen_plane_controls_step_size_and_completion(x, minimum, tolerance, distance, remaining, step, reached):
+    plan = freeze_probe_surface_approach(
+        current_probe_pose_execution=_pose(), surface_plane_probe=_plane(),
+        target_distance_m=.05, maximum_travel_m=.27,
+    )
+
+    evaluation = evaluate_probe_surface_approach(
+        plan, current_probe_pose_execution=_pose(x=x), maximum_step_m=.01,
+        minimum_step_m=minimum, tolerance_m=tolerance,
+    )
+
+    assert evaluation.estimated_distance_m == pytest.approx(distance)
+    assert evaluation.remaining_inward_travel_m == pytest.approx(remaining)
+    assert evaluation.requested_step_m == pytest.approx(step)
+    assert evaluation.axis_error_rad == pytest.approx(0.)
+    assert evaluation.reached is reached

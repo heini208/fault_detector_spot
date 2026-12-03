@@ -1,26 +1,30 @@
-"""Boundary tests for server-owned probe finalization UI routing."""
+"""Save and discard intents reach the finalization action with their distinct modes."""
 
-import inspect
-
-from fault_detector_spot.ui.inspection.finalizing_controls import (
-    FinalizingInspectionControls,
-)
-from fault_detector_spot.ui.ros.probe_setup_client import ProbeSetupClient
+import pytest
+from fault_detector_msgs.action import FinalizeProbeRefinement
+from test_probe_setup_client_preview_lifecycle import client
+from test_probe_surface_navigation import application, wizard, status
 
 
-def test_probe_setup_client_exposes_finalization_action():
-    source = inspect.getsource(ProbeSetupClient.finalize_refinement)
+@pytest.mark.parametrize("save_requested,mode", [
+    (False, FinalizeProbeRefinement.Goal.MODE_RETRACT_WITHOUT_SAVING),
+    (True, FinalizeProbeRefinement.Goal.MODE_SAVE_AND_RETRACT),
+])
+def test_finalization_buttons_submit_the_selected_action_mode(wizard, client, save_requested, mode):
+    controls, state, *_ = wizard
+    client.context_id = state.context_id
+    controls.ui.execute_probe_refinement_finalization = client.finalize_refinement
+    if save_requested:
+        assert controls.handle_test_surface_distance()
+        controls.handle_application_state(status(controls))
+        assert controls.handle_refinement_next()
+        controls.approve_and_retract_button.click()
+    else:
+        controls.retract_without_saving_button.click()
 
-    assert "FinalizeProbeRefinement.Goal" in source
-    assert "MODE_SAVE_AND_RETRACT" in source
-    assert "MODE_RETRACT_WITHOUT_SAVING" in source
-
-
-def test_retract_without_saving_delegates_to_application_boundary():
-    source = inspect.getsource(
-        FinalizingInspectionControls.handle_retract_without_saving
-    )
-
-    assert "execute_probe_refinement_finalization" in source
-    assert "save_requested=False" in source
-    assert "_send_refinement_motion" not in source
+    (goal, _), = client._finalization_client.requests
+    assert goal.mode == mode
+    assert goal.context_id == state.context_id
+    assert goal.client_id == "ui"
+    assert goal.probe_point_id == ("surface-point" if save_requested else "")
+    assert not client._motion_client.requests

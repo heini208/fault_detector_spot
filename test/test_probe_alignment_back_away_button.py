@@ -1,23 +1,24 @@
-"""Regression guards for manual alignment camera-clearance recovery."""
+"""Clearance recovery emits one backward sensor-frame step and restores selection."""
 
-import inspect
-
-from fault_detector_spot.ui.inspection.probe_refinement_dialog import (
-    ProbeRefinementDialog,
-)
+from fault_detector_msgs.msg import ProbeSetupMotionIntent
+from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage
+from test_probe_surface_navigation import application, wizard
 
 
-def test_alignment_back_away_uses_sensor_frame_and_negative_probe_x():
-    source = inspect.getsource(
-        ProbeRefinementDialog._handle_back_away_from_surface
-    )
+def test_alignment_back_away_submits_sensor_step_and_restores_selected_frame(wizard):
+    controls, *_ = wizard
+    motions = []
+    controls.ui.probe_setup_client.execute_motion = lambda intent: motions.append(intent) or "motion"
+    dialog = controls.refinement_dialog
+    dialog.show_stage(RefinementStage.ALIGNMENT)
+    controls.refine_frame_dropdown.setCurrentIndex(controls.refine_frame_dropdown.findData("body"))
+    controls.refine_translation_step_field.setText("0.02")
+    assert dialog.back_away_surface_button.isVisible()
 
-    assert 'findData("sensor")' in source
-    assert 'handle_refine_pose("alignment", "back")' in source
+    dialog.back_away_surface_button.click()
 
-
-def test_alignment_page_exposes_back_away_button():
-    source = inspect.getsource(ProbeRefinementDialog._make_alignment_page)
-
-    assert "Back Away from Surface" in source
-    assert "Camera clearance recovery" in source
+    intent, = motions
+    assert intent.operation == ProbeSetupMotionIntent.OPERATION_ADJUST_ALIGNED_PREAPPROACH
+    assert intent.frame == ProbeSetupMotionIntent.FRAME_SENSOR
+    assert (intent.translation.x, intent.translation.y, intent.translation.z) == (-.02, 0., 0.)
+    assert controls.refine_frame_dropdown.currentData() == "body"

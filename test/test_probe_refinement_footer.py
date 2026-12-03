@@ -43,6 +43,6 @@ def test_close_is_vetoed_until_allowed_or_completed(application, monkeypatch):
 
     request_close.return_value = False
     dialog.show()
-    dialog.close_after_completion()
+    controls._finish_refinement_workflow_close()
     assert not dialog.isVisible()
     assert request_close.call_count == 2

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 from PyQt5.QtCore import QCoreApplication, QEvent
 from PyQt5.QtWidgets import QApplication, QLabel
-from fault_detector_msgs.msg import ProbeSetupState
+from fault_detector_msgs.msg import ProbeSetupIntent, ProbeSetupMotionIntent, ProbeSetupState
 from fault_detector_msgs.srv import CloseSetup, GetProbeReferencePreview
 from rclpy.task import Future
 from sensor_msgs.msg import Image
@@ -192,3 +192,27 @@ def test_failed_capture_reports_saved_views_and_allows_retry(controls, client, s
     assert not dialog.approve_reference_button.isEnabled()
     assert controls.handle_capture_reference_view()
     assert len(client._capture_client.requests) == 2
+
+
+@pytest.mark.parametrize("active", ["motion", "finalization", "capture"])
+def test_metadata_remains_available_during_actions_but_transactions_serialize(client, active):
+    client._receive_state(state())
+    if active == "motion":
+        assert client.execute_motion(ProbeSetupMotionIntent())
+    elif active == "finalization":
+        assert client.finalize_refinement(False)
+    else:
+        assert client.capture_reference_views()
+    # Capture has an independent local action lock; the server decides lane eligibility.
+    if active != "capture":
+        assert client.capture_reference_views()
+    assert client.capture_reference_views() is None
+    assert len(client._capture_client.requests) == 1
+
+    intent = ProbeSetupIntent(operation=ProbeSetupIntent.OPERATION_REFRESH)
+    assert client.execute(intent)
+    assert client.execute(intent) is None
+    assert client.capture_reference_views() is None
+    assert len(client._execute_client.requests) == 1
+    client._execute_client.requests[-1][1].set_result(SimpleNamespace(state=state(revision=2)))
+    assert client.execute(intent)
