@@ -57,12 +57,10 @@ main() {
         mv -- "$staging/moveit2-2.5.10" "$source_dir"
         rmdir -- "$staging"
     fi
-    rosdep install --from-paths "$source_dir/moveit_ros/visualization" --ignore-src \
-        --rosdistro humble --dependency-types build --dependency-types buildtool -y
     apply_moveit_hotfix "$source_dir" \
         "$repository_root/patches/moveit-2.5.10/rviz-scene-monitor-lifetime.patch"
     rosdep install --from-paths "$source_dir/moveit_ros/visualization" \
-        --ignore-src --rosdistro humble --yes
+        --ignore-src --rosdistro humble -y
     rosdep check --from-paths "$source_dir/moveit_ros/visualization" \
         --ignore-src --rosdistro humble
     check_moveit_versions
