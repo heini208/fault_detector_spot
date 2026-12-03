@@ -57,14 +57,19 @@ def test_small_qualified_refinement_preserves_original_and_updates_recovery_anch
     rig.events.publish.assert_called_once()
 
 
-def test_continuous_visibility_cannot_repeat_even_after_cooldown_and_metadata_reload(rig):
+def test_completed_encounter_survives_metadata_reload_beyond_cooldown_without_more_tf(rig):
     observe(rig)
-    rig.advance(61.0)
     definition = rig.repo.load("map_a")
     definition.display_name = "Renamed map"
     rig.repo.save("map_a", definition)
+    rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
+
+    rig.advance(301.0)  # Both refinement and attempt cooldowns are 300 seconds.
     observe(rig)
+
     assert saved(rig).refinement.update_count == 1
+    rig.buffer.lookup_transform.assert_not_called()
+    rig.events.publish.assert_called_once()
 
 
 def test_failed_refinement_has_a_bounded_tf_budget_and_skips_work_during_cooldown(rig):
@@ -82,15 +87,6 @@ def test_failed_refinement_has_a_bounded_tf_budget_and_skips_work_during_cooldow
     rig.advance(300.0)
     observe(rig)
     assert saved(rig).refinement.update_count == 1
-
-
-def test_successful_encounter_skips_tf_and_geometry_even_after_attempt_interval(rig):
-    observe(rig)
-    rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
-    rig.advance(301.0)
-    observe(rig)
-    rig.buffer.lookup_transform.assert_not_called()
-    rig.events.publish.assert_called_once()
 
 
 def test_new_encounter_requires_both_absence_and_interval(rig):
