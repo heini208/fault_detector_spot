@@ -220,7 +220,7 @@ def test_candidate_ui_separates_aligned_and_final_modes_and_saves_choice(applica
 
 
 @pytest.mark.parametrize("reached", [True, False])
-def test_setup_close_carries_only_current_reached_alignment_anchor(application, reached):
+def test_setup_close_carries_alignment_anchor_without_reach_requirement(application, reached):
     ui = FakeUI()
     ui.execute_operation = Mock(return_value="operation")
     controls = FinalizingInspectionControls(ui)
@@ -235,11 +235,8 @@ def test_setup_close_carries_only_current_reached_alignment_anchor(application, 
     controls.refinement_dialog.show_stage(RefinementStage.ALIGNMENT)
     assert controls.handle_test_surface_distance()
     intent = ui.execute_operation.call_args.args[0]
-    if reached:
-        assert intent.offset.header.frame_id == "filtered_fiducial_7"
-        assert intent.offset.pose == state.aligned_preapproach_candidate_pose_object
-        assert intent.orientation_mode == OrientationModes.CUSTOM_ORIENTATION.value
-        assert (intent.precision_mode, intent.tag_position_tolerance_m) == (True, .023)
-    else:
-        assert intent.offset.header.frame_id == ""
+    assert intent.offset.header.frame_id == "filtered_fiducial_7"
+    assert intent.offset.pose == state.aligned_preapproach_candidate_pose_object
+    assert intent.orientation_mode == OrientationModes.CUSTOM_ORIENTATION.value
+    assert (intent.precision_mode, intent.tag_position_tolerance_m) == (True, .023)
     controls.refinement_dialog.hide()

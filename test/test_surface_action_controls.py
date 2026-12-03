@@ -21,6 +21,7 @@ from fault_detector_spot.application.ros.command_request_adapter import (
 )
 from fault_detector_spot.application.ros.operational_intent_adapter import operational_intent_to_command
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
+from fault_detector_spot.ui.shared.collapsible_section import CollapsibleSection
 from test_sensor_attachment_controller import build_controller, sensor_definition
 
 
@@ -53,7 +54,8 @@ _ACTIONS = (
 
 
 def test_surface_group_exposes_both_sensor_actions_and_distinguishes_camera_action(controls):
-    group = controls.rows[2].itemAt(0).widget()
+    row_widgets = [row.itemAt(0).widget() for row in controls.rows]
+    group, = [widget for widget in row_widgets if isinstance(widget, CollapsibleSection)]
     labels = {button.text() for button in group.findChildren(QPushButton)}
     assert group.toggle_button.text() == "Surface actions"
     assert not group.toggle_button.isChecked()

@@ -48,7 +48,9 @@ class _Nav2RuntimeManager:
 def test_idle_runtime_close_is_immediate_and_idempotent():
     helper = RtabmapRuntimeManager.__new__(RtabmapRuntimeManager)
     helper.bb = SimpleNamespace(slam_launch_process=None)
+    helper.launch_file = "lidar_rtab_mapping_launch.py"
     helper.nav2_runtime = _Nav2RuntimeManager()
+    helper.visualization_runtime = Mock()
     helper._runtime_lock = RLock()
     helper._process_lock = RLock()
     helper._runtime_executor = _Executor()
@@ -64,6 +66,7 @@ def test_idle_runtime_close_is_immediate_and_idempotent():
     assert helper.close()
     assert helper._runtime_executor.shutdown_calls == 1
     assert helper.nav2_runtime.stop_calls == 1
+    helper.visualization_runtime.close.assert_called_once_with()
 
 
 def test_runner_preserves_ros_context_for_ordered_shutdown():

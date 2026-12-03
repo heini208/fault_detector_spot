@@ -57,7 +57,8 @@ def status(controls, state=ApplicationCommandState.STATE_SUCCEEDED, **changes):
     return result
 
 
-def test_success_enables_footer_next_and_save_on_summary(wizard):
+@pytest.mark.parametrize("alignment_reached", [True, False])
+def test_success_enables_footer_next_and_save_on_summary(wizard, alignment_reached):
     controls, state, operations, finalizations = wizard
     dialog = controls.refinement_dialog
     assert not dialog.next_button.isHidden()
@@ -70,6 +71,9 @@ def test_success_enables_footer_next_and_save_on_summary(wizard):
 
     controls.handle_application_state(status(controls))
     # Subsequent authoritative snapshots must not hide/reset successful navigation.
+    # Candidate reach is informational; the successful surface move admits summary.
+    if not alignment_reached:
+        state.alignment_motion_state = state.MOTION_NOT_TESTED
     controls.apply_setup_state(state)
     assert dialog.next_button.isEnabled()
     assert dialog.continue_to_summary_button.isEnabled()
@@ -187,7 +191,7 @@ def test_other_operation_success_does_not_complete_this_wizard(wizard, changes):
     assert not controls.handle_refinement_next()
 
 
-@pytest.mark.parametrize("change", ["target", "context", "external_motion", "recovery"])
+@pytest.mark.parametrize("change", ["target", "context", "recovery"])
 def test_changed_setup_or_recovery_invalidates_summary_admission(wizard, change):
     controls, state, *_ = wizard
     controls.handle_test_surface_distance()
@@ -196,8 +200,6 @@ def test_changed_setup_or_recovery_invalidates_summary_admission(wizard, change)
         state.target_surface_distance_m = 0.12
     elif change == "context":
         state.context_id = "another-setup"
-    elif change == "external_motion":
-        state.alignment_motion_state = state.MOTION_NOT_TESTED
     else:
         state.refinement_recovery_required = True
     controls.apply_setup_state(state)

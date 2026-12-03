@@ -23,6 +23,7 @@ from fault_detector_spot.shared.geometry.models import (
     PoseData,
 )
 from fault_detector_spot.inspection.setup.probe_setup_motion_state_source import (
+    BASE_TAG_MAXIMUM_AGE_SEC,
     ProbeSetupMotionStateSource,
 )
 from fault_detector_spot.navigation.base_motion_planner import BaseMotionPlanner
@@ -108,10 +109,11 @@ def test_saved_base_position_round_trips_base_to_tag_offset_convention():
 def test_base_position_capture_uses_normal_stable_tag_age_limit():
     source = object.__new__(ProbeSetupMotionStateSource)
     source._lock = RLock()
+    now_seconds = 10.20 + BASE_TAG_MAXIMUM_AGE_SEC + 0.10
     source.node = SimpleNamespace(
         get_clock=lambda: SimpleNamespace(
             now=lambda: SimpleNamespace(
-                nanoseconds=int(12.00 * 1_000_000_000)
+                nanoseconds=int(now_seconds * 1_000_000_000)
             )
         )
     )

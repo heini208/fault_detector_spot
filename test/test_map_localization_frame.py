@@ -85,6 +85,7 @@ def runtime(tmp_path):
     manager._safety = SimpleNamespace(tracker=LocalizationStateTracker(lambda: 0))
     manager.stop = Mock(return_value=True)
     manager._launch = Mock(return_value=object())
+    manager.set_visualization = Mock(return_value=True)
     manager._publish_active_map = Mock()
     return manager
 

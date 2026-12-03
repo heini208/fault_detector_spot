@@ -14,6 +14,9 @@ from fault_detector_spot.application.controllers.command_controller import (
 from fault_detector_spot.application.coordinators.probe_refinement_controller import (
     ProbeRefinementController,
 )
+from fault_detector_spot.application.coordinators.setup_coordinator import (
+    SetupOperationStatus,
+)
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
     QuaternionData,
@@ -27,6 +30,7 @@ from fault_detector_spot.inspection.setup.probe_refinement_session import (
 )
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionKind,
+    ProbeMotionRequest,
 )
 from fault_detector_spot.inspection.setup.reference_probe_setup import (
     initialize_reference_probe_setup,
@@ -96,7 +100,7 @@ def test_successful_surface_orientation_updates_candidate_orientation():
         )
     )
     draft = SimpleNamespace(refinement=refinement)
-    motion = SimpleNamespace(
+    motion = ProbeMotionRequest(
         kind=ProbeMotionKind.ORIENT_TO_SURFACE,
         position_tolerance_m=0.01,
         orientation_tolerance_rad=0.10,
@@ -105,14 +109,16 @@ def test_successful_surface_orientation_updates_candidate_orientation():
     controller._operations._operations[request_id] = SimpleNamespace(
         payload=(motion, RefinementStage.ALIGNMENT)
     )
-    status = SimpleNamespace(
+    status = SetupOperationStatus(
         operation=SimpleNamespace(request_id=request_id),
         state=CommandControllerState.SUCCEEDED,
+        detail="",
         buffered_command_count=0,
     )
 
-    controller.handle_terminal_status(status, draft)
+    _, completed_status = controller.handle_terminal_status(status, draft)
 
+    assert completed_status.state is CommandControllerState.SUCCEEDED
     assert refinement.motion_states[RefinementStage.ALIGNMENT] is (
         RefinementMotionState.ORIENTED
     )
@@ -152,13 +158,15 @@ def test_failed_tip_orientation_preserves_prior_state_only_with_execution_proof(
         previous_motion_state=previous_state,
     ))
     controller = AlignmentController(candidate)
-    motion = SimpleNamespace(kind=ProbeMotionKind.ORIENT_SENSOR_TIP_TO_SURFACE)
+    motion = ProbeMotionRequest(kind=ProbeMotionKind.ORIENT_SENSOR_TIP_TO_SURFACE)
     controller._operations._operations[request_id] = SimpleNamespace(
         payload=(motion, RefinementStage.ALIGNMENT),
     )
-    status = SimpleNamespace(
+    status = SetupOperationStatus(
         operation=SimpleNamespace(request_id=request_id),
         state=state,
+        detail="",
+        buffered_command_count=0,
         continuation_safe=continuation_safe,
     )
 

@@ -18,7 +18,7 @@ from fault_detector_spot.ui.navigation.base_movement_controls import (  # noqa: 
     BaseMovementControls,
 )
 from fault_detector_spot.ui.navigation.controls import NavigationControls  # noqa: E402, I100
-from fault_detector_msgs.msg import NavigationSetupIntent  # noqa: E402, I100
+from fault_detector_msgs.msg import NavigationSetupIntent, NavigationSetupState  # noqa: E402, I100
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -39,6 +39,9 @@ class _Parent:
     def execute_navigation_setup(self, intent):
         self.submitted.append(intent)
         return "request-id"
+
+    def set_navigation_mode(self, active):
+        self.navigation_mode = active
 
 
 def test_movement_tabs_use_dropdowns_with_current_visible_tags():
@@ -114,7 +117,7 @@ def test_visible_tag_message_refreshes_movement_and_landmark_dropdowns():
 def test_landmark_button_uses_selected_visible_tag_independently_of_waypoint_name(waypoint_name, selected_tag):
     parent = _Parent([0, 2, 9])
     controls = NavigationControls(parent)
-    controls.current_map = "plant"
+    controls.apply_setup_state(NavigationSetupState(active_map="plant", map_names=["plant"]))
     controls.poi_name_field.setText(waypoint_name)
     controls.landmark_tag_dropdown.setCurrentText(str(selected_tag))
 
@@ -135,7 +138,7 @@ def test_landmark_button_uses_selected_visible_tag_independently_of_waypoint_nam
 def test_landmark_selection_updates_and_rejects_a_tag_that_just_disappeared():
     parent = _Parent([2, 9])
     controls = NavigationControls(parent)
-    controls.current_map = "plant"
+    controls.apply_setup_state(NavigationSetupState(active_map="plant", map_names=["plant"]))
     warnings = []
     controls.show_warning = lambda *args: warnings.append(args)
     controls.landmark_tag_dropdown.setCurrentText("9")
