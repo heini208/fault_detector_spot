@@ -83,57 +83,16 @@ def test_pose_data_round_trip():
     )
 
 
-def test_translation_composition():
-    """Translations compose in frame-chain order."""
-    map_to_marker = create_pose(
-        x=1.0,
-        y=2.0,
-        z=0.0,
-    )
-    marker_to_object = create_pose(
-        x=0.5,
-        y=0.0,
-        z=0.2,
-    )
+@pytest.mark.parametrize("yaw,child,expected", [
+    (0.0, (0.5, 0.0, 0.2), (1.5, 2.0, 0.2)),
+    (math.pi / 2.0, (1.0, 0.0, 0.0), (1.0, 3.0, 0.0)),
+])
+def test_composition_rotates_child_translation_in_parent_frame(yaw, child, expected):
+    result = compose_poses(create_pose(x=1.0, y=2.0, yaw=yaw), create_pose(*child))
 
-    result = compose_poses(
-        map_to_marker,
-        marker_to_object,
-    )
-
-    expected = create_pose(
-        x=1.5,
-        y=2.0,
-        z=0.2,
-    )
-
-    assert_pose_close(result, expected)
-
-
-def test_rotated_translation_composition():
-    """Child translation is rotated by the parent frame."""
-    map_to_marker = create_pose(
-        x=1.0,
-        y=2.0,
-        yaw=math.pi / 2.0,
-    )
-    marker_to_object = create_pose(
-        x=1.0,
-        y=0.0,
-    )
-
-    result = compose_poses(
-        map_to_marker,
-        marker_to_object,
-    )
-
-    expected = create_pose(
-        x=1.0,
-        y=3.0,
-        yaw=math.pi / 2.0,
-    )
-
-    assert_pose_close(result, expected)
+    assert (result.position.x, result.position.y, result.position.z) == pytest.approx(expected)
+    assert (result.orientation.x, result.orientation.y, result.orientation.z,
+            result.orientation.w) == pytest.approx(Rotation.from_euler("z", yaw).as_quat())
 
 
 def test_pose_times_inverse_is_identity():

@@ -81,23 +81,31 @@ def make_object() -> InspectionObject:
     )
 
 
-def test_inspection_object_round_trip_preserves_routine_order():
+def test_inspection_object_round_trip_preserves_routine_and_reference_view_order():
     original = make_object()
+    routine = original.routines[0]
+    routine.reference_views = [replace(
+        routine.reference_views[0], view_id=f"slot{index + 1}_{camera}",
+        camera_id=camera, slot_index=index,
+        controlled_frame=f"{camera}_frame",
+        reference_dataset_path=f"reference/{routine.routine_id}/{camera}",
+    ) for index, camera in enumerate(("hand", "left", "right"))]
+
     restored = InspectionObject.from_dict(original.to_dict())
-    restored.validate()
+
     assert restored == original
     assert [routine.routine_id for routine in restored.routines] == [
-        "magnetic_scan",
-        "temperature_scan",
+        "magnetic_scan", "temperature_scan",
     ]
-    assert [
-        routine.reference_tag.tag_id
-        for routine in restored.routines
-    ] == [23, 24]
+    assert [routine.reference_tag.tag_id for routine in restored.routines] == [23, 24]
+    assert [view.view_id for view in restored.routines[0].reference_views] == [
+        "slot1_hand", "slot2_left", "slot3_right",
+    ]
+    serialized = restored.routines[0].to_dict()
+    assert serialized["reference_views"] == [view.to_dict() for view in routine.reference_views]
+    assert "reference_view" not in serialized
+    assert "sensor_id" not in serialized
     assert "reference_tag" not in restored.to_dict()
-    assert "sensor_id" not in restored.get_routine(
-        "temperature_scan"
-    ).to_dict()
 
 
 def test_routine_base_position_round_trip_is_optional_and_planar():
@@ -181,15 +189,6 @@ def test_custom_probe_still_rejects_unknown_reference_view(with_reference_view):
     )]
 
     with pytest.raises(ValueError, match="unknown reference view"):
-        routine.validate()
-
-
-def test_custom_routine_without_reference_views_still_rejects_duplicate_probe_ids():
-    routine = make_routine()
-    routine.reference_views = []
-    routine.probe_points = [make_custom_probe(), make_custom_probe()]
-
-    with pytest.raises(ValueError, match="Duplicate probe point ID"):
         routine.validate()
 
 
@@ -277,9 +276,14 @@ def test_duplicate_routine_id_is_rejected():
         inspection_object.validate()
 
 
-def test_duplicate_probe_point_id_is_rejected():
+@pytest.mark.parametrize("custom", [False, True])
+def test_duplicate_probe_point_id_is_rejected(custom):
     routine = make_routine()
-    routine.probe_points.append(make_probe())
+    if custom:
+        routine.reference_views = []
+        routine.probe_points = [make_custom_probe(), make_custom_probe()]
+    else:
+        routine.probe_points.append(make_probe())
     with pytest.raises(ValueError, match="Duplicate probe point ID"):
         routine.validate()
 

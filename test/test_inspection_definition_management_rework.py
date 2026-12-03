@@ -124,13 +124,13 @@ def test_routine_creation_submits_typed_intent(controls):
 
 
 def test_base_position_status_and_save_submit_typed_intent(controls):
-    controls.apply_setup_state(
-        state("motor", "magnetic_scan", has_base_position=True)
-    )
+    saved = state("motor", "magnetic_scan", has_base_position=True)
+    saved.base_body_height_m = 0.12
+    controls.apply_setup_state(saved)
 
     assert controls.set_base_position_button.isEnabled()
     assert controls.base_position_status_label.text() == (
-        "Base position: configured"
+        "Base position: configured (body height +0.12 m)"
     )
     assert controls.move_to_base_position_button.isEnabled()
 
@@ -138,6 +138,7 @@ def test_base_position_status_and_save_submit_typed_intent(controls):
     assert controls.ui.requests[-1].operation == (
         ProbeSetupIntent.OPERATION_SAVE_BASE_POSITION
     )
+    assert controls.ui.requests[-1].body_height_m == 0.0
 
 
 def test_move_to_base_position_submits_selected_routine_intent(controls):
@@ -162,16 +163,6 @@ def test_move_to_base_position_submits_selected_routine_intent(controls):
     controls.handle_application_state(result)
 
     assert controls.move_to_base_position_button.isEnabled()
-
-
-def test_save_without_height_selection_does_not_reuse_stored_height(controls):
-    saved = state("motor", "magnetic_scan", has_base_position=True)
-    saved.base_body_height_m = 0.12
-    controls.apply_setup_state(saved)
-
-    assert controls.handle_save_base_position()
-
-    assert controls.ui.requests[-1].body_height_m == 0.0
 
 
 def test_deletion_submits_typed_intent_without_local_mutation(controls):

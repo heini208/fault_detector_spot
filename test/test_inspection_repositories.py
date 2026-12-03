@@ -79,19 +79,13 @@ def make_probe_point(probe_point_id: str) -> ProbePoint:
     )
 
 
-def test_object_repository_round_trip(tmp_path):
+def test_object_repository_saves_base_pose_and_height_atomically(tmp_path):
     repository = ObjectRepository(tmp_path)
     original = make_object()
     path = repository.save(original)
-    restored = repository.load("motor_a")
     assert path.is_file()
-    assert restored == original
+    assert repository.load("motor_a") == original
     assert repository.list_object_ids() == ["motor_a"]
-
-
-def test_object_repository_saves_base_pose_and_height_atomically(tmp_path):
-    repository = ObjectRepository(tmp_path)
-    path = repository.save(make_object())
     assert "base_body_height_m" not in path.read_text()
     assert repository.load("motor_a").get_routine("magnetic_scan").base_body_height_m == 0.0
     base_position = PoseData.identity()
@@ -114,40 +108,23 @@ def test_object_repository_saves_base_pose_and_height_atomically(tmp_path):
     assert path.read_text() == saved_text
 
 
-def test_object_repository_creates_new_object_without_overwrite(tmp_path):
+def test_object_and_routine_creation_persist_without_overwriting_existing_ids(tmp_path):
     repository = ObjectRepository(tmp_path)
-    definition = InspectionObject(
-        object_id="motor_b",
-        display_name="Motor B",
-    )
-    created = repository.create(definition)
-    assert created == definition
+    definition = InspectionObject("motor_b", "Motor B")
+    assert repository.create(definition) == definition
     assert repository.load("motor_b") == definition
     with pytest.raises(FileExistsError, match="already exists"):
-        repository.create(definition)
+        repository.create(replace(definition, display_name="Replacement"))
+    assert repository.load("motor_b") == definition
 
-
-def test_object_repository_adds_uncaptured_routine_once(tmp_path):
-    repository = ObjectRepository(tmp_path)
-    definition = InspectionObject(
-        object_id="motor_b",
-        display_name="Motor B",
-    )
-    repository.create(definition)
-    routine = InspectionRoutine(
-        routine_id="magnetic_scan",
-        display_name="Magnetic scan",
-        reference_tag=ReferenceTag(
-            tag_id=24,
-            tag_family="36h11",
-        ),
-    )
+    routine = InspectionRoutine("magnetic_scan", "Magnetic scan", ReferenceTag(24, "36h11"))
     stored = repository.add_routine("motor_b", routine)
     assert stored.get_routine("magnetic_scan") == routine
     assert repository.load("motor_b") == stored
     assert stored.get_routine("magnetic_scan").reference_views == []
     with pytest.raises(FileExistsError, match="already exists"):
-        repository.add_routine("motor_b", routine)
+        repository.add_routine("motor_b", replace(routine, display_name="Replacement"))
+    assert repository.load("motor_b") == stored
 
 
 def test_object_repository_requires_object_before_routine(tmp_path):

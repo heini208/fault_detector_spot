@@ -60,24 +60,8 @@ def application():
     return QApplication.instance() or QApplication([])
 
 
-def test_base_position_dialog_uses_routine_setup_defaults(
-    application,
-    tmp_path,
-):
-    ui = FakeUI(tmp_path)
-    ui.visible_tags = {7: object()}
-    ui.available_frames = ["body", "Tag_7"]
-    controls = FinalizingInspectionControls(ui)
-    state = ProbeSetupState()
-    state.selected_object_id = "motor"
-    state.selected_routine_id = "scan"
-    state.selected_reference_tag_id = 7
-    state.base_body_height_m = -0.12
-    controls._probe_setup_state = state
-
-    assert controls.show_base_position_dialog()
-    popup = controls.base_position_movement_controls
-
+def test_base_position_dialog_uses_routine_setup_defaults(base_position_session):
+    popup = base_position_session.popup
     assert popup.walking_profile_dropdown.currentData() == "precision"
     assert popup.frames_dropdown.currentText() == "Tag_7"
     assert popup.offset_fields["X"].text() == "-1.00"
@@ -86,36 +70,17 @@ def test_base_position_dialog_uses_routine_setup_defaults(
 
 
 @pytest.mark.parametrize("height_cm", [-20, 0, 15])
-def test_base_position_save_includes_selected_height_without_moving(
-    application, tmp_path, height_cm,
-):
-    ui = FakeUI(tmp_path)
-    requests = []
-    operations = []
+def test_base_position_save_includes_selected_height_without_moving(base_position_session, height_cm):
+    session = base_position_session
+    session.popup.body_height_slider.setValue(height_cm)
+    assert session.requests == []
 
-    def submit(intent):
-        requests.append(intent)
-        return "save-position"
+    assert session.controls.handle_save_base_position()
 
-    ui.execute_probe_setup = submit
-    ui.execute_operation = operations.append
-    controls = FinalizingInspectionControls(ui)
-    requests.clear()
-    state = ProbeSetupState()
-    state.selected_object_id = "motor"
-    state.selected_routine_id = "scan"
-    state.base_body_height_m = 0.10
-    controls._probe_setup_state = state
-    assert controls.show_base_position_dialog()
-    controls.base_position_movement_controls.body_height_slider.setValue(height_cm)
-
-    assert requests == []
-    assert controls.handle_save_base_position()
-
-    assert len(requests) == 1
-    assert requests[0].operation == ProbeSetupIntent.OPERATION_SAVE_BASE_POSITION
-    assert requests[0].body_height_m == pytest.approx(height_cm / 100.0)
-    assert operations == []
+    assert len(session.requests) == 1
+    assert session.requests[0].operation == ProbeSetupIntent.OPERATION_SAVE_BASE_POSITION
+    assert session.requests[0].body_height_m == pytest.approx(height_cm / 100.0)
+    assert session.operations == []
 
 
 @pytest.fixture
