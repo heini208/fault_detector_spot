@@ -80,6 +80,8 @@ def test_source_subscribes_once_to_joint_states():
     assert len(node.subscription_calls) == 1
     assert node.subscription_calls[0][1] == ARM_JOINT_STATE_TOPIC
     source.destroy()
+    source.destroy()
+    assert node.destroyed == [node.subscription]
 
 
 def test_source_exposes_complete_arm_state_by_canonical_name():
@@ -159,6 +161,7 @@ def test_extra_non_controlled_arm_and_body_joints_are_ignored():
     "message",
     (
         joint_state(names=ARM_JOINT_NAMES[:-1]),
+        joint_state(names=(*ARM_JOINT_NAMES, "spot/arm_sh0")),
         joint_state(efforts=()),
         joint_state(positions=(0.0,) * 5),
         joint_state(velocities=(0.0,) * 5),
@@ -168,7 +171,7 @@ def test_extra_non_controlled_arm_and_body_joints_are_ignored():
         ),
     ),
 )
-def test_incomplete_or_invalid_latest_message_makes_sample_unavailable(
+def test_invalid_latest_message_clears_sample_until_fresh_valid_state(
     message,
 ):
     clock = ManualClock()
@@ -187,19 +190,16 @@ def test_incomplete_or_invalid_latest_message_makes_sample_unavailable(
     assert source.sample() is None
     assert not source.is_stale()
 
+    clock.now = 0.2
+    node.callback(joint_state(efforts=(1.0,) * 6))
 
-def test_duplicate_required_joint_name_is_rejected():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
+    sample = source.sample()
+    assert sample is not None
+    assert sample.received_at == pytest.approx(0.2)
+    assert all(
+        joint.effort_nm == pytest.approx(1.0)
+        for joint in sample.joints.values()
     )
-    names = (*ARM_JOINT_NAMES, "spot/arm_sh0")
-
-    node.callback(joint_state(names=names))
-
-    assert source.sample() is None
 
 
 def test_sample_becomes_unavailable_when_joint_state_is_stale():
@@ -218,36 +218,3 @@ def test_sample_becomes_unavailable_when_joint_state_is_stale():
 
     assert source.sample() is None
     assert source.is_stale()
-
-
-def test_new_valid_message_replaces_invalid_state():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
-    )
-
-    node.callback(joint_state(efforts=()))
-    assert source.sample() is None
-
-    clock.now = 0.2
-    node.callback(joint_state(efforts=(1.0,) * 6))
-
-    sample = source.sample()
-    assert sample is not None
-    assert sample.received_at == pytest.approx(0.2)
-    assert all(
-        joint.effort_nm == pytest.approx(1.0)
-        for joint in sample.joints.values()
-    )
-
-
-def test_destroy_releases_subscription_once():
-    node = FakeNode()
-    source = ArmJointStateSource(node)
-
-    source.destroy()
-    source.destroy()
-
-    assert node.destroyed == [node.subscription]

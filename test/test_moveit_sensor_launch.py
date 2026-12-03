@@ -176,22 +176,6 @@ def test_sensors_are_scoped_to_original_move_group_without_changing_its_config(
     assert next(iter(documents[0].values()))["ros__parameters"] == {"own_parameter": 1}
 
 
-def test_real_move_group_launch_uses_the_supported_sensor_jaw_slot(launch_parameters):
-    _, original, captured, _, _ = launch_parameters
-    launch = IncludeLaunchDescription(PythonLaunchDescriptionSource(
-        str(original / "launch/move_group.launch.py"),
-    ))
-    expand_configuration(launch, LaunchContext())
-    parameters = next(iter(captured[0][2][0].values()))["ros__parameters"]
-    description = parameters["robot_description"]
-
-    validate_sensor_head_model(description)
-    stock = stock_head_attachment(description)
-
-    assert stock.link_name == "sensor_head_slot"
-    assert len(stock.object.meshes) == 3
-
-
 def test_collision_viewer_receives_paired_moveit_descriptions_away_from_driver(launch_parameters):
     _, original, captured, _, _ = launch_parameters
     launch = IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -215,6 +199,9 @@ def test_collision_viewer_receives_paired_moveit_descriptions_away_from_driver(l
         assert name + suffix not in parameters  # GetParameters clients keep the usual keys.
     assert parameters["robot_description_kinematics.arm.kinematics_solver"]
     validate_sensor_head_model(parameters["robot_description"])
+    stock = stock_head_attachment(parameters["robot_description"])
+    assert stock.link_name == "sensor_head_slot"
+    assert len(stock.object.meshes) == 3
 
 
 def test_standalone_demo_keeps_stock_jaw_collision_geometry_in_every_node(launch_parameters):

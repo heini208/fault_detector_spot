@@ -147,32 +147,19 @@ def terminal_status(request_id):
     )
 
 
-def test_idle_bt_crash_does_not_create_shutdown_work_or_latch_on_restart(tmp_path):
+@pytest.mark.parametrize("work", ["idle", "running", "completed"])
+def test_bt_restart_starts_fresh_and_archives_original_execution_state(tmp_path, work):
     store = StopUnconfirmedStore(root=tmp_path)
     subscriber = owner(store)
     assert query(subscriber).accepting_commands
     assert not session_has_work(store)
-
-    retire_session(store)
-    restarted = owner(StopUnconfirmedStore(root=tmp_path))
-
-    snapshot = query(restarted)
-    assert snapshot.accepting_commands
-    assert not snapshot.status.software_stop_latched
-    assert snapshot.unresolved_request_ids == []
-    assert not restarted.pending_msgs and not restarted.blackboard.command_buffer
-
-
-@pytest.mark.parametrize("completed", [False, True])
-def test_bt_restart_starts_fresh_and_archives_original_execution_state(tmp_path, completed):
-    store = StopUnconfirmedStore(root=tmp_path)
-    subscriber = owner(store)
-    request = semantic_request(CommandID.READY_ARM, "operator")
-    subscriber.append_request_to_buffer(wire(request, subscriber))
-    assert session_has_work(store)
-    if completed:
-        subscriber.status_ledger.record(terminal_status(request.request_id))
-        assert not session_has_work(store)
+    if work != "idle":
+        request = semantic_request(CommandID.READY_ARM, "operator")
+        subscriber.append_request_to_buffer(wire(request, subscriber))
+        assert session_has_work(store)
+        if work == "completed":
+            subscriber.status_ledger.record(terminal_status(request.request_id))
+            assert not session_has_work(store)
 
     retire_session(store)
     restarted = owner(StopUnconfirmedStore(root=tmp_path))
@@ -183,7 +170,7 @@ def test_bt_restart_starts_fresh_and_archives_original_execution_state(tmp_path,
     assert not snapshot.unresolved_request_ids
     assert not restarted.pending_msgs and not restarted.blackboard.command_buffer
     archive = next((tmp_path / "history").glob("*/bt_runner.active"))
-    assert json.loads(archive.read_text())["unresolved_work"] is (not completed)
+    assert json.loads(archive.read_text())["unresolved_work"] is (work == "running")
 
 
 def test_failed_durable_admission_never_buffers_or_runs_command(tmp_path):

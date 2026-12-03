@@ -4,6 +4,8 @@ from threading import Event, RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from rclpy.node import Node
 from rclpy.task import Future
 from fault_detector_msgs.msg import ApplicationCommandState
@@ -216,17 +218,22 @@ def test_missing_owner_reply_and_terminal_result_report_individual_resources(mon
     assert not node.shutdown(executor).confirmed
 
 
-def test_cleanup_error_does_not_skip_independent_cleanup_and_is_retryable(monkeypatch):
+@pytest.mark.parametrize("failed_owner", ["probe_reference_capture_api", "probe_setup_motion_api"])
+def test_cleanup_retries_only_failed_owner_and_retains_session_until_success(monkeypatch, failed_owner):
     node, executor = make_node(monkeypatch)
     node.command_controller.shutdown_status.return_value = (True, 'Idle')
-    node.probe_reference_capture_api.close.side_effect = [RuntimeError('capture cleanup failed'), None]
+    failed = getattr(node, failed_owner)
+    failed.close.side_effect = [RuntimeError('owner cleanup failed'), None]
     report = node.shutdown(executor)
     assert report.confirmed
-    assert 'probe_reference_capture_api' in report.cleanup_errors
+    assert failed_owner in report.cleanup_errors
+    assert 'confirm shutdown persistence' in report.cleanup_errors
+    node._shutdown_store.confirm_session.assert_not_called()
     node.navigation_setup_state.close.assert_called_once()
     executor.shutdown.assert_called_once()
     assert not node.shutdown(executor).cleanup_errors
-    assert node.probe_reference_capture_api.close.call_count == 2
+    assert failed.close.call_count == 2
+    node._shutdown_store.confirm_session.assert_called_once_with()
     node.navigation_setup_state.close.assert_called_once()
 
 
@@ -345,19 +352,6 @@ def test_capture_owner_cleanup_failure_still_releases_action_transport():
     api.close()
     api._action_server.destroy.assert_called_once()
     assert api.capture_coordinator.close.call_count == 2
-
-
-def test_shutdown_session_marker_clears_only_after_all_cleanup_succeeds(monkeypatch):
-    node, executor = make_node(monkeypatch)
-    node.command_controller.shutdown_status.return_value = (True, 'Idle')
-    node.probe_setup_motion_api.close.side_effect = [RuntimeError('action cleanup failed'), None]
-    report = node.shutdown(executor)
-    assert report.confirmed
-    node._shutdown_store.confirm_session.assert_not_called()
-    assert 'confirm shutdown persistence' in report.cleanup_errors
-    report = node.shutdown(executor)
-    assert not report.cleanup_errors
-    node._shutdown_store.confirm_session.assert_called_once_with()
 
 
 def test_stop_unconfirmed_retains_startup_session_marker_even_if_report_write_fails(monkeypatch):

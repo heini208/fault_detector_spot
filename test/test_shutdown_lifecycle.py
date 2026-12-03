@@ -4,7 +4,7 @@ import inspect
 import time
 from concurrent.futures import Future
 from pathlib import Path
-from threading import Event, RLock
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -12,61 +12,29 @@ import pytest
 from action_msgs.msg import GoalStatus
 
 from fault_detector_spot.application.behaviour_tree import runner
-from fault_detector_spot.mapping.runtime.rtabmap_runtime_manager import RtabmapRuntimeManager
-from fault_detector_spot.mapping.runtime.mapping_safety_monitor import MappingSafetyMonitor
 from fault_detector_spot.shared.ros.shutdown_coordinator import ShutdownCoordinator
+from test_runtime_managers import runtime
 
 
 ROOT = Path(__file__).parents[1]
 
 
-class _Executor:
-    """Record executor shutdown requests."""
+def test_idle_runtime_close_is_immediate_and_idempotent(runtime, monkeypatch):
+    manager, launches, stops = runtime
+    shutdown = Mock(wraps=manager._runtime_executor.shutdown)
+    nav2_close = Mock(wraps=manager.nav2_runtime.close)
+    visualization_close = Mock(wraps=manager.visualization_runtime.close)
+    monkeypatch.setattr(manager._runtime_executor, "shutdown", shutdown)
+    monkeypatch.setattr(manager.nav2_runtime, "close", nav2_close)
+    monkeypatch.setattr(manager.visualization_runtime, "close", visualization_close)
 
-    def __init__(self):
-        self.shutdown_calls = 0
+    assert manager.close()
+    assert manager.close()
 
-    def shutdown(self, **kwargs):
-        assert kwargs == {'wait': True, 'cancel_futures': True}
-        self.shutdown_calls += 1
-
-
-class _Nav2RuntimeManager:
-    """Record Nav2 stop requests."""
-
-    def __init__(self):
-        self.stop_calls = 0
-
-    def stop(self):
-        self.stop_calls += 1
-        return True
-
-    def close(self):
-        return self.stop()
-
-
-def test_idle_runtime_close_is_immediate_and_idempotent():
-    helper = RtabmapRuntimeManager.__new__(RtabmapRuntimeManager)
-    helper.bb = SimpleNamespace(slam_launch_process=None)
-    helper.launch_file = "lidar_rtab_mapping_launch.py"
-    helper.nav2_runtime = _Nav2RuntimeManager()
-    helper.visualization_runtime = Mock()
-    helper._runtime_lock = RLock()
-    helper._process_lock = RLock()
-    helper._runtime_executor = _Executor()
-    helper._runtime_future = None
-    helper._runtime_operation = ''
-    helper._closing = False
-    helper._executor_closed = False
-    helper._closed = False
-    helper._status_timer = None
-    helper._safety = MappingSafetyMonitor(Mock(), helper)
-
-    assert helper.close()
-    assert helper.close()
-    assert helper._runtime_executor.shutdown_calls == 1
-    assert helper.nav2_runtime.stop_calls == 1
-    helper.visualization_runtime.close.assert_called_once_with()
+    shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+    nav2_close.assert_called_once_with()
+    visualization_close.assert_called_once_with()
+    assert launches == stops == []
 
 
 def test_runner_preserves_ros_context_for_ordered_shutdown():
