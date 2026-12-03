@@ -1,10 +1,10 @@
 """Offline tests for measured base arrival and settling."""
 
-from test_base_movement_executor import ReadyHeight
-
 import math
 
 import pytest
+from test_base_goal_corrections import make_movement
+from fault_detector_spot.navigation.base_movement_executor import BaseMovementOutcome
 
 from fault_detector_spot.navigation.base_goal_verifier import (
     BaseGoalVerifier, BaseGoalVerificationConfig,
@@ -90,77 +90,14 @@ def test_invalid_tolerance_rejected(value):
         BaseGoalVerificationConfig(position_tolerance_m=value)
 
 
-def test_executor_verifies_actual_goal_and_cancellation_during_settling():
-    from types import SimpleNamespace
-    from geometry_msgs.msg import PoseStamped, TransformStamped
-    from fault_detector_spot.navigation.base_motion_planner import (
-        BaseMovementPlan,
-    )
-    from fault_detector_spot.navigation.base_movement_executor import (
-        BaseMovementExecutor, BaseMovementOutcome,
-    )
-    from fault_detector_spot.navigation.posture_state_source import PostureState
-    from test_base_movement_executor import (
-        ManualClock, ManualFuture, FakeActionClient, FakeGoalHandle,
-        FakePostureStateSource,
-    )
-
-    clock = ManualClock()
-    send, result = ManualFuture(), ManualFuture()
-    transform = TransformStamped()
-    transform.header.stamp.sec = 10
-    transform.transform.rotation.w = 1.0
-    transform.transform.translation.x = 1.0
-    executor = BaseMovementExecutor(
-        height_readiness=ReadyHeight(),
-        tf_listener=SimpleNamespace(lookup_a_tform_b=lambda *a, **k: transform),
-        action_client=FakeActionClient(send),
-        posture_state_source=FakePostureStateSource(PostureState.STANDING),
-        monotonic_clock=clock,
-        ros_time_sec=lambda: 10 + clock.now,
-    )
-    target = PoseStamped()
-    target.header.frame_id = "odom"
-    target.pose.orientation.w = 1.0
-    target.pose.position.x = 1.0
-    profile = executor.walking_profiles.for_move()
-    plan = BaseMovementPlan(target, 0.1, profile)
-    executor.motion_planner.resolve_relative = lambda _: plan
-
-    executor.relative(object())
-    handle = FakeGoalHandle(result)
-    send.set_result(handle)
-    executor.poll()
-    result.set_result(SimpleNamespace(result=SimpleNamespace(success=True)))
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
-    assert executor.active
-    stand_send, stand_result = ManualFuture(), ManualFuture()
-    executor.action_client.send_future = stand_send
-    clock.now = 0.6
-    transform.header.stamp.nanosec = 600_000_000
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
-    stand_send.set_result(FakeGoalHandle(stand_result))
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
-    stand_result.set_result(SimpleNamespace(result=SimpleNamespace(success=True)))
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
-    clock.now = 0.7
-    transform.header.stamp.nanosec = 700_000_000
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
-    clock.now = 1.3
-    transform.header.stamp.sec = 11
-    transform.header.stamp.nanosec = 300_000_000
-    assert executor.poll().outcome is BaseMovementOutcome.SUCCESS
-    assert not executor.active
-
-    executor.action_client.send_future = send
-    executor.motion_planner.resolve_relative = lambda _: plan
-    executor.relative(object())
-    executor.poll()
-    assert executor.poll().outcome is BaseMovementOutcome.RUNNING
+def test_cancel_during_measured_settling_releases_without_cancelling_completed_action():
+    executor, client, _, _, complete = make_movement()
+    assert complete(1.0).outcome is BaseMovementOutcome.RUNNING
+    assert executor.active and executor._goal_verifier is not None
     executor.cancel()
-    assert not executor.active
-    assert executor._goal_verifier is None
-    assert handle.cancel_calls == 0
+    assert not executor.active and executor._goal_verifier is None
+    assert client.handles[-1].cancel_calls == 0
+    assert len(client.goals) == 1
 
 
 def test_late_sample_cannot_succeed_after_deadline():

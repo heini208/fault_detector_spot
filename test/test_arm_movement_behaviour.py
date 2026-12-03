@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from py_trees.common import Status
 
 from fault_detector_spot.manipulation.arm_movement_executor import (
@@ -18,9 +19,9 @@ from fault_detector_spot.manipulation.behaviours.stow_arm_behaviour import (
 
 class FakeExecutor:
 
-    def __init__(self, start_update, poll_update):
-        self.start_update = start_update
-        self.poll_update = poll_update
+    def __init__(self, start_update=None, poll_update=None):
+        self.start_update = start_update or ArmMovementUpdate(ArmMovementOutcome.RUNNING, "Goal sent")
+        self.poll_update = poll_update or ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Arm ready")
         self.prepare_calls = 0
         self.stow_calls = 0
         self.poll_calls = 0
@@ -70,67 +71,27 @@ def test_arm_action_copies_request_correlation_without_relabeling_active_motion(
     assert len(contexts) == 1
 
 
-def test_ready_action_only_starts_prepare_then_polls():
-    executor = FakeExecutor(
-        ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "Goal sent",
-        ),
-        ArmMovementUpdate(
-            ArmMovementOutcome.SUCCESS,
-            "Arm deployed",
-        ),
-    )
-    action = ReadyArmBehaviour(robot_command_resources=object())
+@pytest.mark.parametrize("behaviour,operation", [
+    (ReadyArmBehaviour, "prepare"), (StowArmBehaviour, "stow"),
+])
+def test_arm_action_starts_once_then_polls(behaviour, operation):
+    executor = FakeExecutor()
+    action = behaviour(robot_command_resources=object())
     action.executor = executor
-    action.blackboard = blackboard("ready-request")
+    action.blackboard = blackboard("arm-request")
 
     action.initialise()
     assert action.update() is Status.RUNNING
-    assert executor.prepare_calls == 1
+    assert getattr(executor, operation + "_calls") == 1
     assert executor.poll_calls == 0
-
     assert action.update() is Status.SUCCESS
-    assert executor.prepare_calls == 1
+    assert getattr(executor, operation + "_calls") == 1
     assert executor.poll_calls == 1
-
-
-def test_stow_action_only_starts_stow_then_polls():
-    executor = FakeExecutor(
-        ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "Goal sent",
-        ),
-        ArmMovementUpdate(
-            ArmMovementOutcome.SUCCESS,
-            "Arm stowed",
-        ),
-    )
-    action = StowArmBehaviour(robot_command_resources=object())
-    action.executor = executor
-    action.blackboard = blackboard("stow-request")
-
-    action.initialise()
-    assert action.update() is Status.RUNNING
-    assert executor.stow_calls == 1
-    assert executor.poll_calls == 0
-
-    assert action.update() is Status.SUCCESS
-    assert executor.stow_calls == 1
-    assert executor.poll_calls == 1
+    assert executor.prepare_calls + executor.stow_calls == 1
 
 
 def test_common_movement_behaviour_cancels_executor_when_invalidated():
-    executor = FakeExecutor(
-        ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "Goal sent",
-        ),
-        ArmMovementUpdate(
-            ArmMovementOutcome.RUNNING,
-            "Moving",
-        ),
-    )
+    executor = FakeExecutor()
     action = ReadyArmBehaviour(robot_command_resources=object())
     action.executor = executor
     action.blackboard = blackboard("ready-cancel")
@@ -147,10 +108,6 @@ def test_common_movement_behaviour_preserves_correlated_failure_detail():
         ArmMovementUpdate(
             ArmMovementOutcome.ARM_STATE_STALE,
             "Fresh manipulator stow state was unavailable for 2.0 s",
-        ),
-        ArmMovementUpdate(
-            ArmMovementOutcome.SUCCESS,
-            "unused",
         ),
     )
     action = StowArmBehaviour(robot_command_resources=object())

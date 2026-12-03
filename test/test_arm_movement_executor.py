@@ -290,6 +290,14 @@ def transform(parent, child, x=0.0, y=0.0, z=0.0, yaw=0.0):
     return result
 
 
+def target_pose(frame="body", *, x=0.0):
+    target = PoseStamped()
+    target.header.frame_id = frame
+    target.pose.position.x = x
+    target.pose.orientation.w = 1.0
+    return target
+
+
 def capture_builder(monkeypatch):
     captured = {}
 
@@ -351,11 +359,26 @@ def executor_with_client(transformer, **kwargs):
     return executor, client
 
 
-def test_relative_uses_current_and_absolute_goal_for_speed(monkeypatch):
-    relative = PoseStamped()
-    relative.header.frame_id = "hand"
-    relative.pose.position.x = 0.10
-    relative.pose.orientation.w = 1.0
+def motion_rig(monkeypatch, *, target_x=0.0, **options):
+    """A deployed arm with controllable action, stop and clock boundaries."""
+    clock = ManualClock()
+    stop = FakeArmStopServiceClient()
+    executor, client = executor_with_client(
+        FakeTransformer({("body", "hand"): transform("body", "hand")}),
+        monotonic_clock=clock, arm_stop_service_client=stop, **options,
+    )
+    return SimpleNamespace(
+        executor=executor, client=client, clock=clock, stop=stop,
+        handle=FakeGoalHandle(), target=target_pose(x=target_x),
+        built=capture_builder(monkeypatch),
+    )
+
+
+@pytest.mark.parametrize("speed,duration", [
+    (None, 1.0), (ArmMotionSpeed(0.05, 0.25), 2.0),
+], ids=["default-speed", "slower-override"])
+def test_relative_uses_current_and_absolute_goal_for_speed(monkeypatch, speed, duration):
+    relative = target_pose("hand", x=0.10)
 
     current_transform = transform(
         executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
@@ -374,7 +397,7 @@ def test_relative_uses_current_and_absolute_goal_for_speed(monkeypatch):
     captured = capture_builder(monkeypatch)
     executor, client = executor_with_client(transformer)
 
-    update = executor.relative(command)
+    update = executor.relative(command, speed=speed)
 
     assert update.outcome is ArmMovementOutcome.RUNNING
     assert command.calls == [transformer]
@@ -391,49 +414,12 @@ def test_relative_uses_current_and_absolute_goal_for_speed(monkeypatch):
     args = captured["args"]
     assert args[0] == pytest.approx(1.10)
     assert args[7] == "odom"
-    assert args[8] == pytest.approx(1.0)
+    assert args[8] == pytest.approx(duration)
 
 
-def test_relative_speed_override_uses_same_current_to_goal_path(
-    monkeypatch,
-):
-    relative = PoseStamped()
-    relative.header.frame_id = "hand"
-    relative.pose.position.x = 0.10
-    relative.pose.orientation.w = 1.0
-
-    current_transform = transform(
-        executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-        "hand",
-        x=1.0,
-    )
-    transformer = FakeTransformer({
-        (
-            executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-            "hand",
-        ): current_transform,
-    })
-    transformer.transforms[("odom", "flat_body")] = transform("odom", "flat_body")
-    transformer.transforms[("odom", "hand")] = transform("odom", "hand", x=1.0)
-    captured = capture_builder(monkeypatch)
-    executor, _ = executor_with_client(transformer)
-
-    executor.relative(
-        FakeRelativeCommand(relative),
-        speed=ArmMotionSpeed(
-            linear_speed_mps=0.05,
-            angular_speed_rad_s=0.25,
-        ),
-    )
-
-    assert captured["args"][8] == pytest.approx(2.0)
-
-
-def test_absolute_hand_pose_uses_current_to_goal_for_speed(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.position.x = 0.4
-    target.pose.orientation.w = 1.0
+@pytest.mark.parametrize("entrypoint", ["pose", "probe_pose"])
+def test_absolute_hand_pose_uses_current_to_goal_for_speed(monkeypatch, entrypoint):
+    target = target_pose(x=0.4)
 
     current = transform(
         "body",
@@ -446,8 +432,12 @@ def test_absolute_hand_pose_uses_current_to_goal_for_speed(monkeypatch):
     captured = capture_builder(monkeypatch)
     executor, _ = executor_with_client(transformer)
 
-    executor.pose(target)
+    if entrypoint == "probe_pose":
+        executor.probe_pose(target, "hand")
+    else:
+        executor.pose(target)
 
+    assert transformer.calls == [("body", "hand", 0.0)]
     assert captured["args"][0] == pytest.approx(0.4)
     assert captured["args"][8] == pytest.approx(2.0)
 
@@ -469,10 +459,7 @@ def test_probe_pose_uses_probe_current_to_goal_for_speed(monkeypatch):
         ("hand", probe_frame): hand_to_probe,
     })
 
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.position.x = 0.7
-    target.pose.orientation.w = 1.0
+    target = target_pose(x=0.7)
 
     captured = capture_builder(monkeypatch)
     executor, _ = executor_with_client(transformer)
@@ -485,14 +472,9 @@ def test_probe_pose_uses_probe_current_to_goal_for_speed(monkeypatch):
 
 @pytest.mark.parametrize("speed_scale", [1.0, .25])
 def test_tag_probe_forwards_speed_to_probe_motion(monkeypatch, speed_scale):
-    tag_pose = PoseStamped()
-    tag_pose.header.frame_id = "body"
-    tag_pose.pose.orientation.w = 1.0
+    tag_pose = target_pose()
 
-    probe_target = PoseStamped()
-    probe_target.header.frame_id = "body"
-    probe_target.pose.position.x = 0.8
-    probe_target.pose.orientation.w = 1.0
+    probe_target = target_pose(x=0.8)
 
     probe_frame = "hall_probe_probe"
     current_probe = transform(
@@ -565,10 +547,7 @@ def test_probe_relative_reuses_current_probe_transform(monkeypatch):
         ("hand", probe_frame): hand_to_probe,
     })
 
-    offset = PoseStamped()
-    offset.header.frame_id = probe_frame
-    offset.pose.position.x = 0.10
-    offset.pose.orientation.w = 1.0
+    offset = target_pose(probe_frame, x=0.10)
 
     captured = capture_builder(monkeypatch)
     executor, _ = executor_with_client(transformer)
@@ -590,39 +569,12 @@ def test_probe_relative_reuses_current_probe_transform(monkeypatch):
     assert captured["args"][8] == pytest.approx(1.0)
 
 
-def test_bare_hand_probe_pose_uses_hand_speed_path(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.position.x = 0.4
-    target.pose.orientation.w = 1.0
-
-    current = transform(
-        "body",
-        "hand",
-        x=0.2,
-    )
-    transformer = FakeTransformer({
-        ("body", "hand"): current,
-    })
-    captured = capture_builder(monkeypatch)
-    executor, _ = executor_with_client(transformer)
-
-    executor.probe_pose(target, "hand")
-
-    assert transformer.calls == [
-        ("body", "hand", 0.0),
-    ]
-    assert captured["args"][8] == pytest.approx(2.0)
-
-
 def test_tag_probe_rejects_unusable_tag_as_typed_failure():
     executor, client = executor_with_client(
         FakeTransformer(),
         tag_state_source=FakeTagStateSource({}),
     )
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
+    target = target_pose()
 
     update = executor.tag_probe(
         FakeTagCommand(7, "hand", target)
@@ -636,322 +588,157 @@ def test_tag_probe_rejects_unusable_tag_as_typed_failure():
 def test_public_movement_methods_do_not_accept_duration():
     executor, _ = executor_with_client(FakeTransformer())
 
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
+    target = target_pose()
 
     with pytest.raises(TypeError):
         executor.pose(target, duration_sec=2.0)
 
 
-def test_executor_owns_goal_acceptance_and_success_result(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
-
-    send_future = ManualFuture()
-    result_future = ManualFuture()
-    handle = FakeGoalHandle(result_future=result_future)
-    client = FakeActionClient(send_future=send_future)
-    stop_client = FakeArmStopServiceClient()
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-        arm_stop_service_client=stop_client,
-    )
-
-    assert executor.pose(target).outcome is ArmMovementOutcome.RUNNING
-    send_future.set_result(handle)
+def test_executor_owns_goal_acceptance_completion_and_excludes_overlap(monkeypatch):
+    arm = motion_rig(monkeypatch)
+    executor = arm.executor
+    assert executor.pose(arm.target).outcome is ArmMovementOutcome.RUNNING
+    assert executor.pose(arm.target).outcome is ArmMovementOutcome.BUSY
+    assert len(arm.client.sent_goals) == 1
+    arm.client.send_future.set_result(arm.handle)
 
     accepted = executor.poll()
     assert accepted.outcome is ArmMovementOutcome.RUNNING
     assert accepted.detail == "Goal accepted"
-
-    result_future.set_result(
-        SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        )
-    )
+    arm.handle.result_future.set_result(SimpleNamespace(result=SimpleNamespace(success=True)))
     completed = executor.poll()
 
-    assert stop_client.requests == []
-    assert handle.cancel_count == 0
-
+    assert arm.stop.requests == []
+    assert arm.handle.cancel_count == 0
     assert completed.outcome is ArmMovementOutcome.SUCCESS
     assert not executor.active
 
 
 def test_executor_reports_goal_rejection(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
-
-    send_future = ManualFuture()
-    client = FakeActionClient(send_future=send_future)
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-    )
-
-    executor.pose(target)
-    send_future.set_result(
-        FakeGoalHandle(accepted=False)
-    )
-    update = executor.poll()
-
-    assert update.outcome is ArmMovementOutcome.GOAL_REJECTED
-    assert not executor.active
+    arm = motion_rig(monkeypatch)
+    arm.executor.pose(arm.target)
+    arm.client.send_future.set_result(FakeGoalHandle(accepted=False))
+    assert arm.executor.poll().outcome is ArmMovementOutcome.GOAL_REJECTED
+    assert not arm.executor.active
 
 
-def test_goal_response_timeout_cancels_goal_if_accepted_late(
-    monkeypatch,
-):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
-
-    clock = ManualClock()
-    send_future = ManualFuture()
-    client = FakeActionClient(send_future=send_future)
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-        monotonic_clock=clock,
-        goal_response_timeout_sec=2.0,
-    )
-
-    executor.pose(target)
-    clock.now = 2.0
-    update = executor.poll()
-
-    assert (
-        update.outcome
-        is ArmMovementOutcome.GOAL_RESPONSE_TIMEOUT
-    )
-    handle = FakeGoalHandle()
-    send_future.set_result(handle)
-    assert handle.cancel_count == 1
-    handle.result_future.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
-    assert not executor.active
-    assert not executor.execution_idle  # Late action termination is not physical stop proof.
+def test_goal_response_timeout_cancels_goal_if_accepted_late(monkeypatch):
+    arm = motion_rig(monkeypatch, goal_response_timeout_sec=2.0)
+    arm.executor.pose(arm.target)
+    arm.clock.now = 2.0
+    assert arm.executor.poll().outcome is ArmMovementOutcome.GOAL_RESPONSE_TIMEOUT
+    arm.client.send_future.set_result(arm.handle)
+    assert arm.handle.cancel_count == 1
+    arm.handle.result_future.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
+    assert not arm.executor.active
+    assert not arm.executor.execution_idle  # Action termination is not physical stop proof.
 
 
 @pytest.mark.parametrize("operation", [
     "probe", "pose", "ready_probe", "prepare", "stow",
     "close_gripper", "toggle_gripper",
 ])
-def test_new_motion_requires_late_goal_termination_and_fresh_stop(
-    monkeypatch, operation,
-):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
-    clock = ManualClock()
-    stop_client = FakeArmStopServiceClient()
-    sent = ManualFuture()
-    executor, client = executor_with_client(
-        transformer, action_client=FakeActionClient(send_future=sent),
-        arm_stop_service_client=stop_client, monotonic_clock=clock,
-        goal_response_timeout_sec=2.0,
-    )
-
-    assert executor.probe(
-        target, executor_module.BARE_HAND_MOTION_ID,
-    ).outcome is ArmMovementOutcome.RUNNING
-    clock.now = 2.0
+def test_new_motion_requires_late_goal_termination_and_fresh_stop(monkeypatch, operation):
+    arm = motion_rig(monkeypatch, goal_response_timeout_sec=2.0)
+    executor = arm.executor
+    assert executor.probe(arm.target, "hand").outcome is ArmMovementOutcome.RUNNING
+    arm.clock.now = 2.0
     assert executor.poll().outcome is ArmMovementOutcome.GOAL_RESPONSE_TIMEOUT
     assert not executor.active
 
     def attempt_new_motion():
         if operation == "probe":
-            return executor.probe(target, executor_module.BARE_HAND_MOTION_ID)
+            return executor.probe(arm.target, "hand")
         if operation == "pose":
-            return executor.pose(target)
+            return executor.pose(arm.target)
         if operation == "ready_probe":
-            return executor.ready_probe(
-                lambda: executor.probe(target, executor_module.BARE_HAND_MOTION_ID),
-            )
+            return executor.ready_probe(lambda: executor.probe(arm.target, "hand"))
         return getattr(executor, operation)()
 
     assert attempt_new_motion().outcome is ArmMovementOutcome.STOP_UNCONFIRMED
     assert executor.confirm_stop().outcome is ArmMovementOutcome.STOP_UNCONFIRMED
-    assert stop_client.requests == []
-    handle = FakeGoalHandle()
-    sent.set_result(handle)
-    assert handle.cancel_count == 1
+    assert arm.stop.requests == []
+    arm.client.send_future.set_result(arm.handle)
+    assert arm.handle.cancel_count == 1
     assert attempt_new_motion().outcome is ArmMovementOutcome.STOP_UNCONFIRMED
-    handle.result_future.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
+    arm.handle.result_future.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
     assert executor.goals_settled()
     assert attempt_new_motion().outcome is ArmMovementOutcome.STOP_UNCONFIRMED
-    assert len(client.sent_goals) == 1
+    assert len(arm.client.sent_goals) == 1
 
     assert executor.confirm_stop().outcome is ArmMovementOutcome.RUNNING
-    stop_client.future.set_result(SimpleNamespace(success=True))
+    arm.stop.future.set_result(SimpleNamespace(success=True))
     assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-    assert confirm_physical_stop(executor, clock, 2.1).outcome is ArmMovementOutcome.SUCCESS
+    assert confirm_physical_stop(executor, arm.clock, 2.1).outcome is ArmMovementOutcome.SUCCESS
     assert executor.execution_idle
-
-    client.send_future = ManualFuture()
-    assert executor.probe(
-        target, executor_module.BARE_HAND_MOTION_ID,
-    ).outcome is ArmMovementOutcome.RUNNING
-    assert len(client.sent_goals) == 2
+    arm.client.send_future = ManualFuture()
+    assert executor.probe(arm.target, "hand").outcome is ArmMovementOutcome.RUNNING
+    assert len(arm.client.sent_goals) == 2
 
 
-@pytest.mark.parametrize("duration_sec", [30.0, 50.0])
-@pytest.mark.parametrize("complete", [True, False])
-def test_slow_cartesian_motion_uses_duration_then_completion_margin(
-    monkeypatch, duration_sec, complete,
+@pytest.mark.parametrize("duration_sec,timeout_sec,margin_sec,complete", [
+    pytest.param(30.0, 30.0, 15.0, True, id="30s-completes"),
+    pytest.param(50.0, 30.0, 15.0, True, id="50s-completes"),
+    pytest.param(30.0, 30.0, 15.0, False, id="30s-times-out"),
+    pytest.param(50.0, 30.0, 15.0, False, id="50s-times-out"),
+    pytest.param(0.5, 3.0, 1.0, False, id="configured-timeout"),
+])
+def test_cartesian_motion_waits_for_duration_then_completion_margin(
+    monkeypatch, duration_sec, timeout_sec, margin_sec, complete,
 ):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.position.x = duration_sec * 0.005
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    captured = capture_builder(monkeypatch)
-    clock = ManualClock()
-    handle = FakeGoalHandle()
-    client = FakeActionClient()
-    stop_client = FakeArmStopServiceClient()
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-        arm_stop_service_client=stop_client,
-        monotonic_clock=clock,
-    )
-
-    started = executor.pose(target, speed=ArmMotionSpeed(0.005, 0.5))
-    assert started.outcome is ArmMovementOutcome.RUNNING
-    assert captured["args"][-1] == pytest.approx(duration_sec)
-    assert executor.result_timeout_sec == pytest.approx(duration_sec + 15.0)
-    client.send_future.set_result(handle)
+    arm = motion_rig(monkeypatch, target_x=duration_sec * 0.005,
+                     result_timeout_sec=timeout_sec, moveit_result_timeout_margin_sec=margin_sec)
+    executor = arm.executor
+    deadline = max(timeout_sec, duration_sec + margin_sec)
+    assert executor.pose(arm.target, speed=ArmMotionSpeed(0.005, 0.5)).outcome is ArmMovementOutcome.RUNNING
+    assert arm.built["args"][-1] == pytest.approx(duration_sec)
+    assert executor.result_timeout_sec == pytest.approx(deadline)
+    arm.client.send_future.set_result(arm.handle)
     assert executor.poll().outcome is ArmMovementOutcome.RUNNING
 
     def poll_at(seconds):
-        clock.now = seconds
-        # Deliver fresh force evidence just as the live guard monitor does.
-        executor.guarded_probe_execution.observe_force_sample(
-            executor.arm_state_source.hand_force_sample()
-        )
+        arm.clock.now = seconds
+        executor.guarded_probe_execution.observe_force_sample(executor.arm_state_source.hand_force_sample())
         return executor.poll()
 
-    assert poll_at(30.0).outcome is ArmMovementOutcome.RUNNING
+    assert poll_at(min(30.0, duration_sec)).outcome is ArmMovementOutcome.RUNNING
     assert poll_at(duration_sec + 0.5).outcome is ArmMovementOutcome.RUNNING
-    assert handle.cancel_count == 0
-    assert stop_client.requests == []
-
+    assert arm.handle.cancel_count == 0
+    assert arm.stop.requests == []
     if complete:
-        handle.result_future.set_result(SimpleNamespace(
-            result=SimpleNamespace(success=True)
-        ))
+        arm.handle.result_future.set_result(SimpleNamespace(result=SimpleNamespace(success=True)))
         assert executor.poll().outcome is ArmMovementOutcome.SUCCESS
-        assert handle.cancel_count == 0
-        assert stop_client.requests == []
+        assert arm.handle.cancel_count == 0
+        assert arm.stop.requests == []
     else:
-        assert poll_at(duration_sec + 14.9).outcome is ArmMovementOutcome.RUNNING
-        assert handle.cancel_count == 0
-        assert poll_at(duration_sec + 15.0).outcome is ArmMovementOutcome.RUNNING
-        assert handle.cancel_count == 1
-        assert len(stop_client.requests) == 1
-        stop_client.future.set_result(SimpleNamespace(success=True))
+        assert poll_at(deadline - 0.1).outcome is ArmMovementOutcome.RUNNING
+        assert arm.handle.cancel_count == 0
+        assert poll_at(deadline).outcome is ArmMovementOutcome.RUNNING
+        assert arm.handle.cancel_count == 1
+        assert len(arm.stop.requests) == 1
         assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-        stopped = confirm_physical_stop(executor, clock, duration_sec + 15.1)
-        assert stopped.outcome is ArmMovementOutcome.RESULT_TIMEOUT
-
+        arm.stop.future.set_result(SimpleNamespace(success=True))
+        assert executor.poll().outcome is ArmMovementOutcome.RUNNING
+        assert confirm_physical_stop(executor, arm.clock, deadline + 0.1).outcome is ArmMovementOutcome.RESULT_TIMEOUT
+        assert arm.handle.cancel_count == 1
     assert not executor.active
-    assert executor.result_timeout_sec == 30.0
+    assert executor.result_timeout_sec == timeout_sec
 
 
-def test_result_timeout_requests_goal_cancellation(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
 
-    clock = ManualClock()
-    send_future = ManualFuture()
-    result_future = ManualFuture()
-    handle = FakeGoalHandle(result_future=result_future)
-    client = FakeActionClient(send_future=send_future)
-    stop_client = FakeArmStopServiceClient()
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-        arm_stop_service_client=stop_client,
-        monotonic_clock=clock,
-        result_timeout_sec=3.0,
-        moveit_result_timeout_margin_sec=1.0,
-    )
-
-    executor.pose(target)
-    send_future.set_result(handle)
-    assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-
-    clock.now = 3.0
-    assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-    assert handle.cancel_count == 1
-    assert len(stop_client.requests) == 1
-    assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-    stop_client.future.set_result(SimpleNamespace(success=True))
-    assert executor.poll().outcome is ArmMovementOutcome.RUNNING
-    update = confirm_physical_stop(executor, clock, 3.1)
-
-    assert update.outcome is ArmMovementOutcome.RESULT_TIMEOUT
-    assert handle.cancel_count == 1
-    assert not executor.active
 
 
 @pytest.mark.parametrize("poll_acceptance", [False, True])
 def test_explicit_cancel_requests_goal_cancellation(monkeypatch, poll_acceptance):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
-
-    send_future = ManualFuture()
-    result_future = ManualFuture()
-    handle = FakeGoalHandle(result_future=result_future)
-    client = FakeActionClient(send_future=send_future)
-    executor, _ = executor_with_client(
-        transformer,
-        action_client=client,
-    )
-
-    executor.pose(target)
-    send_future.set_result(handle)
+    arm = motion_rig(monkeypatch)
+    arm.executor.pose(arm.target)
+    arm.client.send_future.set_result(arm.handle)
     if poll_acceptance:
-        executor.poll()
-
-    executor.cancel()
-
-    assert handle.cancel_count == 1
-    assert executor.active
-    assert executor.cancelling
-    assert executor.pose(target).outcome is ArmMovementOutcome.BUSY
+        arm.executor.poll()
+    arm.executor.cancel()
+    assert arm.handle.cancel_count == 1
+    assert arm.executor.active and arm.executor.cancelling
+    assert arm.executor.pose(arm.target).outcome is ArmMovementOutcome.BUSY
 
 
 @pytest.mark.parametrize("action_terminates_first", [False, True])
@@ -959,19 +746,11 @@ def test_explicit_cancel_requests_goal_cancellation(monkeypatch, poll_acceptance
 def test_cancel_recovers_after_timeout_only_when_action_and_stop_complete(
     monkeypatch, action_terminates_first, operation,
 ):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    capture_builder(monkeypatch)
-    clock = ManualClock()
-    stop_client = FakeArmStopServiceClient()
-    executor, client = executor_with_client(
-        FakeTransformer({("body", "hand"): transform("body", "hand")}),
-        arm_stop_service_client=stop_client,
-        monotonic_clock=clock,
-    )
-    result_future = ManualFuture()
-    handle = FakeGoalHandle(result_future=result_future)
+    arm = motion_rig(monkeypatch)
+    executor, client = arm.executor, arm.client
+    clock, stop_client = arm.clock, arm.stop
+    target, handle = arm.target, arm.handle
+    result_future = handle.result_future
     executor.stow() if operation == "stow" else executor.pose(target)
     client.send_future.set_result(handle)
     executor.poll()
@@ -1068,23 +847,7 @@ def test_stop_confirmation_retains_idle_observation_after_timeout(unconfirmed_mo
         assert executor.execution_idle
 
 
-def test_executor_rejects_overlapping_arm_movement(monkeypatch):
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-    transformer = FakeTransformer({
-        ("body", "hand"): transform("body", "hand"),
-    })
-    capture_builder(monkeypatch)
 
-    executor, client = executor_with_client(transformer)
-
-    first = executor.pose(target)
-    second = executor.pose(target)
-
-    assert first.outcome is ArmMovementOutcome.RUNNING
-    assert second.outcome is ArmMovementOutcome.BUSY
-    assert len(client.sent_goals) == 1
 
 
 def test_stowed_relative_prepares_before_resolving_requested_goal(
@@ -1092,10 +855,7 @@ def test_stowed_relative_prepares_before_resolving_requested_goal(
 ):
     clock = ManualClock()
     stop_client = FakeArmStopServiceClient()
-    relative = PoseStamped()
-    relative.header.frame_id = "hand"
-    relative.pose.position.x = 0.10
-    relative.pose.orientation.w = 1.0
+    relative = target_pose("hand", x=0.10)
 
     frame = executor_module.GRAV_ALIGNED_BODY_FRAME_NAME
     ready_transform = transform(
@@ -1173,35 +933,20 @@ def test_stowed_relative_prepares_before_resolving_requested_goal(
     assert captured["args"][0] == pytest.approx(1.10)
 
 
-def test_movement_reports_missing_arm_state_after_bounded_wait():
+@pytest.mark.parametrize("operation", ["pose", "prepare"])
+def test_motion_requires_fresh_arm_state_within_bounded_wait(operation):
     clock = ManualClock()
-    state = FakeArmStateSource(
-        None,
-        last_received_at=None,
-        stale=True,
-    )
+    state = FakeArmStateSource(None, last_received_at=None, stale=True)
     executor, client = executor_with_client(
-        FakeTransformer(),
-        arm_state_source=state,
-        monotonic_clock=clock,
+        FakeTransformer(), arm_state_source=state, monotonic_clock=clock,
         ready_state_timeout_sec=2.0,
     )
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.orientation.w = 1.0
-
-    first = executor.pose(target)
-
+    first = executor.pose(target_pose()) if operation == "pose" else executor.prepare()
     assert first.outcome is ArmMovementOutcome.RUNNING
     assert client.sent_goals == []
-
     clock.now = 2.0
     failed = executor.poll()
-
-    assert (
-        failed.outcome
-        is ArmMovementOutcome.ARM_STATE_UNAVAILABLE
-    )
+    assert failed.outcome is ArmMovementOutcome.ARM_STATE_UNAVAILABLE
     assert "2.0 s" in failed.detail
     assert client.sent_goals == []
     assert not executor.active
@@ -1303,10 +1048,7 @@ def ready_lift_completed(monkeypatch, *, following_move):
         monotonic_clock=clock,
     )
     capture_builder(monkeypatch)
-    target = PoseStamped()
-    target.header.frame_id = "hand"
-    target.pose.position.x = 0.1
-    target.pose.orientation.w = 1.0
+    target = target_pose("hand", x=0.1)
     command = FakeRelativeCommand(target)
     if following_move == "stow":
         state.state = ArmStowState.DEPLOYED
@@ -1372,33 +1114,7 @@ def test_cancel_during_ready_stop_discards_pending_followup(monkeypatch, stop_ac
     assert len(client.sent_goals) == 1
 
 
-def test_prepare_reports_missing_arm_state_after_bounded_wait():
-    clock = ManualClock()
-    state = FakeArmStateSource(
-        None,
-        last_received_at=None,
-        stale=True,
-    )
-    executor, client = executor_with_client(
-        FakeTransformer(),
-        arm_state_source=state,
-        monotonic_clock=clock,
-        ready_state_timeout_sec=2.0,
-    )
 
-    first = executor.prepare()
-    assert first.outcome is ArmMovementOutcome.RUNNING
-    assert client.sent_goals == []
-
-    clock.now = 2.0
-    failed = executor.poll()
-
-    assert (
-        failed.outcome
-        is ArmMovementOutcome.ARM_STATE_UNAVAILABLE
-    )
-    assert "2.0 s" in failed.detail
-    assert not executor.active
 
 
 def test_stow_noops_when_arm_is_already_stowed():
@@ -1494,10 +1210,7 @@ def test_planning_defers_spot_command_construction_until_execution(monkeypatch):
         (frame, "hand"): transform(frame, "hand"),
     }))
     captured = capture_builder(monkeypatch)
-    target = PoseStamped()
-    target.header.frame_id = frame
-    target.pose.position.x = 0.2
-    target.pose.orientation.w = 1.0
+    target = target_pose(frame, x=0.2)
     planner = executor.probe_motion_planner
 
     plan = planner.build_plan(
@@ -1540,10 +1253,7 @@ def test_contact_retreat_uses_probe_and_preserves_guard_lifecycle(monkeypatch):
     )
     capture_builder(monkeypatch)
     calls = record_probe_calls(monkeypatch, executor)
-    target = PoseStamped()
-    target.header.frame_id = frame
-    target.pose.position.x = 0.1
-    target.pose.orientation.w = 1.0
+    target = target_pose(frame, x=0.1)
 
     assert executor.guarded_probe(
         target, "hand", force_threshold_n=1.0
@@ -1689,10 +1399,7 @@ def test_guarded_moveit_plans_before_collecting_fresh_force_baseline(
         executor, "_build_moveit_joint_goal",
         lambda trajectory, **kwargs: built.append(trajectory) or object(),
     )
-    target = PoseStamped()
-    target.header.frame_id = "body"
-    target.pose.position.x = 0.1
-    target.pose.orientation.w = 1.0
+    target = target_pose(x=0.1)
     assert executor.guarded_probe(
         target, "hand", cartesian_path=cartesian_path,
         ignore_environment_collisions=True,
@@ -1766,9 +1473,7 @@ def tag_verification_executor(monkeypatch, error=.02):
         FakeTransformer({("odom", frame): feedback}),
         monotonic_clock=lambda: clock[0],
     )
-    target = PoseStamped()
-    target.header.frame_id = "odom"
-    target.pose.orientation.w = 1.
+    target = target_pose("odom")
     executor._active = True
     executor._tag_accuracy = {
         "target": ResolvedProbeTarget(target=target, sensor_id="sensor_a"),
@@ -1825,26 +1530,24 @@ def test_tag_accuracy_stale_feedback_times_out(monkeypatch):
     assert not corrections
 
 
-def test_tag_accuracy_does_not_retry_guard_failure(monkeypatch):
+@pytest.mark.parametrize("outcome,recovered,retry_safe", [
+    (ArmMovementOutcome.PLANNING_FAILED, False, True),
+    (ArmMovementOutcome.RECOVERY_FAILED, False, False),
+    (ArmMovementOutcome.STOP_UNCONFIRMED, False, False),
+    (ArmMovementOutcome.MOTION_FAILED, False, False),
+    (ArmMovementOutcome.CONTACT, False, False),
+    (ArmMovementOutcome.CONTACT, True, True),
+])
+def test_guarded_terminal_result_limits_playback_retries(monkeypatch, outcome, recovered, retry_safe):
     executor, _, _, corrections = tag_verification_executor(monkeypatch)
-    result = executor._finish_guarded_update(
-        executor_module.ArmMovementUpdate(ArmMovementOutcome.MOTION_FAILED, "guard stopped")
-    )
-    assert result.outcome is ArmMovementOutcome.MOTION_FAILED
+    result = executor._finish_guarded_update(executor_module.ArmMovementUpdate(
+        outcome, "guard result", retry_safe=recovered,
+    ))
+    assert result.outcome is outcome
+    assert result.retry_safe is retry_safe
+    assert result.retry_target is None  # Tag retries resolve the live tag again.
     assert not corrections
     assert executor._tag_accuracy is None
-
-
-@pytest.mark.parametrize("outcome,retry_safe", [
-    (ArmMovementOutcome.PLANNING_FAILED, True),
-    (ArmMovementOutcome.RECOVERY_FAILED, False),
-    (ArmMovementOutcome.STOP_UNCONFIRMED, False),
-    (ArmMovementOutcome.CONTACT, False),
-])
-def test_guarded_terminal_result_limits_playback_retries(monkeypatch, outcome, retry_safe):
-    executor, _, _, _ = tag_verification_executor(monkeypatch)
-    result = executor._finish_guarded_update(executor_module.ArmMovementUpdate(outcome, "guard result"))
-    assert result.retry_safe is retry_safe
 
 
 def test_tag_accuracy_cancellation_does_not_start_correction(monkeypatch):
@@ -1969,10 +1672,7 @@ def test_relative_failure_freezes_odom_target_across_partial_motion_and_absolute
     from copy import deepcopy
     from fault_detector_spot.manipulation.arm_movement_result import ArmMovementUpdate
 
-    relative = PoseStamped()
-    relative.header.frame_id = "hand"
-    relative.pose.position.x = 0.1
-    relative.pose.orientation.w = 1.0
+    relative = target_pose("hand", x=0.1)
     transformer = FakeTransformer({
         ("flat_body", "hand"): transform("flat_body", "hand", x=1.0),
         ("odom", "flat_body"): transform("odom", "flat_body", x=5.0),
@@ -2003,16 +1703,6 @@ def test_relative_failure_freezes_odom_target_across_partial_motion_and_absolute
     assert executor.absolute(command).outcome is ArmMovementOutcome.RUNNING
     assert captured["args"][0] == pytest.approx(6.1)
     assert transformer.calls == [("odom", "hand", 0.0)]
-
-
-def test_recovered_tag_collision_allows_playback_retry(monkeypatch):
-    executor, _, _, corrections = tag_verification_executor(monkeypatch)
-    result = executor._finish_guarded_update(executor_module.ArmMovementUpdate(
-        ArmMovementOutcome.CONTACT, "Retreat completed and physical stop confirmed", retry_safe=True,
-    ))
-    assert result.retry_safe
-    assert result.retry_target is None  # Tag retry resolves the live tag again.
-    assert not corrections
 
 
 def shutdown_arm_rig(monkeypatch):

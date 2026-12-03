@@ -54,24 +54,17 @@ def write_config(tmp_path, values):
     return path
 
 
-def test_new_yaml_key_is_declared_without_a_python_registry(tmp_path):
-    path = write_config(tmp_path, {"arm.new_setting": 0.37})
-    node = FakeNode()
+def test_new_yaml_keys_use_explicit_then_ros_then_yaml_values_without_redeclaration(tmp_path):
+    path = write_config(tmp_path, {"arm.new_setting": 0.37, "arm.enabled": True})
+    node = FakeNode({"arm.new_setting": 0.42, "arm.enabled": False})
     config = ArmMotionParameters(node, path=path)
-    assert config.get("new_setting") == 0.37
-    assert node.parameters == {"arm.new_setting": 0.37}
-    # Sharing a node never redeclares an existing parameter.
-    ArmMotionParameters(node, path=path)
-
-
-def test_explicit_then_ros_then_yaml_precedence(tmp_path):
-    path = write_config(tmp_path, {"arm.new_setting": 0.37})
-    config = ArmMotionParameters(
-        FakeNode({"arm.new_setting": 0.42}), path=path
-    )
+    assert node.parameters == {"arm.new_setting": 0.42, "arm.enabled": False}
     assert config.get("new_setting") == 0.42
     assert config.get("new_setting", 0.0) == 0.0
+    assert config.get("enabled") is False
     assert ArmMotionParameters(path=path).get("new_setting") == 0.37
+    # Sharing a node never redeclares an existing parameter.
+    ArmMotionParameters(node, path=path)
 
 
 def test_missing_key_has_no_python_fallback(tmp_path):
@@ -90,12 +83,6 @@ def test_invalid_ros_values_are_rejected(tmp_path, value):
     config = ArmMotionParameters(FakeNode({"arm.speed": value}), path=path)
     with pytest.raises(ValueError, match="arm.speed"):
         config.get("speed")
-
-
-def test_yaml_boolean_false_is_not_replaced(tmp_path):
-    path = write_config(tmp_path, {"arm.enabled": True})
-    config = ArmMotionParameters(FakeNode({"arm.enabled": False}), path=path)
-    assert config.get("enabled") is False
 
 
 def test_malformed_yaml_structure_fails_clearly(tmp_path):

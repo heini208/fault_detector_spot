@@ -3,27 +3,16 @@
 from test_base_movement_executor import ReadyHeight
 
 from copy import deepcopy
+import math
 from types import SimpleNamespace
 
+import pytest
 from geometry_msgs.msg import PoseStamped
 
 from fault_detector_spot.navigation.base_motion_planner import (
     BaseMotionPlanner,
 )
 from fault_detector_spot.navigation.walking_profile import WalkingProfiles
-
-
-class SemanticTagCommand:
-    tag_id = 7
-    walking_profile = "precision"
-
-    def __init__(self):
-        self.tag_pose = PoseStamped()
-        self.tag_pose.header.frame_id = "odom"
-        self.tag_pose.pose.orientation.w = 1.0
-
-    def compute_goal_pose(self, _):
-        return deepcopy(self.tag_pose)
 
 
 def observation(x):
@@ -34,37 +23,13 @@ def observation(x):
     return SimpleNamespace(id=7, pose=pose)
 
 
-def test_tag_replan_uses_new_observation_without_mutating_semantic_command():
-    planner = BaseMotionPlanner(object(), WalkingProfiles())
-    command = SemanticTagCommand()
-    original_x = command.tag_pose.pose.position.x
-
-    first = planner.resolve_tag_observation(
-        command,
-        observation(1.0),
-    )
-    second = planner.resolve_tag_observation(
-        command,
-        observation(1.2),
-    )
-
-    assert first.target.pose.position.x == 1.0
-    assert second.target.pose.position.x == 1.2
-    assert command.tag_pose.pose.position.x == original_x
-
-
 def test_tag_replan_rejects_observation_for_another_tag():
     planner = BaseMotionPlanner(object(), WalkingProfiles())
-    command = SemanticTagCommand()
     wrong = observation(1.0)
     wrong.id = 8
 
-    try:
-        planner.resolve_tag_observation(command, wrong)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Mismatched tag observation was accepted")
+    with pytest.raises(ValueError, match="requested tag 7"):
+        planner.resolve_tag_observation(real_command(), wrong)
 
 
 class MovingTF:
@@ -75,7 +40,6 @@ class MovingTF:
         self._tf_buffer = SimpleNamespace(can_transform=lambda *args: True)
 
     def lookup_a_tform_b(self, target, source, transform_time=None, **kwargs):
-        import math
         from geometry_msgs.msg import TransformStamped
         transform = TransformStamped()
         transform.header.frame_id = target
@@ -89,7 +53,6 @@ class MovingTF:
 
 
 def real_command(frame="body"):
-    import math
     from builtin_interfaces.msg import Time
     from fault_detector_spot.navigation.commands.base_to_tag_command import BaseToTagCommand
     offset = PoseStamped()
@@ -101,22 +64,24 @@ def real_command(frame="body"):
 
 
 def test_body_offset_is_frozen_for_subsequent_tag_replans():
-    import math
-    import pytest
     listener = MovingTF()
     planner = BaseMotionPlanner(listener, WalkingProfiles())
     original = real_command()
+    original_offset, original_tag = deepcopy(original.offset), deepcopy(original.tag_pose)
     prepared = planner.prepare_tag_request(original)
+    prepared_offset, prepared_tag = deepcopy(prepared.offset), deepcopy(prepared.tag_pose)
     first = planner.resolve_tag_observation(prepared, observation(1.0))
     listener.yaw = math.radians(30)
     second = planner.resolve_tag_observation(prepared, observation(1.1))
     assert planner.planar_target(first) == pytest.approx((0.5, 0, math.radians(30)))
     assert planner.planar_target(second) == pytest.approx((0.6, 0, math.radians(30)))
-    assert original.offset.header.frame_id == "body"
+    assert original.offset == original_offset
+    assert original.tag_pose == original_tag
+    assert prepared.offset == prepared_offset
+    assert prepared.tag_pose == prepared_tag
 
 
 def test_capture_time_tf_is_used_for_body_observation():
-    import pytest
     listener = MovingTF()
     listener.x = 0.1
     planner = BaseMotionPlanner(listener, WalkingProfiles())
@@ -129,7 +94,6 @@ def test_capture_time_tf_is_used_for_body_observation():
 
 
 def test_missing_historical_tf_does_not_fall_back_to_latest():
-    import pytest
     from tf2_ros import ExtrapolationException
     from fault_detector_spot.shared.geometry.movement_geometry import MovementGeometryUnavailable
     listener = MovingTF()
@@ -145,8 +109,6 @@ def test_missing_historical_tf_does_not_fall_back_to_latest():
 
 
 def test_executor_retains_frozen_request_after_initial_submission():
-    import math
-    import pytest
     from test_base_goal_corrections import Client
     from test_base_movement_executor import FakePostureStateSource
     from fault_detector_spot.navigation.base_movement_executor import BaseMovementExecutor, BaseMovementOutcome
@@ -170,8 +132,6 @@ def test_executor_retains_frozen_request_after_initial_submission():
 
 
 def test_selected_tag_zero_yaw_uses_observed_normal_not_latest_tf():
-    import math
-    import pytest
     from scipy.spatial.transform import Rotation
     listener = MovingTF()
     planner = BaseMotionPlanner(listener, WalkingProfiles())

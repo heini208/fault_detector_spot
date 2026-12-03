@@ -2,6 +2,9 @@
 
 from types import SimpleNamespace
 
+import pytest
+from spot_msgs.action import RobotCommand
+
 from fault_detector_spot.manipulation.arm_movement_executor import (
     ArmMovementExecutor,
     _ArmOperation,
@@ -55,46 +58,20 @@ def executor_shell(operation=_ArmOperation.MOVEMENT):
     return executor
 
 
-def test_cartesian_stall_maps_to_typed_outcome():
-    executor = executor_shell()
-    result = action_result(
-        Status.STATUS_TRAJECTORY_STALLED,
-        message="Failed to complete command",
-    )
-
-    outcome, detail = executor._arm_failure_result(result)
-
-    assert outcome is ArmMovementOutcome.TRAJECTORY_STALLED
-    assert "trajectory stalled" in detail.lower()
-    assert "Failed to complete command" in detail
-
-
-def test_cartesian_cancel_maps_to_typed_outcome():
-    executor = executor_shell()
-    result = action_result(
-        Status.STATUS_TRAJECTORY_CANCELLED,
-        message="Cancelled",
-    )
-
-    outcome, detail = executor._arm_failure_result(result)
-
-    assert outcome is ArmMovementOutcome.TRAJECTORY_CANCELLED
-    assert "trajectory cancelled" in detail.lower()
-    assert "Cancelled" in detail
-
-
-def test_non_cartesian_failure_keeps_generic_motion_failure():
-    executor = executor_shell()
-    result = action_result(
-        Status.STATUS_TRAJECTORY_STALLED,
-        cartesian=False,
-        message="Failed to complete command",
-    )
-
-    outcome, detail = executor._arm_failure_result(result)
-
-    assert outcome is ArmMovementOutcome.MOTION_FAILED
-    assert detail == "Failed to complete command"
+@pytest.mark.parametrize("status,cartesian,expected,description", [
+    (Status.STATUS_TRAJECTORY_STALLED, True, ArmMovementOutcome.TRAJECTORY_STALLED, "trajectory stalled"),
+    (Status.STATUS_TRAJECTORY_CANCELLED, True, ArmMovementOutcome.TRAJECTORY_CANCELLED, "trajectory cancelled"),
+    (Status.STATUS_TRAJECTORY_STALLED, False, ArmMovementOutcome.MOTION_FAILED, None),
+])
+def test_failure_classifies_cartesian_status_and_preserves_driver_detail(status, cartesian, expected, description):
+    result = action_result(status, cartesian=cartesian, message="Driver explanation")
+    outcome, detail = executor_shell()._arm_failure_result(result)
+    assert outcome is expected
+    if description:
+        assert description in detail.lower()
+        assert result.message in detail
+    else:
+        assert detail == result.message
 
 
 def test_guarded_failure_releases_only_goal_lifecycle():
@@ -112,23 +89,14 @@ def test_guarded_failure_releases_only_goal_lifecycle():
     assert executor._result_started_monotonic is None
 
 
-def test_empty_driver_result_reports_missing_feedback_without_ros_dump():
-    from spot_msgs.action import RobotCommand
-
-    outcome, detail = executor_shell()._arm_failure_result(RobotCommand.Result())
-
-    assert outcome is ArmMovementOutcome.MOTION_FAILED
-    assert "without feedback or an error message" in detail
-    assert "spot_driver logs" in detail
-    assert "bosdyn_api_msgs" not in detail
-
-
-def test_empty_feedback_preserves_driver_error_message():
-    from spot_msgs.action import RobotCommand
-
-    result = RobotCommand.Result()
-    result.message = "Command rejected by driver"
+@pytest.mark.parametrize("message", ["", "Command rejected by driver"])
+def test_empty_feedback_preserves_driver_error_or_explains_missing_feedback(message):
+    result = RobotCommand.Result(message=message)
     outcome, detail = executor_shell()._arm_failure_result(result)
-
     assert outcome is ArmMovementOutcome.MOTION_FAILED
-    assert detail == result.message
+    if message:
+        assert detail == message
+    else:
+        assert "without feedback or an error message" in detail
+        assert "spot_driver logs" in detail
+        assert "bosdyn_api_msgs" not in detail

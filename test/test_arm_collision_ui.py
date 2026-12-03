@@ -6,6 +6,7 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
+from PyQt5.QtCore import QCoreApplication, QEvent
 from PyQt5.QtWidgets import QApplication, QLabel, QWidget
 from rclpy.task import Future
 from std_srvs.srv import SetBool
@@ -64,6 +65,7 @@ def application():
 
 @pytest.fixture
 def controls(application):
+    previous_widgets = set(application.topLevelWidgets())
     ui = QWidget()
     ui.node = Node()
     ui.status_label = QLabel()
@@ -76,49 +78,38 @@ def controls(application):
     yield control
     control.destroy()
     control.posture_button.timer.stop()
-    ui.close()
+    for widget in set(application.topLevelWidgets()) - previous_widgets:
+        widget.hide()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
-def test_control_starts_disabled_and_can_toggle_without_mapping(controls):
+def test_toggle_waits_for_confirmed_state_without_motion_or_consuming_one_shot_override(controls):
     button = controls.arm_collision_toggle
     assert not button.isEnabled()
     assert button.text() == "Waiting for collision status"
     assert "fault_detector/navigation_runtime" not in controls.node.subscriptions
     controls.node.state(True, False)
-    assert button.text() == "Disabled"
     assert button.isEnabled() and not button.isChecked()
+    controls.ignore_environment_collisions_checkbox.setChecked(True)
 
-    button.click()
-    assert controls.node.requests[-1].data is True
-    controls.node.future.set_result(SetBool.Response(success=True, message="Enabled"))
-    controls.node.state(True, True)
-    assert button.text() == "Enabled"
-    assert button.isEnabled() and button.isChecked()
-    button.click()
-    assert controls.node.requests[-1].data is False
-    controls.node.future.set_result(SetBool.Response(success=True, message="Disabled"))
-    controls.node.state(True, False)
-    assert button.text() == "Disabled"
-    assert button.isEnabled() and not button.isChecked()
+    for enabled, label in ((True, "Enabled"), (False, "Disabled")):
+        button.click()
+        assert controls.node.requests[-1].data is enabled
+        assert button.text() == "Change pending…"
+        assert button.isChecked() is not enabled
+        assert not button.isEnabled()
+        count = len(controls.node.requests)
+        button.click()
+        assert len(controls.node.requests) == count
+        controls.node.future.set_result(SetBool.Response(success=True, message=label))
+        assert button.isChecked() is not enabled  # Acknowledgement is not telemetry.
+        controls.node.state(True, enabled)
+        assert button.text() == label
+        assert button.isEnabled() and button.isChecked() is enabled
+        assert controls.ignore_environment_collisions_checkbox.isChecked()
     controls.ui.execute_operation.assert_not_called()
     controls.ui.handle_simple_operation.assert_not_called()
-
-
-def test_toggle_waits_for_backend_state_without_optimistic_checkmark(controls):
-    controls.node.state(True, True)
-    button = controls.arm_collision_toggle
-    button.click()
-
-    assert controls.node.requests[-1].data is False
-    assert button.text() == "Change pending…"
-    assert button.isChecked() and not button.isEnabled()
-    button.click()
-    assert len(controls.node.requests) == 1
-    controls.node.future.set_result(SetBool.Response(success=True, message="Disabled"))
-    assert button.isChecked()  # Service acknowledgement does not invent telemetry.
-    controls.node.state(True, False)
-    assert button.text() == "Disabled"
-    assert button.isEnabled() and not button.isChecked()
 
 
 def test_rejection_preserves_setting_and_reports_reason(controls):
@@ -138,6 +129,7 @@ def test_stale_state_is_not_presented_as_enabled(controls):
     controls.arm_collision_client._clock = lambda: now[0]
     controls.node.state(True, True)
     now[0] = 3.1
+    controls.node.subscriptions["fault_detector/arm_collision_checking"](DiagnosticStatus())
 
     controls.refresh_arm_collision_state()
 
@@ -178,15 +170,6 @@ def test_slow_reply_reports_unknown_outcome_while_status_can_recover(controls):
     assert controls.arm_collision_toggle.isEnabled()
 
 
-def test_global_toggle_does_not_consume_one_shot_override(controls):
-    controls.node.state(True, True)
-    controls.ignore_environment_collisions_checkbox.setChecked(True)
-    controls.arm_collision_toggle.click()
-
-    assert controls.ignore_environment_collisions_checkbox.isChecked()
-    controls.ui.execute_operation.assert_not_called()
-
-
 def test_missing_service_reports_failure_without_changing_state(controls):
     controls.node.state(True, True)
     controls.node.available = False
@@ -197,42 +180,22 @@ def test_missing_service_reports_failure_without_changing_state(controls):
     assert not controls.arm_collision_client.pending
 
 
-def test_invalid_control_messages_do_not_refresh_freshness(application):
-    node = Node()
-    now = [0.0]
-    client = ArmCollisionClient(node, monotonic_clock=lambda: now[0])
-    node.state(True, True)
-    now[0] = 4.0
-
-    node.subscriptions["fault_detector/arm_collision_checking"](DiagnosticStatus())
-
-    assert client.is_stale()
-    client.destroy()
-
-
-def test_destroy_releases_transport_and_ignores_late_results(application):
-    node = Node()
-    client = ArmCollisionClient(node)
+def test_destroy_stops_refresh_releases_transport_and_ignores_late_results(controls):
+    node = controls.node
     receiver = Mock()
-    client.request_finished.connect(receiver)
-    client.set_enabled(True)
-    client.destroy()
-
-    node.future.set_result(SetBool.Response(success=True, message="Enabled"))
-
-    receiver.assert_not_called()
-    assert node.destroyed == ["fault_detector/arm_collision_checking", "client"]
-
-
-def test_controls_destroy_stops_refresh_and_releases_client(controls):
+    controls.arm_collision_client.request_finished.connect(receiver)
+    controls.arm_collision_client.set_enabled(True)
     timer = controls.arm_state_timer
 
     controls.destroy()
+    controls.destroy()
+    node.future.set_result(SetBool.Response(success=True, message="Enabled"))
 
+    receiver.assert_not_called()
     assert not timer.isActive()
     assert controls.arm_collision_client is None
-    assert "fault_detector/arm_collision_checking" in controls.node.destroyed
-    assert "client" in controls.node.destroyed
+    assert node.destroyed.count("fault_detector/arm_collision_checking") == 1
+    assert node.destroyed.count("client") == 1
 
 
 def test_timeout_refresh_tolerates_reply_during_clock_read(application):

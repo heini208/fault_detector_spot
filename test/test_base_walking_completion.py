@@ -127,6 +127,8 @@ def test_walk_waits_for_arrival_then_stand_and_new_stationary_feedback():
     assert executor.goals_settled()
     assert executor.execution_idle
     assert len(rig.goals) == 2
+    assert executor.relative(object()).outcome is Outcome.RUNNING
+    assert len(rig.goals) == 3
 
 
 def test_stand_displacement_is_checked_against_original_goal_before_success():

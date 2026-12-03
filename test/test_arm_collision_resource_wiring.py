@@ -45,6 +45,7 @@ def test_policy_and_planner_share_one_owner_without_mapping_or_tf(factories, ear
     planner.return_value.destroy.side_effect = lambda: closed.append("planner")
     resources = resources_module.RobotCommandResources()
     node = Node()
+    node.values["arm.motion.moveit_allowed_planning_time_sec"] = 24.0
     if early_control:
         assert resources.get_arm_collision_control(node) is control.return_value
         planner.assert_not_called()
@@ -59,6 +60,7 @@ def test_policy_and_planner_share_one_owner_without_mapping_or_tf(factories, ear
         sensor_head=resources_module.MoveItSensorHead.return_value,
     )
     resources_module.MoveItSensorHead.assert_called_once_with(node)
+    assert planner.call_args.kwargs["allowed_planning_time_sec"] == 24.0
     assert planner.call_args.kwargs["collision_scene"] is scene.return_value
     planner.assert_called_once()
     refresh.assert_called_once_with(
@@ -107,16 +109,4 @@ def test_idle_refresh_checks_execution_even_when_planner_has_finished(factories)
     assert not arm_is_idle()
 
     resources.report_shutdown_unconfirmed()
-    resources.close()
-
-
-def test_planning_budget_override_reaches_shared_planner(factories):
-    planner, _, _, _, _ = factories
-    resources = resources_module.RobotCommandResources()
-    node = Node()
-    node.values["arm.motion.moveit_allowed_planning_time_sec"] = 24.0
-
-    resources.get_moveit_arm_planner(node)
-
-    assert planner.call_args.kwargs["allowed_planning_time_sec"] == 24.0
     resources.close()

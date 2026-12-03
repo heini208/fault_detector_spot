@@ -1,5 +1,6 @@
 """Focused tests for Cartesian arm speed calculation."""
 
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -32,11 +33,15 @@ def policy():
     )
 
 
-def test_default_speed_uses_current_to_target_translation():
-    assert policy().duration_between(
-        pose(x=0.4),
-        pose(x=0.6),
-    ) == pytest.approx(2.0)
+@pytest.mark.parametrize("current,target,seconds", [
+    pytest.param(pose(x=0.4), pose(x=0.6), 2.0, id="translation-from-current-pose"),
+    pytest.param(pose(), pose(q=(0, 0, 1, 0)), 2 * math.pi, id="half-turn"),
+    pytest.param(pose(), pose(q=(0, 0, 2 ** -0.5, -2 ** -0.5)), math.pi, id="shortest-quaternion-path"),
+    pytest.param(pose(), pose(x=0.1, q=(0, 0, math.sin(.5), math.cos(.5))), 2.0, id="rotation-limits-mixed-motion"),
+    pytest.param(pose(), pose(x=0.001), 0.5, id="minimum-duration"),
+])
+def test_duration_satisfies_translation_rotation_and_minimum(current, target, seconds):
+    assert policy().duration_between(current, target) == pytest.approx(seconds)
 
 
 def test_override_does_not_change_executor_default():
@@ -55,30 +60,6 @@ def test_override_does_not_change_executor_default():
         pose(),
         pose(x=0.20),
     ) == pytest.approx(2.0)
-
-
-def test_rotation_uses_shortest_quaternion_path():
-    assert policy().duration_between(
-        pose(),
-        pose(q=(0.0, 0.0, 1.0, 0.0)),
-    ) == pytest.approx(6.283185307179586)
-
-
-def test_slower_translation_or_rotation_constraint_wins():
-    assert policy().duration_between(
-        pose(),
-        pose(
-            x=0.10,
-            q=(0.0, 0.0, 0.4794255386, 0.8775825620),
-        ),
-    ) == pytest.approx(2.0)
-
-
-def test_minimum_duration_applies_to_small_motion():
-    assert policy().duration_between(
-        pose(),
-        pose(x=0.001),
-    ) == pytest.approx(0.50)
 
 
 @pytest.mark.parametrize(
