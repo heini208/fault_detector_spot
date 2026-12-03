@@ -1,40 +1,41 @@
 """Setup action lifetimes yield callback capacity until confirmed completion."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event, RLock
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from fault_detector_msgs.action import ExecuteNavigationSetup, ExecuteProbeSetupMotion
-from fault_detector_msgs.msg import NavigationSetupIntent, NavigationSetupState, ProbeSetupState
+from fault_detector_msgs.msg import (
+    NavigationSetupIntent, NavigationSetupState,
+    ProbeSetupMotionIntent, ProbeSetupState,
+)
 from rclpy.action import CancelResponse, GoalResponse
 
 from fault_detector_spot.application.api.async_operation import OperationAdmission
 from fault_detector_spot.application.api.navigation_setup_api import NavigationSetupApi
 from fault_detector_spot.application.api.probe_setup_motion_api import ProbeSetupMotionApi
-from fault_detector_spot.application.api.shutdown_callbacks import ShutdownCallbackActivity
 from fault_detector_spot.application.controllers.command_controller import CommandControllerState
 from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind
 from test_command_request_correlation import FakeClock
 
 
 @pytest.fixture(params=[NavigationSetupApi, ProbeSetupMotionApi])
-def rig(request):
-    api = request.param.__new__(request.param)
-    api.node = Mock()
-    api.node.get_clock.return_value = FakeClock()
-    api._lock = RLock()
-    api._shutdown = Event()
-    api._shutdown_callbacks = ShutdownCallbackActivity()
-    api._admission = OperationAdmission(limit=1)
-    api._executions = {}
-    api._early_states = {}
-    api._runtime_submissions = 0
-    api._pose_waiters = set()
-    api._motion_request = Mock()
-    api._state_publisher = api.state_publisher = Mock()
-    api.coordinator = Mock()
+def rig(request, monkeypatch):
+    node, coordinator = Mock(), Mock()
+    node.get_clock.return_value = FakeClock()
+    admission = OperationAdmission(limit=1)
+    if request.param is NavigationSetupApi:
+        monkeypatch.setattr(
+            "fault_detector_spot.application.api.navigation_setup_api.ActionServer", Mock(),
+        )
+        api = NavigationSetupApi(node, coordinator, admission)
+        api.state_publisher = api._state_publisher
+    else:
+        monkeypatch.setattr(
+            "fault_detector_spot.application.api.probe_setup_motion_api.ActionServer", Mock(),
+        )
+        api = ProbeSetupMotionApi(node, coordinator, Mock(), Mock(), admission)
     context = SimpleNamespace(context_id="context", client_id="client", revision=0)
     api.coordinator.context.return_value = context
     operation = SimpleNamespace(request_id="request")
@@ -52,7 +53,14 @@ def rig(request):
         submit = api.coordinator.submit_runtime_operation
         state_type = NavigationSetupState
     else:
-        goal = ExecuteProbeSetupMotion.Goal(client_id="client", context_id="context")
+        goal = ExecuteProbeSetupMotion.Goal(
+            client_id="client", context_id="context",
+            intent=ProbeSetupMotionIntent(
+                operation=ProbeSetupMotionIntent.OPERATION_MOVE_SAFE_APPROACH,
+                frame=ProbeSetupMotionIntent.FRAME_SENSOR,
+                position_tolerance_m=.01, orientation_tolerance_rad=.1,
+            ),
+        )
         api.state_adapter = Mock()
         api.state_adapter.message.side_effect = lambda snapshot, operation, code, detail, **kwargs: ProbeSetupState(
             state=code, detail=detail, request_id=kwargs.get("request_id", ""),
@@ -144,12 +152,15 @@ def test_shutdown_wakes_yielded_action_once_and_late_status_cannot_claim_success
     rig.api.request_shutdown()
     rig.api.request_shutdown()
     assert waiting.done()
+    rig.submit.assert_called_once()
     assert rig.api._accept_cancel(rig.handle) == CancelResponse.ACCEPT
     rig.cancel.assert_not_called()
     rig.status(CommandControllerState.SUCCEEDED)
     result = finish(coroutine)
     assert result.state.state == rig.state_type.STATE_FAILED
     assert "stop unconfirmed" in result.state.detail
+    assert "shutdown" in result.state.detail.lower()
+    assert not rig.api._executions
     rig.handle.abort.assert_called_once()
     rig.handle.succeed.assert_not_called()
     rig.cancel.assert_not_called()

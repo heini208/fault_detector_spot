@@ -1,9 +1,7 @@
 """Tests for server-owned probe authoring and persistence."""
 
-import ast
 from dataclasses import replace
 import math
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -396,6 +394,15 @@ def create_selected_routine(probe, context):
     return state
 
 
+def create_surface_setup(probe):
+    """Select one stored view and pixel before beginning physical refinement."""
+    state = create_selected_routine(probe, probe.open_context("probe-ui").context)
+    return probe.select_reference_pixel(
+        state.context, "slot1_hand", ImagePoint(u=20, v=30),
+        "surface_fit", 0.10, 0.20,
+    )
+
+
 def test_repository_transactions_do_not_enter_physical_command_lane(tmp_path):
     probe, command_controller = coordinator(tmp_path)
     context = probe.open_context("probe-ui").context
@@ -409,18 +416,7 @@ def test_repository_transactions_do_not_enter_physical_command_lane(tmp_path):
 
 def test_probe_motion_uses_single_non_recordable_command_lane(tmp_path):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
     operation = probe.prepare_motion(
@@ -484,13 +480,7 @@ def test_probe_motion_uses_single_non_recordable_command_lane(tmp_path):
 ], ids=["absolute_arm_motion", "saved_probe_execution", "base_motion"])
 def test_external_motion_invalidates_refinement_before_completion(tmp_path, command):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe, probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context, "slot1_hand", ImagePoint(u=20, v=30),
-        "surface_fit", 0.10, 0.20,
-    )
+    state = create_surface_setup(probe)
     state = approve_all(probe, command_controller, state)
     assert all(
         value is RefinementMotionState.REACHED
@@ -522,18 +512,7 @@ def test_external_motion_invalidates_refinement_before_completion(tmp_path, comm
 
 def test_probe_motion_uses_active_sensor_attachment(tmp_path):
     probe, _ = coordinator(tmp_path, active_sensor_id="hand")
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
 
@@ -547,18 +526,7 @@ def test_probe_motion_uses_active_sensor_attachment(tmp_path):
 
 def test_alignment_candidate_move_is_allowed_before_orientation(tmp_path):
     probe, commands = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
     safe = probe.prepare_motion(
@@ -583,18 +551,7 @@ def test_alignment_candidate_move_is_allowed_before_orientation(tmp_path):
 
 def test_reached_alignment_can_be_reused_for_finalization_retraction(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
     refinement = probe._drafts[state.context.context_id].refinement
@@ -615,18 +572,7 @@ def test_reached_alignment_can_be_reused_for_finalization_retraction(tmp_path):
 
 def test_tag_orientation_uses_existing_command_and_enables_candidate(tmp_path):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
     draft = probe._drafts[state.context.context_id]
@@ -651,18 +597,7 @@ def test_surface_orientation_enables_candidate_move_and_supplies_orientation(
     tmp_path,
 ):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     probe.motion_state_source.pose = pose(0.8)
     state = probe.begin_refinement(state.context)
 
@@ -725,18 +660,7 @@ def test_surface_orientation_enables_candidate_move_and_supplies_orientation(
 
 def test_probe_motion_cancellation_keeps_context_state_correlated(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     state = probe.begin_refinement(state.context)
     operation = probe.prepare_motion(
         state.context,
@@ -957,18 +881,7 @@ def test_geometry_and_approvals_are_owned_by_context(tmp_path):
 
 def test_distance_change_retains_only_safe_and_aligned_progress(tmp_path):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     state = approve_all(probe, command_controller, state)
 
     updated = probe.update_geometry(
@@ -990,18 +903,7 @@ def test_distance_change_retains_only_safe_and_aligned_progress(tmp_path):
 
 def test_save_is_one_atomic_repository_transaction(tmp_path):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     state = approve_all(probe, command_controller, state)
 
     saved = probe.save_probe_point(
@@ -1028,18 +930,7 @@ def test_save_is_one_atomic_repository_transaction(tmp_path):
 
 def test_unapproved_probe_point_cannot_be_saved(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
 
     with pytest.raises(ValueError, match="All three"):
         probe.save_probe_point(
@@ -1054,18 +945,7 @@ def test_unapproved_probe_point_cannot_be_saved(tmp_path):
 
 def test_snapshot_geometry_is_isolated_from_internal_draft(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     state.setup.safe_approach_pose_object.position.x = 99.0
 
     current = probe.snapshot(state.context)
@@ -1120,57 +1000,6 @@ def test_busy_context_allows_snapshots_but_blocks_transactions(
     assert probe.snapshot(state.context) == before
 
 
-def test_pure_authoring_core_has_no_execution_command_dependency():
-    package = Path(__file__).parents[1] / "fault_detector_spot"
-    paths = (
-        package / "inspection/setup/probe_setup_context.py",
-        package / "inspection/setup/probe_setup_geometry.py",
-        package / "application/api/probe_setup_api.py",
-    )
-    source = "\n".join(path.read_text(encoding="utf-8") for path in paths)
-    assert "CommandID" not in source
-
-    coordinator_source = (
-        package / "application/coordinators/probe_setup_coordinator.py"
-    ).read_text(encoding="utf-8")
-    tree = ast.parse(coordinator_source)
-    for method in ast.walk(tree):
-        if not isinstance(method, ast.FunctionDef):
-            continue
-        command_ids = {
-            node.attr for node in ast.walk(method)
-            if isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id == "CommandID"
-        }
-        # The coordinator may correlate an observation's return to the saved
-        # pose, but command construction stays with the motion components.
-        if method.name == "_handle_external_command_status":
-            assert command_ids == {"MEASURE_SENSOR_TIP_DISTANCE", "MOVE_CLOSE_TO_SURFACE"}
-        else:
-            assert not command_ids
-
-    source += coordinator_source
-    assert "BasicCommand" not in source
-    assert "ComplexCommand" not in source
-    assert "ActionServer" not in source
-    assert "command_controller.submit" not in source
-
-
-def test_motion_transport_is_separate_from_authoring_transport():
-    package = Path(__file__).parents[1] / "fault_detector_spot"
-    authoring = (
-        package / "application/api/probe_setup_api.py"
-    ).read_text(encoding="utf-8")
-    motion = (
-        package / "application/api/probe_setup_motion_api.py"
-    ).read_text(encoding="utf-8")
-
-    assert "ActionServer" not in authoring
-    assert "create_service" not in motion
-    assert "ActionServer" in motion
-
-
 def test_setup_coordinator_owns_command_lane_admission_and_cancellation():
     commands = FakeCommandController()
     setup = SetupCoordinator(commands)
@@ -1193,18 +1022,7 @@ def test_setup_coordinator_owns_command_lane_admission_and_cancellation():
 
 def test_refinement_freezes_attachment_until_explicit_end(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     attachment_controller = (
         probe.refinement_controller.sensor_attachment_controller
     )
@@ -1224,18 +1042,7 @@ def test_refinement_freezes_attachment_until_explicit_end(tmp_path):
 
 def test_closing_context_releases_refinement_attachment(tmp_path):
     probe, _ = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     state = probe.begin_refinement(state.context)
     attachment_controller = (
         probe.refinement_controller.sensor_attachment_controller

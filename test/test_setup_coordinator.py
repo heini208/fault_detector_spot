@@ -90,6 +90,19 @@ def test_navigation_and_probe_contexts_coexist_without_global_lock():
     assert navigation.context_id != probe.context_id
     assert coordinator.is_current(navigation)
     assert coordinator.is_current(probe)
+    assert coordinator.contexts_for(CommandOrigin.NAVIGATION_SETUP) == (navigation,)
+    assert coordinator.contexts_for(CommandOrigin.PROBE_SETUP) == (probe,)
+    assert coordinator.resolve_context(
+        navigation.context_id, "navigation-ui", CommandOrigin.NAVIGATION_SETUP,
+    ) == navigation
+    with pytest.raises(ValueError, match="does not own"):
+        coordinator.resolve_context(
+            navigation.context_id, "other-ui", CommandOrigin.NAVIGATION_SETUP,
+        )
+    with pytest.raises(LookupError, match="Unknown setup context"):
+        coordinator.resolve_context(
+            navigation.context_id, "navigation-ui", CommandOrigin.PROBE_SETUP,
+        )
 
 
 def test_context_snapshots_are_immutable_and_revisioned():
@@ -107,6 +120,9 @@ def test_context_snapshots_are_immutable_and_revisioned():
     assert updated.revision == 1
     assert not coordinator.is_current(initial)
     assert coordinator.is_current(updated)
+    assert coordinator.resolve_context(
+        initial.context_id, "probe-ui", CommandOrigin.PROBE_SETUP,
+    ) == updated
     assert [event.lifecycle for event in events] == [
         SetupContextLifecycle.OPENED,
         SetupContextLifecycle.UPDATED,

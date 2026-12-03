@@ -179,8 +179,9 @@ Automated: [execution](../test/test_execute_probe_point.py),
 Capture a manual measurement, inspect a rejected start, and find samples from
 successful and partial attempts. Start/Stop text and active appearance must
 follow recording state. The folder control must open the configured root.
-Verify point, head, time and channel identity against the files; distinguish
-physical samples from geometry-only data and note gaps or empty channels.
+Verify object, routine, point (or manual context), head and channel identity
+against the files. Distinguish acquisition timestamps from receipt timestamps,
+physical samples from geometry-only data, and gaps from empty channels.
 
 Automated: [recording controls](../test/test_sensor_acquisition_controls.py),
 [recording sources](../test/test_measurement_recording_sources.py),
@@ -226,9 +227,9 @@ Automated: [installation](../test/test_workspace_install.py),
 | Question | Evidence to collect across workflows |
 | --- | --- |
 | Main system question | Enumerate every planned visit, including failures before a measurement directory exists. Record completed points, elapsed time and operator interventions. |
-| RQ1 Repeatable taught points | Repeat object-relative targets across visits/map conditions. Record tip position and orientation; use an independent reference for absolute accuracy. |
-| RQ2 Arm operation in clutter | Record arrival, planning rejection, intended contact, unexpected contact and cancellation separately, with duration and scene/head configuration. |
-| RQ3 Traceable measurements | Reconcile planned point, active head, timestamps and saved channels. Report physical sample counts, gaps and partial attempts separately from geometry-only records. |
+| RQ1 Repeatable taught points | Repeat object-relative targets across visits/map conditions. Record tip position and orientation in the object frame; use an independent reference for absolute accuracy. |
+| RQ2 Arm operation in clutter | Record arrival, planning rejection, force-triggered stop, intended contact, observed unexpected contact and cancellation separately, with duration and scene/head configuration. |
+| RQ3 Traceable measurements | Reconcile object, routine, point or manual context, active head, acquisition/receipt timestamps and saved channels. Report physical sample counts, gaps and partial attempts separately from geometry-only records. |
 | RQ4 Bounded recovery | Record eligible failures, retry policy and attempts, recovered completeness, return outcome, extra time and manual interventions. Compare with recovery disabled under a matched protocol. |
 
 A useful evidence row is: `revision | scenario | setup/settings | expected |

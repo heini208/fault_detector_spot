@@ -109,26 +109,6 @@ def test_missing_retraction_result_cancels_once_and_releases_worker_with_recover
     assert not runner._waiters
 
 
-def test_shutdown_releases_retraction_waiter_without_cancelling_motion():
-    coordinator = Mock()
-    coordinator.context.return_value = SimpleNamespace(context_id="context", client_id="client")
-    coordinator.prepare_motion.return_value = SimpleNamespace(request_id="motion")
-    entered = Event()
-    coordinator.submit_motion.side_effect = lambda operation: entered.set()
-    runner = ProbeRefinementFinalizationCoordinator(coordinator, poll_sec=0.001)
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        finished = worker.submit(
-            runner._execute_retraction, "context", "client", "request",
-            ProbeMotionKind.MOVE_SAFE_APPROACH, lambda: False, 0.01, 0.1,
-        )
-        assert entered.wait(0.5)
-        runner.request_shutdown()
-        with pytest.raises(RuntimeError, match="shutdown"):
-            finished.result(timeout=0.5)
-    coordinator.cancel_motion.assert_not_called()
-    assert not runner._waiters
-
-
 def _api_pair(monkeypatch, worker_limit=1):
     from builtin_interfaces.msg import Time
     from fault_detector_msgs.msg import ProbeSetupState
