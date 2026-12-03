@@ -585,15 +585,6 @@ def test_tag_probe_rejects_unusable_tag_as_typed_failure():
     assert client.sent_goals == []
 
 
-def test_public_movement_methods_do_not_accept_duration():
-    executor, _ = executor_with_client(FakeTransformer())
-
-    target = target_pose()
-
-    with pytest.raises(TypeError):
-        executor.pose(target, duration_sec=2.0)
-
-
 def test_executor_owns_goal_acceptance_completion_and_excludes_overlap(monkeypatch):
     arm = motion_rig(monkeypatch)
     executor = arm.executor

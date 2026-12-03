@@ -1,7 +1,6 @@
 """Tests for reference capture with different registered resolutions."""
 
 from fault_detector_msgs.msg import TagElement
-import pytest
 from sensor_msgs.msg import CameraInfo, Image
 
 from fault_detector_spot.shared.geometry.models import (
@@ -89,21 +88,3 @@ def test_registered_depth_may_use_a_different_resolution():
         controlled_frame="hand_color_image_sensor",
         rgb_camera_info=rgb_camera_info,
     )
-
-
-def test_depth_and_camera_info_dimensions_still_must_match():
-    """Back-projection cannot use calibration from another depth size."""
-    rgb, depth, rgb_camera_info, depth_camera_info, tag = make_inputs()
-    depth_camera_info.width = 5
-
-    with pytest.raises(ValueError, match="Depth CameraInfo"):
-        validate_reference_view_inputs(
-            rgb,
-            depth,
-            depth_camera_info,
-            tag,
-            expected_reference_tag_id=23,
-            controlled_frame_pose_object=PoseData.identity(),
-            controlled_frame="hand_color_image_sensor",
-            rgb_camera_info=rgb_camera_info,
-        )

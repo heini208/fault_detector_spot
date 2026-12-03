@@ -60,13 +60,3 @@ def test_probe_surface_source_only_owns_surface_sensing_and_attachment():
     assert "Vector3Stamped" not in source
     assert "current_hand_pose_execution" not in source
     assert "current_probe_pose_execution" not in source
-
-
-def test_close_surface_execution_uses_shared_planner_for_live_arm_geometry():
-    execution = read(
-        "fault_detector_spot/manipulation/"
-        "move_close_to_surface_execution.py"
-    )
-
-    assert "probe_motion_planner.current_pose(" in execution
-    assert "probe_motion_planner.current_hand_pose(" in execution

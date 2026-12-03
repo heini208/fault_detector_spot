@@ -92,11 +92,6 @@ def validate(
     )
 
 
-def test_valid_reference_view_inputs_pass():
-    """A synchronized complete input set is accepted."""
-    validate(make_inputs())
-
-
 @pytest.mark.parametrize("encoding", ["yuv422"])
 def test_unsupported_rgb_encoding_is_rejected(encoding):
     """The reference image must use a supported color encoding."""

@@ -17,16 +17,6 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
 )
 
 
-def roll_quaternion(degrees):
-    half = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=math.sin(half),
-        y=0.0,
-        z=0.0,
-        w=math.cos(half),
-    )
-
-
 def test_tag_alignment_matches_relative_to_tag_probe_axis():
     probe = tag_aligned_probe_orientation()
     axis = rotate_vector(

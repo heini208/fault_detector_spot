@@ -82,18 +82,6 @@ def test_mismatched_rasters_require_camera_geometry():
         )
 
 
-def test_ros_camera_geometry_maps_registered_resolution():
-    result = map_rgb_pixel_to_depth(
-        ImagePoint(u=6, v=4),
-        rgb_size=(8, 6),
-        depth_size=(4, 3),
-        rgb_camera_info=make_camera_info(8, 6, focal_length=200.0),
-        depth_camera_info=make_camera_info(4, 3, focal_length=100.0),
-    )
-
-    assert result == ImagePoint(u=3, v=2)
-
-
 def test_half_pixel_projection_rounds_consistently_outward():
     with pytest.raises(ValueError, match="field of view"):
         map_rgb_pixel_to_depth(

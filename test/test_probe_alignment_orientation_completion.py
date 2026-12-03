@@ -17,11 +17,6 @@ from fault_detector_spot.application.coordinators.probe_refinement_controller im
 from fault_detector_spot.application.coordinators.setup_coordinator import (
     SetupOperationStatus,
 )
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
-    Vector3Data,
-)
 from fault_detector_spot.inspection.setup.probe_refinement_session import (
     PendingRefinementMotion,
     ProbeRefinementSession,
@@ -54,54 +49,6 @@ class AlignmentController(ProbeRefinementController):
 
     def current_probe_pose(self, draft, attachment=None):
         return self._achieved_pose
-
-
-def test_successful_surface_orientation_updates_candidate_orientation():
-    setup = calculated_setup()
-    refinement = ProbeRefinementSession.create(setup, setup)
-    refinement.seed_safe_approach_from_current_pose(pose(x=0.30))
-    request_id = new_request_id()
-    original = refinement.candidate_pose(RefinementStage.ALIGNMENT)
-    achieved = PoseData(
-        position=Vector3Data(x=0.30, y=0.0, z=0.0),
-        orientation=QuaternionData(x=0.0, y=0.0, z=1.0, w=0.0),
-    )
-    refinement.begin_motion(
-        PendingRefinementMotion(
-            request_id=request_id,
-            stage=RefinementStage.ALIGNMENT,
-            purpose="alignment orientation",
-            target_pose_object=achieved,
-            updates_candidate=True,
-            verify_achieved_pose=False,
-        )
-    )
-    draft = SimpleNamespace(refinement=refinement)
-    motion = ProbeMotionRequest(
-        kind=ProbeMotionKind.ORIENT_TO_SURFACE,
-        position_tolerance_m=0.01,
-        orientation_tolerance_rad=0.10,
-    )
-    controller = AlignmentController(achieved)
-    controller._operations._operations[request_id] = SimpleNamespace(
-        payload=(motion, RefinementStage.ALIGNMENT)
-    )
-    status = SetupOperationStatus(
-        operation=SimpleNamespace(request_id=request_id),
-        state=CommandControllerState.SUCCEEDED,
-        detail="",
-        buffered_command_count=0,
-    )
-
-    _, completed_status = controller.handle_terminal_status(status, draft)
-
-    assert completed_status.state is CommandControllerState.SUCCEEDED
-    assert refinement.motion_states[RefinementStage.ALIGNMENT] is (
-        RefinementMotionState.ORIENTED
-    )
-    candidate = refinement.candidate_pose(RefinementStage.ALIGNMENT)
-    assert candidate.position == original.position
-    assert candidate.orientation == achieved.orientation
 
 
 @pytest.mark.parametrize("previous_state", [

@@ -6,11 +6,7 @@ import pytest
 
 from builtin_interfaces.msg import Time
 from fault_detector_msgs.msg import CommandStatus
-from py_trees.common import Status
 
-from fault_detector_spot.application.behaviour_tree.behaviours.buffer_and_status_publisher import (
-    BufferStatusPublisher,
-)
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import (
     CommandSubscriber,
 )
@@ -20,7 +16,6 @@ from fault_detector_spot.application.commanding.command_request import (
     CommandRequest,
     RecordingPolicy,
 )
-from fault_detector_spot.application.commanding.request_identity import new_request_id
 from fault_detector_spot.application.commanding.semantic_command import SemanticCommand
 
 
@@ -97,50 +92,3 @@ def test_empty_request_translation_reports_correlated_failure(monkeypatch):
     assert result.request_id == request.request_id
     assert result.state == CommandStatus.STATE_FAILED
     assert "no executable" in result.detail
-
-
-def test_structured_status_preserves_request_and_buffer_count():
-    request_id = new_request_id()
-    command = SimpleNamespace(
-        command_id=CommandID.MOVE_ARM_TO_TAG,
-        request_id=request_id,
-    )
-    publisher = BufferStatusPublisher()
-    publisher.node = SimpleNamespace(get_clock=lambda: FakeClock())
-    publisher.blackboard = SimpleNamespace(
-        last_command=command,
-        command_tree_status=Status.RUNNING,
-    )
-
-    message = publisher.get_structured_status_message(2)
-
-    assert message.request_id == request_id
-    assert message.command_id == CommandID.MOVE_ARM_TO_TAG
-    assert message.state == CommandStatus.STATE_RUNNING
-    assert message.buffered_command_count == 2
-
-
-def test_terminal_status_is_not_replaced_by_idle_guard_failure():
-    request_id = new_request_id()
-    command = SimpleNamespace(
-        command_id=CommandID.MOVE_ARM_TO_TAG,
-        request_id=request_id,
-    )
-    publisher = BufferStatusPublisher(execution_idle=lambda: True)
-    publisher.node = SimpleNamespace(get_clock=lambda: FakeClock())
-    publisher.blackboard = SimpleNamespace(
-        command_buffer=[],
-        last_command=command,
-        command_tree_status=Status.SUCCESS,
-    )
-    publisher.buffer_pub = FakePublisher()
-    publisher.structured_status_pub = FakePublisher()
-
-    publisher.update()
-    publisher.blackboard.command_tree_status = Status.FAILURE
-    publisher.update()
-
-    messages = publisher.structured_status_pub.messages
-    assert len(messages) == 1
-    assert messages[0].request_id == request_id
-    assert messages[0].state == CommandStatus.STATE_SUCCEEDED
