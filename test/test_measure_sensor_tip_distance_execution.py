@@ -283,6 +283,16 @@ def test_excursion_is_guarded_collision_checked_and_returns_to_saved_hand_pose()
     saved_target = case.source.sample_calls[0][0]
     assert saved_target.position.y == 0.0
     assert saved_target.position.z == -0.10
+    initial_receipt = case.source.snapshot_calls[0]
+    observation_receipt = case.source.sample_calls[0][2]["receipt_not_before"]
+    return_receipt = case.source.snapshot_calls[-1]
+    assert initial_receipt < observation_receipt < return_receipt
+    result = case.execution.result
+    assert result.surface_plane_odom.frame_id == "odom"
+    assert result.surface_plane_odom.point.x == pytest.approx(0.31)
+    assert result.surface_plane_odom.point.z == pytest.approx(-0.10)
+    assert result.plane_at_probe(result.returned_probe_pose).point.x == pytest.approx(0.25)
+
 
 
 def test_distance_uses_achieved_return_pose_instead_of_assuming_exact_return():
@@ -293,7 +303,8 @@ def test_distance_uses_achieved_return_pose_instead_of_assuming_exact_return():
     assert case.execution.result.distance_m == pytest.approx(0.247)
 
 
-def test_observation_freezes_only_real_postmove_target_and_never_requests_another_move():
+@pytest.mark.parametrize("temporary_failure", ["side-plane fit", "12% < 60%"] )
+def test_observation_freezes_only_real_postmove_target_and_never_requests_another_move(temporary_failure):
     case = harness(visible=False)
     read_view = case.source.observation_view
     retries = []
@@ -305,7 +316,7 @@ def test_observation_freezes_only_real_postmove_target_and_never_requests_anothe
             return replace(
                 view, visible=len(retries) > 1,
                 target_plane_probe=fitted_plane(0.12 if len(retries) == 1 else 0.25),
-                detail="transient side-plane fit",
+                detail=temporary_failure,
             )
         return view
 
@@ -359,20 +370,13 @@ def test_new_attempt_and_cancellation_clear_previous_measurement_evidence():
     assert not case.execution.continuation_safe
 
 
-def test_excessive_return_error_invalidates_result_and_prevents_further_motion():
+@pytest.mark.parametrize("failure", ["endpoint_error", "motion_failure"])
+def test_failed_return_invalidates_result_and_prevents_further_motion(failure):
     case = harness(visible=False)
-    case.executor.return_error.y = 0.021
-
-    assert finish(case) is MeasureSensorTipDistanceOutcome.FAILURE
-    assert len(case.executor.calls) == 2
-    assert case.execution.result is None
-    assert case.execution.failure_outcome is ArmMovementOutcome.RECOVERY_FAILED
-    assert not case.execution.continuation_safe
-
-
-def test_failed_return_prohibits_outer_workflow_recovery():
-    case = harness(visible=False)
-    case.executor.outcomes[2] = ArmMovementOutcome.MOTION_FAILED
+    if failure == "endpoint_error":
+        case.executor.return_error.y = 0.021
+    else:
+        case.executor.outcomes[2] = ArmMovementOutcome.MOTION_FAILED
 
     assert finish(case) is MeasureSensorTipDistanceOutcome.FAILURE
     assert len(case.executor.calls) == 2
@@ -516,20 +520,6 @@ def test_return_requires_fresh_post_return_snapshot():
     assert "post-return timestamped transform" in case.execution.feedback_message
 
 
-def test_fresh_measurement_and_return_snapshots_start_after_movement_settles():
-    case = harness(visible=False)
-
-    assert finish(case) is MeasureSensorTipDistanceOutcome.SUCCESS
-    initial_receipt = case.source.snapshot_calls[0]
-    observation_receipt = case.source.sample_calls[0][2]["receipt_not_before"]
-    return_receipt = case.source.snapshot_calls[-1]
-    assert initial_receipt < observation_receipt < return_receipt
-    result = case.execution.result
-    assert result.surface_plane_odom.frame_id == "odom"
-    assert result.surface_plane_odom.point.x == pytest.approx(0.31)
-    assert result.surface_plane_odom.point.z == pytest.approx(-0.10)
-    assert result.plane_at_probe(result.returned_probe_pose).point.x == pytest.approx(0.25)
-
 
 @pytest.mark.parametrize("unavailable", ["body_transform", "attachment"])
 def test_unknown_return_reference_after_observation_fails_without_another_motion(unavailable):
@@ -612,24 +602,6 @@ def test_busy_executor_rejects_measurement_without_cancelling_other_owner():
     assert case.executor.cancel_count == 0
     assert case.executor.calls == []
 
-
-def test_sparse_first_post_observation_frame_is_retried_before_return():
-    case = harness(visible=False)
-    read_view = case.source.observation_view
-    sparse_frames = []
-
-    def transient_sparse(*args, **kwargs):
-        view = read_view(*args, **kwargs)
-        if len(case.executor.calls) == 1 and not sparse_frames:
-            sparse_frames.append(case.clock.now)
-            return replace(view, visible=False, detail="12% < 60%")
-        return view
-
-    case.source.observation_view = transient_sparse
-    assert finish(case) is MeasureSensorTipDistanceOutcome.SUCCESS
-    assert len(sparse_frames) == 1
-    assert len(case.executor.calls) == 2
-    assert case.source.sample_calls
 
 
 def test_persistent_sparse_depth_waits_sampling_budget_then_returns_without_extra_search():

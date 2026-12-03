@@ -168,7 +168,8 @@ def test_orientation_establishes_unsaved_alignment_and_enables_save(tmp_path):
     controls.refinement_dialog.hide()
 
 
-def test_orientation_behaviour_owns_execution_and_propagates_cancellation(monkeypatch):
+@pytest.mark.parametrize("cancel_running", [False, True])
+def test_orientation_behaviour_owns_execution_and_propagates_cancellation(monkeypatch, cancel_running):
     from fault_detector_spot.manipulation.arm_movement_executor import ArmMovementOutcome, ArmMovementUpdate
     from fault_detector_spot.manipulation.behaviours.orient_sensor_tip_to_surface_behaviour import OrientSensorTipToSurfaceBehaviour
     from fault_detector_spot.manipulation.measure_sensor_tip_distance_execution import MeasureSensorTipDistanceConfig
@@ -178,9 +179,13 @@ def test_orientation_behaviour_owns_execution_and_propagates_cancellation(monkey
     execution = SimpleNamespace(
         active=True,
         start=lambda actual: events.append(actual) or ArmMovementUpdate(ArmMovementOutcome.RUNNING, "Measuring target"),
-        poll=lambda: ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Sensor tip oriented to surface"),
         cancel=lambda: events.append("cancel"),
     )
+    def complete():
+        execution.active = False
+        return ArmMovementUpdate(ArmMovementOutcome.SUCCESS, "Sensor tip oriented to surface")
+
+    execution.poll = complete
     behaviour = OrientSensorTipToSurfaceBehaviour(
         surface_source=object(), config=MeasureSensorTipDistanceConfig(),
     )
@@ -191,10 +196,14 @@ def test_orientation_behaviour_owns_execution_and_propagates_cancellation(monkey
     assert behaviour.update() is Status.RUNNING
     assert events == [command]
     assert command.execution_feedback_message == "Measuring target"
-    assert behaviour.update() is Status.SUCCESS
-    assert command.execution_feedback_message == "Sensor tip oriented to surface"
-    behaviour.terminate(Status.INVALID)
-    assert events[-1] == "cancel"
+    if cancel_running:
+        behaviour.terminate(Status.INVALID)
+        assert events == [command, "cancel"]
+    else:
+        assert behaviour.update() is Status.SUCCESS
+        assert command.execution_feedback_message == "Sensor tip oriented to surface"
+        behaviour.terminate(Status.INVALID)
+        assert events == [command]
 
 
 def test_orientation_button_uses_setup_motion_and_shares_measurement_lock():

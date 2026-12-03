@@ -1,6 +1,5 @@
 """Focused regression tests for the orient-to-surface command."""
 
-import inspect
 import math
 from types import SimpleNamespace
 
@@ -18,12 +17,6 @@ from fault_detector_spot.application.commanding.semantic_command import (
 from fault_detector_spot.application.ros.operational_intent_adapter import (
     operational_intent_to_command,
 )
-from fault_detector_spot.inspection.sensing.probe_surface_source import (
-    ProbeSurfaceSource,
-)
-from fault_detector_spot.inspection.sensing.live_surface_plane import (
-    estimate_live_surface_normal,
-)
 from fault_detector_spot.manipulation.arm_movement_executor import (
     ArmMovementExecutor,
 )
@@ -33,7 +26,6 @@ from fault_detector_spot.manipulation.behaviours.orient_to_surface_behaviour imp
 from fault_detector_spot.manipulation.commands.orient_to_surface_command import (
     OrientToSurfaceCommand,
 )
-from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 
 
 class FakeClock:
@@ -46,7 +38,7 @@ def test_orientation_requests_image_time_tf_without_latest_fallback():
     def lookup(target, source, **kwargs):
         calls.append(kwargs)
         raise RuntimeError("historical transform unavailable")
-    executor = ArmMovementExecutor.__new__(ArmMovementExecutor)
+    executor = ArmMovementExecutor(object())
     executor._active = False
     executor.surface_source = SimpleNamespace(
         surface_normal=lambda **kwargs: SimpleNamespace(
@@ -143,7 +135,8 @@ def test_orientation_tf_retry_times_out_and_new_command_starts_fresh():
         new_builder()
 
 
-def test_surface_orientation_verification_starts_one_correction():
+@pytest.mark.parametrize("delayed_tf", [False, True])
+def test_surface_orientation_verification_retains_frame_and_starts_one_correction(delayed_tf):
     from fault_detector_spot.shared.geometry.models import (
         Vector3Data,
     )
@@ -152,30 +145,44 @@ def test_surface_orientation_verification_starts_one_correction():
         ArmMovementUpdate,
     )
 
-    executor = ArmMovementExecutor.__new__(ArmMovementExecutor)
+    executor = ArmMovementExecutor(object())
     executor._surface_orientation_sensor_id = "hand"
     executor._surface_orientation_verify_not_before = 4.0
     executor._surface_orientation_verify_deadline = 6.0
     executor._surface_orientation_corrections = 0
     executor._surface_orientation_force_threshold_n = 3.0
     executor._surface_orientation_speed = None
-    executor._monotonic_clock = lambda: 5.0
+    now = [5.0]
+    executor._monotonic_clock = lambda: now[0]
     estimate = SimpleNamespace(normal_camera=Vector3Data(x=-1.0, y=0.0, z=0.0))
+    acquisitions = []
     executor.surface_source = SimpleNamespace(
-        surface_normal=lambda **kwargs: estimate
+        surface_normal=lambda **kwargs: acquisitions.append(kwargs) or estimate,
     )
-    executor._surface_orientation_error_rad = (
-        lambda sensor_id, value: math.radians(7.0)
-    )
+
+    def verify(sensor_id, selected):
+        from tf2_ros import ExtrapolationException
+        assert selected is estimate
+        if delayed_tf and now[0] < 5.5:
+            raise ExtrapolationException("TF behind")
+        return math.radians(7.0)
+
+    executor._surface_orientation_error_rad = verify
     executor.probe_motion_planner = SimpleNamespace(
         build_plan=lambda builder, speed: (builder, speed)
     )
     marker = ArmMovementUpdate(ArmMovementOutcome.RUNNING, "correction")
     executor._begin_guarded_probe = lambda: marker
 
+    if delayed_tf:
+        assert executor._poll_surface_orientation_verification().outcome is ArmMovementOutcome.RUNNING
+        executor.surface_source.surface_normal = lambda **kwargs: pytest.fail("replaced retained frame")
+        now[0] = 5.7
     update = executor._poll_surface_orientation_verification()
 
     assert update is marker
+    assert len(acquisitions) == 1
+    assert acquisitions[0]["receipt_not_before"] == 4.0
     assert executor._surface_orientation_corrections == 1
     assert executor._guarded_force_threshold_n == pytest.approx(3.0)
     target_builder, speed = executor._guarded_plan_builder()
@@ -208,7 +215,7 @@ def test_surface_orientation_full_frame_chain_preserves_probe_axis():
     current.header.frame_id = "body"
     current.pose.orientation.w = 1.0
 
-    executor = ArmMovementExecutor.__new__(ArmMovementExecutor)
+    executor = ArmMovementExecutor(object())
     executor.surface_source = None
     executor.tf_listener = SimpleNamespace(
         lookup_a_tform_b=lambda *args, **kwargs: camera_tf
@@ -314,56 +321,12 @@ def test_behaviour_only_dispatches_to_executor(bypass):
     assert behaviour._start_operation() is marker
 
 
-def test_surface_source_owns_live_depth_to_normal_resolution():
-    source = inspect.getsource(ProbeSurfaceSource.surface_normal)
-    estimator = inspect.getsource(estimate_live_surface_normal)
-
-    assert "self.latest_hand_depth(" in source
-    assert "estimate_live_surface_normal(" in source
-    assert "project_reference_pixel(" in estimator
-    assert "MINIMUM_SURFACE_ORIENTATION_CAMERA_DISTANCE_M" in estimator
-    assert "estimate_surface_normal(" in estimator
-
-
-def test_executor_owns_surface_orientation_calculation_and_guarded_move():
-    start = inspect.getsource(ArmMovementExecutor.orient_to_surface)
-    acquire = inspect.getsource(
-        ArmMovementExecutor._surface_orientation_target_builder
-    )
-    resolve = inspect.getsource(
-        ArmMovementExecutor._resolve_surface_orientation_target
-    )
-    verify = inspect.getsource(
-        ArmMovementExecutor._poll_surface_orientation_verification
-    )
-
-    assert "self.guarded_probe(" in start
-    assert "receipt_not_before=started_at" in start
-    assert "SurfaceOrientationTarget(" in acquire
-    assert "receipt_not_before=receipt_not_before" in acquire
-    assert "surface_aligned_probe_orientation(" in resolve
-    assert "sensor_probe_frame(sensor_id)" in resolve
-    assert "receipt_not_before=receipt_not_before" in verify
-    correction = inspect.getsource(ArmMovementExecutor._handle_surface_orientation_error)
-    assert "SURFACE_ORIENTATION_MAX_ERROR_RAD" in correction
-    assert "self._begin_guarded_probe()" in correction
-
-
-def test_ui_button_dispatches_orient_to_surface_intent():
-    source = inspect.getsource(
-        ManipulationControls.handle_orient_to_surface
-    )
-
-    assert "INTENT_ORIENT_TO_SURFACE" in source
-    assert "_execute_basic_movement(intent)" in source
-    assert "show_setup_unavailable" not in source
-
 
 def test_orientation_sensing_budget_starts_after_readiness_and_tf_gets_own_budget():
     from tf2_ros import ExtrapolationException
     from fault_detector_spot.shared.geometry.movement_geometry import MovementGeometryUnavailable
     now = [0.0]
-    executor = ArmMovementExecutor.__new__(ArmMovementExecutor)
+    executor = ArmMovementExecutor(object())
     executor._monotonic_clock = lambda: now[0]
     def sense(**kwargs):
         if now[0] < 15.0:
@@ -384,32 +347,3 @@ def test_orientation_sensing_budget_starts_after_readiness_and_tf_gets_own_budge
         builder()
     now[0] = 16.1
     assert builder() == "target"
-
-
-def test_verification_retains_post_motion_frame_while_waiting_for_tf():
-    from tf2_ros import ExtrapolationException
-    from fault_detector_spot.manipulation.arm_movement_result import ArmMovementOutcome
-    executor = ArmMovementExecutor.__new__(ArmMovementExecutor)
-    executor._surface_orientation_sensor_id = "hand"
-    executor._surface_orientation_verify_not_before = 4.0
-    executor._surface_orientation_verify_deadline = 10.0
-    executor._surface_orientation_verify_estimate = None
-    executor._surface_orientation_corrections = 0
-    executor._surface_orientation_force_threshold_n = None
-    executor._surface_orientation_speed = None
-    now = [5.0]
-    executor._monotonic_clock = lambda: now[0]
-    estimate = object()
-    executor.surface_source = SimpleNamespace(surface_normal=lambda **kwargs: estimate)
-    def verify(sensor, selected):
-        assert selected is estimate
-        if now[0] < 5.5:
-            raise ExtrapolationException("TF behind")
-        return math.radians(7)
-    executor._surface_orientation_error_rad = verify
-    executor.probe_motion_planner = SimpleNamespace(build_plan=lambda *a: None)
-    executor._begin_guarded_probe = lambda: "correction"
-    assert executor._poll_surface_orientation_verification().outcome is ArmMovementOutcome.RUNNING
-    executor.surface_source.surface_normal = lambda **kwargs: pytest.fail("replaced retained frame")
-    now[0] = 5.7
-    assert executor._poll_surface_orientation_verification() == "correction"

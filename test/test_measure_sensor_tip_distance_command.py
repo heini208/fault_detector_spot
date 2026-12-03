@@ -187,7 +187,8 @@ def test_success_from_another_request_cannot_complete_running_test():
     assert controls._sensor_tip_distance_test_active
 
 
-def test_measurement_behaviour_delegates_start_poll_and_cancellation(monkeypatch):
+@pytest.mark.parametrize("cancel_running", [False, True])
+def test_measurement_behaviour_delegates_start_poll_and_cancellation(monkeypatch, cancel_running):
     from fault_detector_spot.manipulation.behaviours.measure_sensor_tip_distance_behaviour import (
         MeasureSensorTipDistanceBehaviour,
     )
@@ -201,9 +202,13 @@ def test_measurement_behaviour_delegates_start_poll_and_cancellation(monkeypatch
         active=True,
         feedback_message="Observing target",
         start=lambda actual: events.append(actual) or MeasureSensorTipDistanceOutcome.RUNNING,
-        poll=lambda: MeasureSensorTipDistanceOutcome.SUCCESS,
         cancel=lambda: events.append("cancel"),
     )
+    def complete():
+        execution.active = False
+        return MeasureSensorTipDistanceOutcome.SUCCESS
+
+    execution.poll = complete
     behaviour = MeasureSensorTipDistanceBehaviour(
         surface_source=object(), config=MeasureSensorTipDistanceConfig(),
     )
@@ -214,11 +219,15 @@ def test_measurement_behaviour_delegates_start_poll_and_cancellation(monkeypatch
     assert behaviour.update() is Status.RUNNING
     assert events == [command]
     assert command.execution_feedback_message == "Observing target"
-    execution.feedback_message = "Sensor tip distance: 0.261 m"
-    assert behaviour.update() is Status.SUCCESS
-    assert command.execution_feedback_message == execution.feedback_message
-    behaviour.terminate(Status.INVALID)
-    assert events[-1] == "cancel"
+    if cancel_running:
+        behaviour.terminate(Status.INVALID)
+        assert events == [command, "cancel"]
+    else:
+        execution.feedback_message = "Sensor tip distance: 0.261 m"
+        assert behaviour.update() is Status.SUCCESS
+        assert command.execution_feedback_message == execution.feedback_message
+        behaviour.terminate(Status.INVALID)
+        assert events == [command]
 
 
 @pytest.mark.parametrize("continuation_safe", [False, True])

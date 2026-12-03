@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from concurrent.futures import Future
 from itertools import count
 
+import pytest
+
 from builtin_interfaces.msg import Time
 from fault_detector_msgs.msg import CommandStatus
 
@@ -149,10 +151,16 @@ def make_request(command_id):
     )
 
 
-def test_ros_submission_is_converted_before_entering_controller():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
+@pytest.fixture
+def transport_pair():
+    node, controller = FakeNode(), CommandController()
+    transport = RosCommandTransport(node, controller)
+    yield node, controller, transport
+    transport.close()
+
+
+def test_ros_submission_is_converted_before_entering_controller(transport_pair):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.READY_ARM)
 
     accepted = node.subscriptions[
@@ -166,24 +174,11 @@ def test_ros_submission_is_converted_before_entering_controller():
         "fault_detector/_internal/commands/accepted"
     ].messages[0]
     assert accepted_message.request_id == request.request_id
+    dispatched = node.publishers["fault_detector/_internal/commands/request"].messages
+    assert len(dispatched) == 1
+    assert dispatched[0].request_id == request.request_id
+    assert dispatched[0].header.stamp == Time(sec=17, nanosec=23)
 
-
-def test_transport_adds_wire_identity_and_timestamp_on_dispatch():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
-    request = make_request(CommandID.STAND_UP)
-
-    controller.submit(request)
-
-    message = node.publishers[
-        "fault_detector/_internal/commands/request"
-    ].messages[0]
-    assert message.request_id == request.request_id
-    assert message.header.stamp == Time(
-        sec=17,
-        nanosec=23,
-    )
 
 
 def test_bt_status_is_translated_back_to_controller_feedback():
@@ -220,37 +215,26 @@ def test_bt_status_is_translated_back_to_controller_feedback():
     assert controller.active_request_id == second.request_id
 
 
-def test_execution_retry_permission_survives_controller_transport():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
+@pytest.mark.parametrize("retry_safe,continuation_safe", [(True, False), (False, True)])
+def test_execution_recovery_permissions_survive_controller_transport(
+    transport_pair, retry_safe, continuation_safe,
+):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.MOVE_TO_WAYPOINT)
     controller.submit(request)
-    failed = owner_status(request_id=request.request_id,
-                           state=CommandStatus.STATE_FAILED, retry_safe=True, execution_idle=True)
+    failed = owner_status(
+        request_id=request.request_id, state=CommandStatus.STATE_FAILED,
+        retry_safe=retry_safe, continuation_safe=continuation_safe, execution_idle=True,
+    )
     node.subscriptions["fault_detector/_internal/command_status"](failed)
     status = node.publishers["fault_detector/_internal/commands/status"].messages[-1]
     assert status.state == CommandStatus.STATE_FAILED
-    assert status.retry_safe
+    assert status.retry_safe is retry_safe
+    assert status.continuation_safe is continuation_safe
 
 
-def test_safe_continuation_permission_survives_controller_transport():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
-    request = make_request(CommandID.MOVE_TO_WAYPOINT)
-    controller.submit(request)
-    failed = owner_status(request_id=request.request_id,
-                           state=CommandStatus.STATE_FAILED, continuation_safe=True, execution_idle=True)
-    node.subscriptions["fault_detector/_internal/command_status"](failed)
-    status = node.publishers["fault_detector/_internal/commands/status"].messages[-1]
-    assert status.continuation_safe and not status.retry_safe
-
-
-def test_invalid_ros_submission_is_rejected_before_queueing():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
+def test_invalid_ros_submission_is_rejected_before_queueing(transport_pair):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.STAND_UP)
     message = command_request_to_message(request)
     message.payload.command_id = ""
@@ -269,7 +253,6 @@ def test_invalid_ros_submission_is_rejected_before_queueing():
 
 
 def test_transport_readiness_controls_pure_controller_dispatch():
-    node = FakeNode()
     node_override = FakeNode()
     controller = CommandController()
     transport = RosCommandTransport(node_override, controller)
@@ -293,10 +276,8 @@ def test_transport_readiness_controls_pure_controller_dispatch():
     assert node_override.timers[0].cancelled
 
 
-def test_emergency_bypasses_local_command_handler():
-    node = FakeNode()
-    controller = CommandController()
-    transport = RosCommandTransport(node, controller)
+def test_emergency_bypasses_local_command_handler(transport_pair):
+    node, controller, transport = transport_pair
     local_calls = []
     transport.set_local_dispatch(lambda request: local_calls.append(request) or True)
 
@@ -311,10 +292,8 @@ def test_emergency_bypasses_local_command_handler():
     assert controller.active_request_id == request_id
 
 
-def test_emergency_publish_does_not_wait_for_active_request_completion():
-    node = FakeNode()
-    controller = CommandController()
-    RosCommandTransport(node, controller)
+def test_emergency_publish_does_not_wait_for_active_request_completion(transport_pair):
+    node, controller, transport = transport_pair
     active = make_request(CommandID.MOVE_BASE_RELATIVE)
 
     controller.submit(active)
@@ -364,10 +343,8 @@ def test_failure_replacement_survives_controller_transport_and_invalid_payload_b
             assert semantic_command_from_message(status.retry_command) == replacement
 
 
-def test_duplicate_submission_does_not_publish_false_terminal_feedback():
-    node = FakeNode()
-    controller = CommandController()
-    transport = RosCommandTransport(node, controller)
+def test_duplicate_submission_does_not_publish_false_terminal_feedback(transport_pair):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.READY_ARM)
     message = command_request_to_message(request)
     assert transport.submit_message(message)
@@ -425,10 +402,8 @@ def test_unavailable_query_and_missing_owner_history_retain_lane():
     assert len(node.publishers["fault_detector/_internal/commands/request"].messages) == 1
 
 
-def test_bt_stop_cannot_confirm_a_locally_owned_request():
-    node = FakeNode()
-    controller = CommandController()
-    transport = RosCommandTransport(node, controller)
+def test_bt_stop_cannot_confirm_a_locally_owned_request(transport_pair):
+    node, controller, transport = transport_pair
     transport.set_local_dispatch(lambda request: True)
     request = make_request(CommandID.START_SENSOR_RECORDING)
     controller.submit(request)
@@ -443,10 +418,8 @@ def test_bt_stop_cannot_confirm_a_locally_owned_request():
     assert controller.active_request_id == request.request_id
 
 
-def test_query_failure_and_wrong_correlation_never_release_lane():
-    node = FakeNode()
-    controller = CommandController()
-    transport = RosCommandTransport(node, controller)
+def test_query_failure_and_wrong_correlation_never_release_lane(transport_pair):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.READY_ARM)
     controller.submit(request)
     transport._query_status(request.request_id)

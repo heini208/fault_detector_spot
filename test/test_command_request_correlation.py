@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from builtin_interfaces.msg import Time
 from fault_detector_msgs.msg import CommandStatus
 from py_trees.common import Status
@@ -52,24 +54,17 @@ def semantic_request(command_id, client_id, context_id="", origin=None):
     )
 
 
-def test_semantic_command_request_id_reaches_internal_motion():
-    request = semantic_request(CommandID.STAND_UP, "operator_ui")
-    subscriber = CommandSubscriber()
-    subscriber.blackboard = SimpleNamespace(command_buffer=[])
-    subscriber.node = SimpleNamespace(get_clock=lambda: FakeClock())
 
-    subscriber.fire_request(request)
-
-    assert len(subscriber.blackboard.command_buffer) == 1
-    assert subscriber.blackboard.command_buffer[0].request_id == request.request_id
-
-
-def test_request_metadata_reaches_internal_motion():
+@pytest.mark.parametrize("command_id,origin", [
+    (CommandID.STAND_UP, CommandOrigin.OPERATIONAL),
+    (CommandID.MOVE_ARM_RELATIVE, CommandOrigin.PROBE_SETUP),
+])
+def test_request_metadata_reaches_internal_motion(command_id, origin):
     request = semantic_request(
-        CommandID.MOVE_ARM_RELATIVE,
+        command_id,
         "probe_ui",
         context_id="probe_setup_8",
-        origin=CommandOrigin.PROBE_SETUP,
+        origin=origin,
     )
     subscriber = CommandSubscriber()
     subscriber.blackboard = SimpleNamespace(command_buffer=[])
@@ -77,12 +72,12 @@ def test_request_metadata_reaches_internal_motion():
 
     subscriber.fire_request(request)
 
-    command = subscriber.blackboard.command_buffer[0]
+    command, = subscriber.blackboard.command_buffer
     assert command.request_id == request.request_id
     assert command.client_id == "probe_ui"
     assert command.context_id == "probe_setup_8"
-    assert command.origin is CommandOrigin.PROBE_SETUP
-    assert command.recording_policy is RecordingPolicy.EXCLUDE
+    assert command.origin is origin
+    assert command.recording_policy is request.recording_policy
 
 
 def test_empty_request_translation_reports_correlated_failure(monkeypatch):

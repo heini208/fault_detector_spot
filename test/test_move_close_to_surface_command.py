@@ -42,60 +42,27 @@ def close_surface_intent(target=0.05, tolerance=0.005):
     return intent
 
 
-def test_operational_intent_carries_surface_distance_and_tolerance():
-    command = operational_intent_to_command(close_surface_intent())
+@pytest.mark.parametrize("target,tolerance", [
+    (0.05, 0.005), (0.0, 0.005), (0.05, 0.0), (0.037, 0.006),
+])
+def test_surface_intent_preserves_distance_and_tolerance_through_transport(target, tolerance):
+    command = operational_intent_to_command(close_surface_intent(target, tolerance))
+    restored = semantic_command_from_message(semantic_command_to_message(command))
 
-    assert command.command_id is CommandID.MOVE_CLOSE_TO_SURFACE
-    assert command.target_surface_distance_m == pytest.approx(0.05)
-    assert command.surface_tolerance_m == pytest.approx(0.005)
-    assert command.inspection.object_id == ""
-    assert command.inspection.routine_id == ""
-    assert command.inspection.probe_point_id == ""
-    assert command.motion_sensor_id == ""
-
-
-def test_operational_intent_accepts_zero_as_contact_mode():
-    command = operational_intent_to_command(
-        close_surface_intent(target=0.0)
-    )
-
-    assert command.target_surface_distance_m == pytest.approx(0.0)
-
-
-def test_operational_intent_accepts_zero_tolerance_for_config_fallback():
-    command = operational_intent_to_command(
-        close_surface_intent(tolerance=0.0)
-    )
-
-    assert command.surface_tolerance_m == pytest.approx(0.0)
-
-
-def test_operational_intent_rejects_negative_surface_distance():
-    with pytest.raises(ValueError, match="non-negative"):
-        operational_intent_to_command(
-            close_surface_intent(target=-0.001)
-        )
-
-
-def test_operational_intent_rejects_negative_surface_tolerance():
-    with pytest.raises(ValueError, match="non-negative"):
-        operational_intent_to_command(
-            close_surface_intent(tolerance=-0.001)
-        )
-
-
-def test_surface_distance_and_tolerance_survive_payload_round_trip():
-    command = operational_intent_to_command(
-        close_surface_intent(target=0.037, tolerance=0.006)
-    )
-
-    restored = semantic_command_from_message(
-        semantic_command_to_message(command)
-    )
-
+    assert restored == command
     assert restored.command_id is CommandID.MOVE_CLOSE_TO_SURFACE
-    assert restored.target_surface_distance_m == pytest.approx(0.037)
-    assert restored.surface_tolerance_m == pytest.approx(0.006)
+    assert restored.target_surface_distance_m == pytest.approx(target)
+    assert restored.surface_tolerance_m == pytest.approx(tolerance)
+    assert restored.inspection.object_id == ""
+    assert restored.inspection.routine_id == ""
+    assert restored.inspection.probe_point_id == ""
+    assert restored.motion_sensor_id == ""
+
+
+@pytest.mark.parametrize("options", [{"target": -0.001}, {"tolerance": -0.001}])
+def test_surface_intent_rejects_negative_distance_or_tolerance(options):
+    with pytest.raises(ValueError, match="non-negative"):
+        operational_intent_to_command(close_surface_intent(**options))
 
 
 def execution_for_tolerance(tolerance):
