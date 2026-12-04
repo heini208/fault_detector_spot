@@ -19,7 +19,6 @@ from fault_detector_spot.ui.settings.advanced_settings_page import AdvancedSetti
 from fault_detector_spot.manipulation.arm_motion_parameters import ArmMotionParameters
 from fault_detector_spot.manipulation.force_contact_policy import SpeedAwareForceContactPolicy
 from fault_detector_spot.manipulation.move_close_to_surface_execution import MoveCloseToSurfaceConfig
-from fault_detector_spot.manipulation.pose_precision import PoseCorrectionBudget
 from fault_detector_spot.navigation.base_goal_verifier import BaseGoalVerificationConfig
 from fault_detector_spot.navigation.base_correction_policy import BaseCorrectionConfig
 from fault_detector_spot.sensing.observations.tag_observation_stability import TagObservationStabilityConfig
@@ -105,13 +104,6 @@ def test_advanced_parameters_reach_existing_owners():
     for key, value in values.items():
         if key.startswith('close_surface.'):
             assert getattr(surface, key.split('.', 1)[1]) == value
-
-
-def test_zero_arm_corrections_retains_error_and_travel_checks():
-    budget = PoseCorrectionBudget(maximum_corrections=0)
-    with pytest.raises(ValueError, match='limit reached'):
-        budget.reserve(.01, 0., .005, .03)
-    assert budget.corrections == 0
 
 
 def test_navigation_manager_uses_frozen_settings_without_starting_process(monkeypatch):

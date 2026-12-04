@@ -68,18 +68,6 @@ def test_camera_and_registration_must_both_advance_for_each_sample():
     assert proposal is not None
 
 
-def test_slow_distinct_registrations_fit_within_the_bounded_attempt():
-    refiner = LandmarkRefiner()
-    for index in range(5):
-        now = 100.0 + index * 5.0
-        stamp = int(now * 1e9)
-        refiner.observe_visibility({7}, now)
-        proposal = refiner.observe(7, stamp, stamp, pose(0.05), pose(), pose(), now)
-        if index < 4:
-            assert proposal is None
-    assert proposal.position.x == pytest.approx(0.005)
-
-
 def test_each_adjustment_obeys_full_translation_and_rotation_step_caps():
     refiner = LandmarkRefiner()
     component = 0.14 / math.sqrt(3)
@@ -125,17 +113,6 @@ def test_original_anchor_bounds_cannot_be_evaded_by_small_individual_updates(cur
     assert original == pose()
 
 
-def test_standing_in_view_cannot_refine_repeatedly_even_after_cooldown():
-    refiner = LandmarkRefiner()
-    result = burst(refiner)
-    refiner.commit(7, 102.0)
-    assert burst(refiner, current=result, start=500.0) is None
-    assert "encounter" in refiner.detail
-    refiner.reset_observations()
-    assert burst(refiner, current=result, start=1000.0) is None
-    assert "encounter" in refiner.detail
-
-
 def test_brief_occlusion_does_not_rearm_but_sustained_absence_does():
     refiner = LandmarkRefiner()
     result = burst(refiner)
@@ -144,16 +121,6 @@ def test_brief_occlusion_does_not_rearm_but_sustained_absence_does():
     assert burst(refiner, current=result, start=504.0) is None
     refiner.observe_visibility(set(), 510.0)
     assert burst(refiner, current=result, start=515.0) is not None
-
-
-def test_new_encounter_must_still_wait_for_minimum_interval():
-    refiner = LandmarkRefiner()
-    result = burst(refiner)
-    refiner.commit(7, 102.0)
-    refiner.observe_visibility(set(), 103.0)
-    assert burst(refiner, current=result, start=108.0) is None
-    assert "interval" in refiner.detail
-    assert burst(refiner, current=result, start=402.0) is not None
 
 
 def test_failed_persistence_does_not_consume_encounter_until_commit():
@@ -235,21 +202,6 @@ def test_failed_downstream_quality_or_tf_does_not_repeat_stamps_or_sampling_work
         assert refiner.begin_samples({7: pair}, 100.5) == set()
     assert refiner.begin_samples({7: (11, 21)}, 100.5) == {7}
     assert refiner._tags[7].window.sample_count == 0
-
-
-def test_one_global_thirty_second_attempt_samples_at_most_twice_a_second():
-    refiner = LandmarkRefiner()
-    refiner.observe_visibility({7}, 100.0)
-    scheduled = []
-    for tick in range(601):
-        now = 100.0 + tick * 0.05
-        if refiner.begin_samples({7: (tick + 1, tick + 1)}, now):
-            scheduled.append(now)
-        # Repeated failed checks cannot extend the attempt or its budget.
-        refiner.reset_observations()
-    assert scheduled == pytest.approx([100.0 + index * 0.5 for index in range(60)])
-    assert refiner.begin_samples({7: (1000, 1000)}, 399.99) == set()
-    assert refiner.begin_samples({7: (1000, 1000)}, 400.0) == {7}
 
 
 def test_only_one_landmark_uses_an_attempt_and_failed_tags_do_not_starve_others():

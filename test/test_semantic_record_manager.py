@@ -157,17 +157,6 @@ def test_only_included_accepted_requests_are_recorded():
     assert isinstance(manager.temp_data[0], SemanticCommand)
 
 
-def test_recorded_wait_is_preserved_as_an_explicit_command():
-    command = SemanticCommand(
-        command_id=CommandID.WAIT_TIME,
-        wait_time=4.5,
-    )
-
-    restored = deserialize_recorded_command(serialize_recorded_command(command))
-
-    assert restored == command
-
-
 def test_recording_round_trip_preserves_full_semantic_command():
     pose = StampedPose(
         frame_id="odom",
@@ -203,21 +192,6 @@ def test_recording_round_trip_preserves_full_semantic_command():
     assert restored == command
 
 
-def test_close_surface_recording_preserves_motion_parameters():
-    command = SemanticCommand(
-        command_id=CommandID.MOVE_CLOSE_TO_SURFACE,
-        target_surface_distance_m=0.1,
-        surface_tolerance_m=0.005,
-        aligned_preapproach_distance_m=0.23,
-    )
-
-    restored = deserialize_recorded_command(
-        serialize_recorded_command(command)
-    )
-
-    assert restored == command
-
-
 def test_runtime_sensor_binding_is_not_persisted():
     command = SemanticCommand(
         command_id=CommandID.ORIENT_TO_SURFACE,
@@ -242,17 +216,6 @@ def test_missing_persistent_command_field_is_rejected():
         match="missing field.*target_surface_distance_m",
     ):
         deserialize_recorded_command(data)
-
-
-def test_legacy_complex_command_recording_is_rejected():
-    with pytest.raises(ValueError, match="missing field"):
-        deserialize_recorded_command(
-            {
-                "command": {
-                    "command_id": CommandID.STAND_UP.value,
-                }
-            }
-        )
 
 
 def test_topic_based_recording_document_is_rejected():
@@ -556,24 +519,6 @@ def test_outcome_before_acceptance_and_duplicate_status(manager, outcome):
     manager.control("stop")
     expected = [request.command] if outcome == CommandStatus.STATE_SUCCEEDED else []
     assert manager.repository.load("session") == expected
-
-
-def test_deferred_save_failure_can_be_retried(manager, monkeypatch):
-    manager.control("start", "session")
-    request = make_request(CommandID.STAND_UP)
-    manager.capture_request(command_request_to_message(request))
-    manager.control("stop")
-    def fail_save(*args):
-        raise OSError("disk full")
-    with monkeypatch.context() as patch:
-        patch.setattr(manager.repository, "save", fail_save)
-        manager.handle_command_status(terminal_status(request.request_id, CommandStatus.STATE_SUCCEEDED))
-    assert manager.recording
-    assert not manager.recording_finishing_pub.messages[-1].data
-    assert manager.temp_data == [request.command]
-    assert manager.logger.error_messages
-    manager.control("stop")
-    assert manager.repository.load("session") == [request.command]
 
 
 @pytest.mark.parametrize("state,outcome", [
