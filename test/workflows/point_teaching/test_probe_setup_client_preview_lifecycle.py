@@ -154,8 +154,7 @@ def test_old_back_camera_reply_cannot_repopulate_a_changed_selection(controls, c
     dropdown.setCurrentIndex(dropdown.findData("back"))
     old = client._preview_client.requests[-1][1]
     if change == "reference_replacement":
-        controls.replace_reference_view_checkbox.setChecked(True)
-        assert controls.handle_capture_reference_view()
+        assert controls.handle_retake_reference_views()
         assert client._capture_client.requests[-1][0].replace_existing
         finish_capture(client, state(revision=2, request_id="capture", state=ProbeSetupState.STATE_SUCCEEDED))
     else:

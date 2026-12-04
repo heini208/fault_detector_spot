@@ -338,10 +338,6 @@ class InspectionControls(UIControlHelper):
 
     def _create_reference_widgets(self):
         self.reference_view_widget = ReferenceViewWidget()
-        self.replace_reference_view_checkbox = QCheckBox(
-            "Replace existing"
-        )
-
         self.reference_pixel_value_label = self._fixed_readout_label(
             "—", 130
         )

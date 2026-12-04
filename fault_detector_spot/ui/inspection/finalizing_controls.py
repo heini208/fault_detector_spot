@@ -287,12 +287,10 @@ class FinalizingInspectionControls(InspectionControls):
         return True
 
     def handle_capture_new_reference_views(self):
-        self.replace_reference_view_checkbox.setChecked(False)
-        return self.handle_capture_reference_view()
+        return self.handle_capture_reference_view(replace_existing=False)
 
     def handle_retake_reference_views(self):
-        self.replace_reference_view_checkbox.setChecked(True)
-        return self.handle_capture_reference_view()
+        return self.handle_capture_reference_view(replace_existing=True)
 
     def handle_reference_point_approved(self):
         """Start refinement from an already validated saved reference point."""
@@ -461,7 +459,7 @@ class FinalizingInspectionControls(InspectionControls):
         dropdown.setCurrentIndex(dropdown.findData(default_id))
         dropdown.blockSignals(False)
 
-    def handle_capture_reference_view(self):
+    def handle_capture_reference_view(self, *, replace_existing=False):
         """Request the server-owned complete six-camera capture."""
         state = self._probe_setup_state
         if state is None or not state.selected_routine_id:
@@ -473,9 +471,7 @@ class FinalizingInspectionControls(InspectionControls):
         self._clear_reference_preview_cache()
         self._reference_capture_in_progress = True
         request_id = self.ui.execute_probe_reference_capture(
-            replace_existing=(
-                self.replace_reference_view_checkbox.isChecked()
-            ),
+            replace_existing=replace_existing,
         )
         if request_id is None:
             self._reference_capture_in_progress = False

@@ -103,12 +103,14 @@ def test_capture_request_is_independent_of_display_camera(
     ui = FakeUI()
     controls = FinalizingInspectionControls(ui)
     controls._probe_setup_state = make_state()
-    controls.replace_reference_view_checkbox.setChecked(replace_existing)
-
     dropdown = controls.reference_camera_dropdown
     dropdown.setCurrentIndex(dropdown.findData(camera_id))
 
-    assert controls.handle_capture_reference_view() is True
+    capture = (
+        controls.handle_retake_reference_views if replace_existing
+        else controls.handle_capture_new_reference_views
+    )
+    assert capture() is True
     assert ui.capture_calls == [replace_existing]
 
 
