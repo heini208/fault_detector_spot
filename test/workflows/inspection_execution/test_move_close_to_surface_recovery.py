@@ -141,7 +141,7 @@ def test_execution_start_owns_lifecycle_and_cancel():
 @pytest.mark.parametrize("angle", [0.0, math.pi / 2])
 def test_zero_distance_search_needs_no_reading_and_uses_sensitive_guard(angle):
     executor = FakeExecutor()
-    # No surface_distance_samples method: contact search must never request it.
+    # No depth-reading methods: contact search must never request a sample.
     source = SimpleNamespace(active_attachment=lambda: ("probe", 1))
     action = MoveCloseToSurfaceExecution(
         executor, source, MoveCloseToSurfaceConfig(),

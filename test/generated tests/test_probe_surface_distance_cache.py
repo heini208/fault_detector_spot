@@ -11,10 +11,10 @@ from fault_detector_spot.inspection.sensing.probe_surface_source import (
     HAND_DEPTH_HISTORY_MAX_SAMPLES,
     ProbeSurfaceSource,
 )
+from fault_detector_spot.shared.geometry.models import PoseData
 from workflows.planning_safety.test_live_surface_distance import (
     distance_sample,
     planar_depth,
-    probe_to_camera_pose,
 )
 
 
@@ -22,7 +22,7 @@ from workflows.planning_safety.test_live_surface_distance import (
 def harness(monkeypatch):
     state = SimpleNamespace(
         now=100.0, fit_calls=[], tf_calls=[], fit_delay=0.0,
-        fit_error=None, tf_error=None, pose=probe_to_camera_pose(),
+        fit_error=None, tf_error=None, pose=PoseData.identity(), reference=PoseData.identity(),
     )
     monkeypatch.setattr(probe_surface_source.time, "monotonic", lambda: state.now)
     node = SimpleNamespace(
@@ -44,8 +44,8 @@ def harness(monkeypatch):
             raise ValueError(state.tf_error)
         return state.pose
 
-    def measure(image, camera_info, pose):
-        state.fit_calls.append((image, deepcopy(camera_info), deepcopy(pose)))
+    def measure(image, camera_info, reference, pose, expected_distance, **options):
+        state.fit_calls.append((image, deepcopy(camera_info), deepcopy(pose), deepcopy(reference)))
         state.now += state.fit_delay
         if state.fit_error:
             raise ValueError(state.fit_error)
@@ -54,7 +54,7 @@ def harness(monkeypatch):
         )
 
     state.source._lookup_pose = lookup
-    monkeypatch.setattr(probe_surface_source, "measure_probe_surface_distance", measure)
+    monkeypatch.setattr(probe_surface_source, "measure_sensor_tip_distance", measure)
 
     def receive(stamp=10):
         image, _ = planar_depth()
@@ -62,8 +62,8 @@ def harness(monkeypatch):
         state.source._receive_hand_depth(image)
 
     state.receive = receive
-    state.sample = lambda **kwargs: state.source.surface_distance_samples(
-        "hall_probe", **kwargs,
+    state.sample = lambda **kwargs: state.source.sensor_tip_distance_samples(
+        state.reference, **kwargs,
     )
     return state
 
@@ -71,14 +71,16 @@ def harness(monkeypatch):
 def test_repeated_poll_reuses_fits_but_checks_each_timestamped_tf(harness):
     for stamp in (10, 11, 12):
         harness.receive(stamp)
+        harness.sample()
+    harness.tf_calls.clear()
     first = harness.sample()
     second = harness.sample()
 
     assert first == second
     assert len(harness.fit_calls) == 3
     assert [entry[2] for entry in harness.tf_calls] == [
-        10_000_000_000, 11_000_000_000, 12_000_000_000,
-        10_000_000_000, 11_000_000_000, 12_000_000_000,
+        12_000_000_000, 11_000_000_000, 10_000_000_000,
+        12_000_000_000, 11_000_000_000, 10_000_000_000,
     ]
 
     # A different buffered image is never mistaken for a fit of the same stamp.
@@ -106,7 +108,7 @@ def test_changed_geometry_invalidates_fit(harness, change):
         harness.source._receive_hand_depth_camera_info(harness.camera)
     harness.sample()
     assert len(harness.fit_calls) == 2
-    assert len(harness.source._surface_distance_cache) == 1
+    assert len(harness.source._sensor_tip_distance_cache) == 1
 
 
 def test_camera_message_timestamp_does_not_invalidate_calibration(harness):
@@ -118,12 +120,13 @@ def test_camera_message_timestamp_does_not_invalidate_calibration(harness):
     assert len(harness.fit_calls) == 1
 
 
-def test_different_sensor_does_not_reuse_fit(harness):
+def test_different_reference_target_does_not_reuse_fit(harness):
     harness.receive()
     harness.sample()
-    harness.source.surface_distance_samples("another_probe")
+    harness.reference.position.x += 0.1
+    harness.sample()
     assert len(harness.fit_calls) == 2
-    assert harness.tf_calls[0][0] != harness.tf_calls[1][0]
+    assert harness.fit_calls[0][3] != harness.fit_calls[1][3]
 
 
 @pytest.mark.parametrize("failure", ["tf_error", "fit_error"])
@@ -132,7 +135,7 @@ def test_failed_measurement_is_retried(harness, failure):
     setattr(harness, failure, "temporarily unavailable")
     with pytest.raises(ValueError, match="temporarily unavailable"):
         harness.sample()
-    assert not harness.source._surface_distance_cache
+    assert not harness.source._sensor_tip_distance_cache
     setattr(harness, failure, None)
     assert len(harness.sample()) == 1
 
@@ -193,25 +196,22 @@ def test_stream_timeout_is_checked_before_not_after_fitting(harness):
 
 
 def budgeted_sample(harness, **options):
-    return harness.source._distance_samples(
-        measurement_context=("hall_probe",), pose_target_frame="hall_probe_probe",
-        measure=probe_surface_source.measure_probe_surface_distance,
-        cache=harness.source._sensor_tip_distance_cache,
+    return harness.sample(
         **{"receipt_not_before": 0.0, "maximum_age_sec": 6.0, "minimum_samples": 1,
-           "maximum_latest_age_sec": 0.5, "maximum_new_fits": 1, **options},
+           "maximum_latest_age_sec": 0.5, **options},
     )
 
 
 def test_new_target_frame_preempts_failed_full_backlog(harness, monkeypatch):
     first_stamp = 10
     new_stamp = first_stamp + HAND_DEPTH_HISTORY_MAX_SAMPLES
-    measure = probe_surface_source.measure_probe_surface_distance
+    measure = probe_surface_source.measure_sensor_tip_distance
 
-    def reject_backlog(image, *args):
+    def reject_backlog(image, *args, **kwargs):
         harness.fit_error = None if image.header.stamp.sec == new_stamp else "no target support"
-        return measure(image, *args)
+        return measure(image, *args, **kwargs)
 
-    monkeypatch.setattr(probe_surface_source, "measure_probe_surface_distance", reject_backlog)
+    monkeypatch.setattr(probe_surface_source, "measure_sensor_tip_distance", reject_backlog)
     for stamp in range(first_stamp, new_stamp):
         harness.receive(stamp)
         harness.now += 0.1
@@ -230,13 +230,13 @@ def test_new_target_frame_preempts_failed_full_backlog(harness, monkeypatch):
 
 
 def test_unchanged_failure_backlog_reaches_older_target_without_alternating(harness, monkeypatch):
-    measure = probe_surface_source.measure_probe_surface_distance
+    measure = probe_surface_source.measure_sensor_tip_distance
 
-    def reject_recent(image, *args):
+    def reject_recent(image, *args, **kwargs):
         harness.fit_error = None if image.header.stamp.sec == 10 else "no target support"
-        return measure(image, *args)
+        return measure(image, *args, **kwargs)
 
-    monkeypatch.setattr(probe_surface_source, "measure_probe_surface_distance", reject_recent)
+    monkeypatch.setattr(probe_surface_source, "measure_sensor_tip_distance", reject_recent)
     for stamp in range(10, 14):
         harness.receive(stamp)
     for _ in range(3):
@@ -296,12 +296,12 @@ def test_cache_is_bounded_to_buffered_depth_and_cleared_on_destroy(harness):
     for stamp in range(10, 10 + HAND_DEPTH_HISTORY_MAX_SAMPLES + 3):
         harness.receive(stamp)
         harness.sample()
-        assert len(harness.source._surface_distance_cache) <= HAND_DEPTH_HISTORY_MAX_SAMPLES
-    assert set(harness.source._surface_distance_cache) == {
+        assert len(harness.source._sensor_tip_distance_cache) <= HAND_DEPTH_HISTORY_MAX_SAMPLES
+    assert set(harness.source._sensor_tip_distance_cache) == {
         id(image) for _, image in harness.source._hand_depth_history
     }
     harness.source.destroy()
-    assert not harness.source._surface_distance_cache
+    assert not harness.source._sensor_tip_distance_cache
 
 
 @pytest.mark.parametrize("maximum_latest_age_sec", [0.0, -1.0, float("inf"), float("nan")])

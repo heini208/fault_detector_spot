@@ -1,7 +1,4 @@
-"""Tests for live sensor-frame surface distance and correction."""
-
-import math
-import struct
+"""Tests for surface-distance aggregation and bounded correction."""
 
 import pytest
 from sensing_test_support import depth_image, pinhole_camera_info
@@ -11,11 +8,8 @@ from fault_detector_spot.inspection.sensing.live_surface_distance import (
     SurfaceDistanceSample,
     aggregate_surface_distance_samples,
     bounded_surface_distance_correction,
-    measure_probe_surface_distance,
 )
 from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
     Vector3Data,
 )
 from fault_detector_spot.inspection.setup.reference_view_depth_projection import (
@@ -31,32 +25,6 @@ def planar_depth(width=21, height=21, depth_m=0.20):
         cx=float(width // 2), cy=float(height // 2), frame_id="hand_depth",
     )
     return image, info
-
-
-def probe_to_camera_pose(offset_m=0.10):
-    half_angle = math.radians(90.0) * 0.5
-    return PoseData(
-        position=Vector3Data(x=-offset_m, y=0.0, z=0.0),
-        orientation=QuaternionData(
-            x=0.0,
-            y=math.sin(half_angle),
-            z=0.0,
-            w=math.cos(half_angle),
-        ),
-    )
-
-
-def opposite_probe_to_camera_pose():
-    half_angle = math.radians(-90.0) * 0.5
-    return PoseData(
-        position=Vector3Data(x=0.10, y=0.0, z=0.0),
-        orientation=QuaternionData(
-            x=0.0,
-            y=math.sin(half_angle),
-            z=0.0,
-            w=math.cos(half_angle),
-        ),
-    )
 
 
 def distance_sample(
@@ -89,68 +57,6 @@ def fitted_plane(distance_m):
     )
 
 
-def test_measurement_reports_positive_x_sensor_to_surface_distance():
-    image, info = planar_depth()
-
-    sample = measure_probe_surface_distance(
-        image,
-        info,
-        probe_to_camera_pose(),
-    )
-
-    assert sample.distance_m == pytest.approx(0.10, abs=1e-5)
-    assert sample.frame_id == "hand_depth"
-    assert sample.stamp_seconds == pytest.approx(10.0)
-    assert sample.sample_count >= 12
-
-
-def test_measurement_uses_attached_sensor_origin_not_camera_origin():
-    image, info = planar_depth(depth_m=0.25)
-
-    short_sensor = measure_probe_surface_distance(
-        image,
-        info,
-        probe_to_camera_pose(offset_m=0.05),
-    )
-    long_sensor = measure_probe_surface_distance(
-        image,
-        info,
-        probe_to_camera_pose(offset_m=0.15),
-    )
-
-    assert short_sensor.distance_m == pytest.approx(0.20, abs=1e-5)
-    assert long_sensor.distance_m == pytest.approx(0.10, abs=1e-5)
-    assert short_sensor.distance_m - long_sensor.distance_m == pytest.approx(
-        0.10,
-        abs=1e-5,
-    )
-
-
-def test_measurement_rejects_surface_behind_probe_axis():
-    image, info = planar_depth()
-
-    with pytest.raises(ValueError, match="local \\+X"):
-        measure_probe_surface_distance(
-            image,
-            info,
-            opposite_probe_to_camera_pose(),
-        )
-
-
-def test_tilted_surface_has_measured_normal_and_perpendicular_distance():
-    from workflows.point_teaching.geometry.test_surface_normal import plane_depth_values
-    image, info = planar_depth()
-    angle = math.radians(20.0)
-    values = plane_depth_values(21, 21, info,
-                               (math.sin(angle), 0.0, -math.cos(angle)), 0.20)
-    image.data = b"".join(struct.pack("<f", value) for value in values)
-    sample = measure_probe_surface_distance(image, info, probe_to_camera_pose())
-    normal = sample.surface_plane_probe.normal
-    assert normal.x == pytest.approx(-math.cos(angle), abs=1e-5)
-    assert abs(normal.z) == pytest.approx(math.sin(angle), abs=1e-5)
-    assert sample.distance_m == pytest.approx(0.10 * math.cos(angle), abs=1e-5)
-
-
 @pytest.mark.parametrize(
     "measured,target,expected",
     [
@@ -171,17 +77,6 @@ def test_correction_is_directional_and_bounded(
     )
 
     assert result.inward_correction_m == pytest.approx(expected)
-
-
-def test_measurement_rejects_depth_without_probe_axis_support():
-    image, info = planar_depth(depth_m=1.0)
-
-    with pytest.raises(ValueError, match="local \\+X"):
-        measure_probe_surface_distance(
-            image,
-            info,
-            probe_to_camera_pose(),
-        )
 
 
 def test_three_stable_frames_verify_only_when_every_frame_is_in_tolerance():

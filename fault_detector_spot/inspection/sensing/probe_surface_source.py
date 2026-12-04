@@ -37,9 +37,6 @@ from fault_detector_spot.inspection.model.sensor_models import (
     BARE_HAND_MOTION_ID,
     sensor_probe_frame,
 )
-from fault_detector_spot.inspection.sensing.live_surface_distance import (
-    measure_probe_surface_distance,
-)
 from fault_detector_spot.inspection.sensing.sensor_tip_distance import (
     depth_frame_id,
     measure_sensor_tip_distance,
@@ -81,7 +78,6 @@ class ProbeSurfaceSource(RuntimeSource):
         self._hand_depth_history = deque(
             maxlen=HAND_DEPTH_HISTORY_MAX_SAMPLES
         )
-        self._surface_distance_cache = {}
         self._sensor_tip_distance_cache = {}
         self._sensor_tip_distance_last_failed_fit = None
         self._hand_depth_camera_info = None
@@ -215,29 +211,6 @@ class ProbeSurfaceSource(RuntimeSource):
             depth_image,
             camera_info,
             window_radius_px=window_radius_px,
-        )
-
-    def surface_distance_samples(
-        self,
-        sensor_id: str,
-        receipt_not_before: float = 0.0,
-        maximum_age_sec: float = MAX_HAND_DEPTH_AGE_SEC,
-        minimum_samples: int = 1,
-        maximum_latest_age_sec: float | None = None,
-    ):
-        """Return fresh probe-axis surface-distance samples."""
-        sensor_id = str(sensor_id).strip()
-        if not sensor_id:
-            raise ValueError("Sensor ID must not be empty")
-        return self._distance_samples(
-            measurement_context=(sensor_id,),
-            pose_target_frame=sensor_probe_frame(sensor_id),
-            measure=measure_probe_surface_distance,
-            cache=self._surface_distance_cache,
-            receipt_not_before=receipt_not_before,
-            maximum_age_sec=maximum_age_sec,
-            minimum_samples=minimum_samples,
-            maximum_latest_age_sec=maximum_latest_age_sec,
         )
 
     def observation_view(
@@ -627,10 +600,9 @@ class ProbeSurfaceSource(RuntimeSource):
             buffered_images = {
                 id(image) for _, image in self._hand_depth_history
             }
-            for cache in (self._surface_distance_cache, self._sensor_tip_distance_cache):
-                for key in tuple(cache):
-                    if key not in buffered_images:
-                        del cache[key]
+            for key in tuple(self._sensor_tip_distance_cache):
+                if key not in buffered_images:
+                    del self._sensor_tip_distance_cache[key]
             if (self._sensor_tip_distance_last_failed_fit is not None
                     and self._sensor_tip_distance_last_failed_fit[0] not in buffered_images):
                 self._sensor_tip_distance_last_failed_fit = None
@@ -656,7 +628,6 @@ class ProbeSurfaceSource(RuntimeSource):
                 setattr(self, attribute, None)
         with self._lock:
             self._hand_depth_history.clear()
-            self._surface_distance_cache.clear()
             self._sensor_tip_distance_cache.clear()
             self._sensor_tip_distance_last_failed_fit = None
             self._hand_depth_camera_info = None
