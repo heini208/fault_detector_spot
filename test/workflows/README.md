@@ -33,6 +33,7 @@ Research questions cross these groups. In particular:
   [guarded execution](planning_safety/test_guarded_arm_movement_executor.py)
   and [surface approach](planning_safety/test_probe_surface_approach.py).
 - **RQ3:** start with [three-point playback through measurement files](inspection_execution/test_inspection_measurement_workflow.py),
+  [precision arrival before recording](inspection_execution/test_precision_measurement_admission.py),
   [acquisition and finalization](sensors_recording/test_sensor_acquisition_coordinator.py),
   [recorded sources](sensors_recording/test_measurement_recording_sources.py)
   and [measurement files](sensors_recording/test_measurement_repository.py).
