@@ -188,7 +188,6 @@ class ProbeRefinementDialog(QDialog):
             self.controls.reference_view_widget,
             1,
         )
-        self.reference_view_placeholder.hide()
 
         self.reference_selection_row.addWidget(
             self.controls.reference_pixel_value_label
@@ -293,15 +292,6 @@ class ProbeRefinementDialog(QDialog):
         self.reference_camera_row.addWidget(QLabel("Camera:"))
         self.reference_view_layout.addLayout(self.reference_camera_row)
 
-        self.reference_view_placeholder = QLabel(
-            "Reference image controls will appear here."
-        )
-        self.reference_view_placeholder.setAlignment(Qt.AlignCenter)
-        self.reference_view_layout.addWidget(
-            self.reference_view_placeholder,
-            1,
-        )
-
         self.reference_selection_row = QHBoxLayout()
         self.reference_selection_row.addWidget(QLabel("Selected pixel:"))
         self.reference_selection_row.addStretch()
@@ -377,8 +367,6 @@ class ProbeRefinementDialog(QDialog):
         self.retry_refinement_start_button.setEnabled(not pending)
         if pending or error:
             self.controls.move_calculated_approach_button.setEnabled(False)
-            for button in self.controls.refinement_buttons["approach"].values():
-                button.setEnabled(False)
             self.back_button.setEnabled(False)
             self.next_button.setEnabled(False)
 
@@ -503,7 +491,7 @@ class ProbeRefinementDialog(QDialog):
         clearance_layout.addWidget(self.back_away_surface_button)
 
         content_layout.addWidget(
-            self.controls._make_refinement_controls("alignment")
+            self.controls._make_alignment_controls()
         )
         content_layout.addWidget(clearance_group)
         return self._make_scroll_page(

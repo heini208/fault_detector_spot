@@ -425,38 +425,27 @@ class InspectionControls(UIControlHelper):
             "Tag uses the Orient to Tag axes: Forward toward the tag (-Z), "
             "Up along tag +X, Left along tag +Y."
         )
-        self.refinement_buttons = {"approach": {}}
-        for stage in ("alignment", "probe"):
-            actions = [
-                "up",
-                "down",
-                "left",
-                "right",
-                "back",
-                "front",
-                "pitch_up",
-                "pitch_down",
-                "yaw_left",
-                "yaw_right",
-            ]
-            if stage == "probe":
-                actions = []
-            stage_buttons = {}
-            for action in actions:
-                button = QPushButton(
-                    self._refinement_button_label(action)
-                )
-                button.clicked.connect(
-                    lambda _checked=False, selected_action=action:
-                    self.handle_fine_adjustment(selected_action)
-                )
-                stage_buttons[action] = button
-                setattr(
-                    self,
-                    f"{stage}_refine_{action}_button",
-                    button,
-                )
-            self.refinement_buttons[stage] = stage_buttons
+        self.refinement_buttons = {"alignment": {}}
+        for action in (
+            "up",
+            "down",
+            "left",
+            "right",
+            "back",
+            "front",
+            "pitch_up",
+            "pitch_down",
+            "yaw_left",
+            "yaw_right",
+        ):
+            button = QPushButton(
+                self._refinement_button_label(action)
+            )
+            button.clicked.connect(
+                lambda _checked=False, selected_action=action:
+                self.handle_fine_adjustment(selected_action)
+            )
+            self.refinement_buttons["alignment"][action] = button
 
         self.live_surface_distance_value_label = (
             self._fixed_readout_label("—", 90)
@@ -902,22 +891,21 @@ class InspectionControls(UIControlHelper):
         )
         self.reference_camera_dropdown = dropdown
 
-    def _make_refinement_controls(self, stage):
+    def _make_alignment_controls(self):
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        if stage == "alignment":
-            orientation_group = QGroupBox("Alignment orientation")
-            orientation_layout = QFormLayout(orientation_group)
-            orientation_actions = QHBoxLayout()
-            orientation_actions.addWidget(self.orient_to_tag_button)
-            orientation_actions.addWidget(
-                self.orient_to_surface_button
-            )
-            orientation_actions.addStretch()
-            orientation_layout.addRow(orientation_actions)
-            layout.addWidget(orientation_group)
+        orientation_group = QGroupBox("Alignment orientation")
+        orientation_layout = QFormLayout(orientation_group)
+        orientation_actions = QHBoxLayout()
+        orientation_actions.addWidget(self.orient_to_tag_button)
+        orientation_actions.addWidget(
+            self.orient_to_surface_button
+        )
+        orientation_actions.addStretch()
+        orientation_layout.addRow(orientation_actions)
+        layout.addWidget(orientation_group)
 
         self.open_fine_adjustment_button = QPushButton("Open Fine Adjustment")
         self.open_fine_adjustment_button.clicked.connect(
@@ -925,17 +913,12 @@ class InspectionControls(UIControlHelper):
         )
         layout.addWidget(self.open_fine_adjustment_button)
 
-        if stage == "probe":
-            layout.addWidget(self._make_surface_distance_controls())
         layout.addStretch()
         return container
 
-    def _make_surface_distance_controls(self, desired_distance_field=None):
+    def _make_surface_distance_controls(self, desired_distance_field):
         group = QGroupBox("Live surface distance")
         layout = QGridLayout(group)
-        desired_distance_field = (
-            desired_distance_field or self.reference_target_distance_field
-        )
         layout.addWidget(QLabel("Desired [m]:"), 0, 0)
         layout.addWidget(desired_distance_field, 0, 1)
         layout.addWidget(QLabel("Measured [m]:"), 1, 0)
@@ -1439,9 +1422,6 @@ class InspectionControls(UIControlHelper):
         self.move_calculated_approach_button.setText(
             "Move to Routine Safe Pre-approach Pose"
         )
-        for button in self.refinement_buttons["approach"].values():
-            button.setEnabled(safe_enabled)
-
         self.refinement_dialog.refresh_path_controls(alignment_enabled)
         self.move_aligned_pose_button.setEnabled(True)
         self.orient_to_surface_button.setEnabled(alignment_enabled)
