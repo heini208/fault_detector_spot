@@ -23,7 +23,8 @@ entry points, then inspect the supporting tests in the same group.
 
 Research questions cross these groups. In particular:
 
-- **RQ1:** start with [known reference geometry](point_teaching/geometry/test_reference_candidate_surface_accuracy.py),
+- **RQ1:** start with [teach, save and revisit](point_teaching/test_teach_and_revisit.py),
+  [known reference geometry](point_teaching/geometry/test_reference_candidate_surface_accuracy.py),
   [approval and persistence](point_teaching/test_pre_approach_path.py),
   [live saved targets](inspection_execution/test_saved_probe_motion_live_geometry.py)
   and [waypoint capture](mapping_navigation/test_waypoint_save_request.py).
@@ -54,9 +55,13 @@ includes the infrastructure, protocol, cache and architecture checks in
 keeps helpers from those modules importable during workflow-only runs. The
 pure-test runner retains its separate dependency restrictions across both groups.
 
-This organization preserves existing cases and assertions. Hardware, transport,
-processes and time use controlled boundaries. Planning tests inject responses;
-they do not exercise the native collision solver. Teaching/persistence/live
-targeting and execution/playback/measurement files still have separate tests;
-the proposed connecting scenarios remain to be implemented. These limits apply
-regardless of which directory contains the tests.
+The teach-and-revisit scenario connects synthetic RGB-D geometry, refinement,
+approval, disk storage and live target resolution, with independent position and
+orientation expectations. It includes a nontrivial sensor mount and two changed
+robot poses. Surface points restore the aligned approach and request a live
+surface distance; this check does not establish physical placement accuracy.
+
+Hardware, transport, processes and time use controlled boundaries. Planning
+tests inject responses; they do not exercise the native collision solver.
+Connecting execution/playback to actual measurement files remains pending.
+These limits apply regardless of which directory contains the tests.

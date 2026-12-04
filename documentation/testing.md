@@ -213,7 +213,8 @@ path after reopening. Orientation changes must preserve unrelated candidate
 state. A save request must not be presented as completed retraction; failed or
 cancelled motion must not leave the UI claiming the candidate was reached.
 
-Automated: [custom workflow](../test/workflows/point_teaching/test_custom_probe_workflow.py),
+Automated: [RGB-D teaching through saved revisit targets](../test/workflows/point_teaching/test_teach_and_revisit.py),
+[custom workflow](../test/workflows/point_teaching/test_custom_probe_workflow.py),
 [path authoring and persistence](../test/workflows/point_teaching/test_pre_approach_path.py),
 [path controls and approval feedback](../test/workflows/point_teaching/test_pre_approach_path_ui.py),
 [surface completion and save admission](../test/workflows/point_teaching/test_probe_surface_navigation.py),
@@ -299,6 +300,45 @@ A useful evidence row is: `revision | scenario | setup/settings | expected |
 observed | pass/fail/not run | duration | interventions | log/data/screenshot`.
 Screenshots establish presentation; logs and files establish state and data;
 physical measurements establish accuracy. Keep those claims distinct.
+
+### Observed software evidence
+
+| Question | Exact pytest node ID | Observed result | Established behavior | Remaining physical evidence |
+| --- | --- | --- | --- | --- |
+| RQ1, teaching and revisiting | [`test/workflows/point_teaching/test_teach_and_revisit.py::test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses`](../test/workflows/point_teaching/test_teach_and_revisit.py) | Pass, 2026-12-04 | A stored synthetic RGB-D reference produces the independently calculated pose; refinement dispatch and real TF approval preserve it through disk reload and two changed live tag observations. Probe-to-hand conversion uses the rotated, offset mount. | Achieved physical position/orientation, repeatability, calibration error and navigation/localization under real map conditions. |
+
+Read this scenario in order: known plane/pixel and mount, observed teaching pose,
+refinement command, approval, saved point, then two revisit targets. Expected
+coordinates and rotations use analytic geometry and independent NumPy/SciPy
+calculations. ROS subscription callbacks, TF, geometry, repositories, command
+translation and target resolution run locally; physical movement completion is
+scripted. The supplied reference-camera pose is a fixture input, so this scenario
+does not validate the live capture synchronization workflow.
+
+Surface points store an approved aligned approach and requested surface distance.
+Their final approach uses live sensing; the calculated draft endpoint is not a
+promise of achieved placement. No map-to-odometry transform is injected because
+this target path uses the live object tag in the robot frame. Map behavior has
+separate checks in workflow 07. Three-point execution through measurement files
+and native MoveIt collision planning remain gaps in the combined evidence.
+
+Reproduce the scenario from the package root:
+
+```bash
+source ../../install/local_setup.bash
+QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
+  test/workflows/point_teaching/test_teach_and_revisit.py::test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses
+```
+
+Run source: base commit `03bc7f232bed828083afc67efa88259f381a31a7` plus this
+uncommitted test and documentation update. The full offline command above passed
+**5,359 tests**, with no failures or skips, in **166.23 seconds** on 2026-12-04.
+It reported 9,467 NumPy matrix warnings. Against the recorded baseline of 5,358
+passing tests, this adds **one case and 236 test lines**, including its fixture;
+existing tests and production code are unchanged. Temporary fault probes also
+confirmed failures for a wrong approval frame, a missing refinement translation,
+a wrongly framed saved target, an ignored mount offset and an omitted dispatch.
+Those fault injections are not part of the retained suite.
 
 ## Keeping the suite small and readable
 
