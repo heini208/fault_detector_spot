@@ -354,7 +354,6 @@ class ProbeRefinementDialog(QDialog):
             None,
         )
 
-        self.controls.use_current_approach_button.hide()
         self.refinement_start_status_label = QLabel("")
         self.refinement_start_status_label.setWordWrap(True)
         self.retry_refinement_start_button = QPushButton("Retry Starting Refinement")
@@ -378,7 +377,6 @@ class ProbeRefinementDialog(QDialog):
         self.retry_refinement_start_button.setEnabled(not pending)
         if pending or error:
             self.controls.move_calculated_approach_button.setEnabled(False)
-            self.controls.use_current_approach_button.setEnabled(False)
             for button in self.controls.refinement_buttons["approach"].values():
                 button.setEnabled(False)
             self.back_button.setEnabled(False)

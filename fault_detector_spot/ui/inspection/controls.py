@@ -383,9 +383,6 @@ class InspectionControls(UIControlHelper):
         self.move_calculated_approach_button = QPushButton(
             "Move to Candidate"
         )
-        self.use_current_approach_button = QPushButton(
-            "Approve Current Pose"
-        )
         self.move_aligned_pose_button = QPushButton("Move to Final Candidate")
         self.move_aligned_pose_button.setToolTip(
             "Move directly to the final candidate. Use Move Along Set Path "
@@ -588,9 +585,6 @@ class InspectionControls(UIControlHelper):
         )
         self.move_calculated_approach_button.clicked.connect(
             self.handle_move_to_approach_pose
-        )
-        self.use_current_approach_button.clicked.connect(
-            self.handle_use_current_as_approach
         )
         self.move_aligned_pose_button.clicked.connect(
             self.handle_move_to_aligned_pose
@@ -987,7 +981,6 @@ class InspectionControls(UIControlHelper):
         self.start_probe_refinement_button.setEnabled(bool(enabled))
         for button in (
             self.move_calculated_approach_button,
-            self.use_current_approach_button,
             self.use_current_alignment_button,
             self.orient_to_surface_button,
             self.orient_to_tag_button,
@@ -1473,9 +1466,6 @@ class InspectionControls(UIControlHelper):
         safe_enabled = safe_page and not pending
         alignment_enabled = alignment_page and not pending
         self.move_calculated_approach_button.setEnabled(safe_enabled)
-        self.use_current_approach_button.setEnabled(
-            safe_enabled
-        )
         self.move_calculated_approach_button.setText(
             "Move to Routine Safe Pre-approach Pose"
         )
@@ -2367,13 +2357,6 @@ class InspectionControls(UIControlHelper):
         )
         intent.object_id = object_id
         intent.routine_id = routine_id
-        return self._submit_probe_setup(intent) is not None
-
-    def handle_use_current_as_approach(self):
-        intent = ProbeSetupIntent()
-        intent.operation = (
-            ProbeSetupIntent.OPERATION_APPROVE_SAFE_POSE
-        )
         return self._submit_probe_setup(intent) is not None
 
     def handle_use_current_alignment(self):

@@ -145,7 +145,6 @@ def test_safe_pose_capture_is_in_routine_section_and_not_probe_workflow(applicat
     controls = FinalizingInspectionControls(ui)
     state = make_state()
     controls.apply_setup_state(state)
-    assert controls.use_current_approach_button.isHidden()
     assert controls.handle_save_routine_arm_pose()
     assert ui.requests[-1].operation == ProbeSetupIntent.OPERATION_SAVE_ROUTINE_SAFE_APPROACH_POSE
     state.refinement_active = True

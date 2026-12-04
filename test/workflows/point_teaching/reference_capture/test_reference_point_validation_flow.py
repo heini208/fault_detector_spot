@@ -140,7 +140,6 @@ def test_start_failure_is_visible_and_retryable(application):
     assert controls.ui.status_label.text() == state.detail
     assert controls.refinement_dialog.workflow_stack.currentIndex() == controls.refinement_dialog.SAFE_APPROACH_PAGE
     assert not controls.move_calculated_approach_button.isEnabled()
-    assert not controls.use_current_approach_button.isEnabled()
     assert controls.refinement_dialog.approve_reference_button.isEnabled()
     controls.refinement_dialog.retry_refinement_start_button.click()
     assert len(controls.ui.requests) == 2
