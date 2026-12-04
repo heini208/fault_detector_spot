@@ -439,7 +439,8 @@ the blocked goal. Removing the box must restore a valid plan.
 This verifies actual OMPL/FCL behavior for that synthetic arm scene. It does not
 exercise inverse kinematics, live occupancy updates, the ROS planning service,
 trajectory execution, continuous collision freedom or achieved physical
-placement. Passive leg/body contacts in the installed initial configuration are
+placement. Clear-scene planning and a blocked goal do not demonstrate a detour
+around an obstacle on an otherwise reachable path. Passive leg/body contacts in the installed initial configuration are
 outside the arm planning group. The test starts no driver, action client or
 `move_group`; its local node uses localhost-only domain 173 and disables parameter
 services/events and rosout. Compilation and native execution use bounded child
@@ -453,6 +454,74 @@ separately verifies that attachment acknowledgement and readback gate trajectory
 release. Its trajectory response is injected. Together these two checks cover
 adapter ownership and native planning, without claiming one end-to-end live robot
 execution.
+
+### Full-system evidence beyond the four research questions
+
+The thesis title also includes operator preparation and feedback. These existing
+nodes remain part of the full run; the focused additions do not replace them.
+
+| Behavior | Exact pytest node ID |
+| --- | --- |
+| Manual arm command, completion and cancellation | `test/workflows/operator_control/test_manual_movement_dispatch.py::test_manual_move_uses_shared_executor_through_completion_and_cancel[arm-relative]` |
+| Base arrival and stationary feedback | `test/workflows/operator_control/test_base_walking_completion.py::test_walk_waits_for_arrival_then_stand_and_new_stationary_feedback` |
+| UI controls follow confirmed posture | `test/workflows/operator_control/test_posture_toggle.py::test_both_buttons_follow_feedback_and_recheck_before_dispatch` |
+| Map/navigation runtime owns completion | `test/workflows/mapping_navigation/test_navigation_setup_coordinator.py::test_runtime_observation_is_authoritative_over_command_success` |
+| Custom waypoint uses post-click localization and TF | `test/workflows/mapping_navigation/test_waypoint_save_request.py::test_waypoint_action_saves_current_tf_after_delayed_post_click_localization[localization]` |
+| Requested versus confirmed localization feedback | `test/workflows/mapping_navigation/test_landmark_feedback.py::test_qt_handoff_renders_distinct_requested_and_confirmed_outcomes` |
+
+### Final verification record
+
+The final implementation is commit `97e852c`; the report-only commit that follows
+does not change code. Completed checkpoints:
+
+| Commit | Change |
+| --- | --- |
+| `23fee1d` | Earlier RGB-D teaching, refinement, approval, storage and revisit check. |
+| `33f5b39` | Four A/B/C execution-to-file scenarios. |
+| `13b918e` | Independent map-only, robot-only and combined revisit frame variations. |
+| `e02d165` | Physical sample timestamp gate, late-packet workflow assertions and clock boundaries. |
+| `97e852c` | Native OMPL/FCL clear, head-blocked and restored planning check. |
+
+Reproduce the final run from the package root:
+
+```bash
+source ../../install/local_setup.bash
+FAULT_DETECTOR_RUN_NATIVE_MOVEIT=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
+  -p no:rerunfailures -q test \
+  --ignore="test/generated tests/test_preview_executor_responsiveness.py" \
+  --junitxml=/tmp/thesis-verification-final.xml
+python3 ci/run_pure_tests.py -q
+```
+
+Full offline result on 2026-12-04: **5,374 passed in 178.92 seconds**, with zero
+failures, errors or skips and 9,467 NumPy matrix warnings. This is **15 more cases**
+than `23fee1d` (5,359) and **16 more** than `03bc7f2` (5,358). All exact node IDs
+listed above were matched to passing JUnit results, including the native case.
+Pure result: **601 passed in 4.61 seconds**.
+The separate ROS preview-responsiveness integration test is excluded by the
+command above; this report does not claim that it ran. Native planning is
+explicitly enabled, so its result is not an implicit skip.
+
+Compared with `23fee1d`, this completion adds **679 net test-source lines**
+(including the native C++/CMake helper) and **21 net production lines**. Compared
+with the organized-suite baseline `03bc7f2`, the full verification plan adds
+**915 net test-source lines**; that includes the earlier 236-line teaching test.
+This work fills cross-owner and native-planner gaps; it does not reduce the
+remaining regression suite or claim that every existing test is minimal.
+
+The native run uses installed `spot_moveit_config` commit
+`75c167591187a293555cde3c73e26295e6c80ac2` with MoveIt 2.5.10, OMPL 1.7.0 and
+FCL 0.7.0. Model hashes and per-node results are retained in the local run manifest
+`/tmp/thesis-verification-evidence.json`; output is in
+`/tmp/thesis-verification-final.log` and the JUnit file named above.
+
+These software results verify the named behavior under controlled inputs. Pair
+them with existing demonstrations and measurement records for achieved placement
+across visits/map changes, sensor repeatability and gaps, cluttered-operation
+outcomes and duration, and recovery completeness/time/operator interventions.
+The teaching, custom-point execution and native planning scenarios are
+complementary checks, not one physical mission. No experimental outcome is
+inferred from a passing software assertion.
 
 ## Keeping the suite small and readable
 
