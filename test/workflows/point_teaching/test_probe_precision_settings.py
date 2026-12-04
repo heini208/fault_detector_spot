@@ -7,6 +7,9 @@ from unittest.mock import Mock
 import pytest
 from fault_detector_msgs.msg import OperationalIntent, ProbeSetupIntent, ProbeSetupState
 
+from fault_detector_spot.application.ros.semantic_command_adapter import (
+    semantic_command_from_message, semantic_command_to_message,
+)
 from fault_detector_spot.inspection.execution.saved_probe_motion import saved_probe_command
 from fault_detector_spot.inspection.model.models import PreApproachPathPoint, ProbePoint
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
@@ -24,6 +27,7 @@ from probe_execution_fixtures import inspection_object, sensor
 from workflows.point_teaching.test_probe_point_guided_workflow import FakeUI, application
 from workflows.point_teaching.test_probe_safe_approach_navigation import safe_state
 from workflows.point_teaching.test_probe_setup_coordinator import pose
+from workflows.point_teaching.test_pre_approach_path_transport import executable_path
 from workflows.inspection_execution.test_saved_probe_controls import saved_intent
 from workflows.mapping_navigation.test_tag_selection_dropdowns import _Parent
 
@@ -123,6 +127,7 @@ def test_saved_commands_keep_precision_and_nominal_close_return_target(operation
     point = routine.probe_points[0]
     point.aligned_precision_mode = True
     point.final_precision_mode = True
+    point.orientation_tolerance_rad = .01
     if custom:
         point.fully_custom = True
         point.target_surface_distance_m = point.aligned_preapproach_distance_m = 0.
@@ -136,13 +141,16 @@ def test_saved_commands_keep_precision_and_nominal_close_return_target(operation
                                   ProbeSetupMotionCommandFactory())
     assert command.precision_mode is True
     assert command.tag.id == routine.reference_tag.tag_id
+    steps = executable_path(semantic_command_from_message(semantic_command_to_message(command)))
     if operation == OperationalIntent.INTENT_MOVE_SAVED_PROBE_CLOSE_TO_SURFACE:
         assert asdict(command.offset.position) == asdict(point.aligned_preapproach_pose_object.position)
         assert command.orientation_mode == OrientationModes.CUSTOM_ORIENTATION.value
         assert command.target_surface_distance_m == point.target_surface_distance_m
         assert command.inspection.probe_point_id == point.probe_point_id
+        assert steps[0].return_target.precision_orientation_tolerance_rad == .01
     else:
         assert command.pre_approach_precision_modes == (True, False)
+        assert [step.precision_orientation_tolerance_rad for step in steps] == [.01, .01, .01]
 
 
 def test_main_manipulator_mode_and_tolerance_reach_tag_and_relative_intents(application, monkeypatch):

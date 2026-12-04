@@ -49,6 +49,7 @@ def saved_probe_command(intent, repository, state_source, attachments, factory):
             ),
             command_id=CommandID.MOVE_CLOSE_TO_SURFACE,
             precision_mode=point.aligned_precision_mode,
+            precision_orientation_tolerance_rad=point.orientation_tolerance_rad,
             tag_position_tolerance_m=point.position_tolerance_m,
             ignore_environment_collisions=True,
             target_surface_distance_m=target,
@@ -92,6 +93,7 @@ def saved_probe_command(intent, repository, state_source, attachments, factory):
                     else CommandID.MOVE_ARM_TO_TAG),
         pre_approach_offsets=offsets,
         precision_mode=precision,
+        precision_orientation_tolerance_rad=point.orientation_tolerance_rad,
         pre_approach_precision_modes=tuple(p.precision_mode for p in path) if offsets else (),
         pre_approach_speed_scales=tuple(p.arm_speed_scale for p in path) if offsets else (),
         arm_speed_scale=(point.final_probe_speed_scale if custom_final else
