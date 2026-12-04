@@ -53,20 +53,13 @@ def clock(monkeypatch):
     return value
 
 
-@pytest.fixture(params=[False, True], ids=["pair", "anchored"])
-def read_snapshot(request):
-    def read(synchronizer, minimum_input_sequence):
-        if request.param:
-            return synchronizer.best_snapshot_with_timestamp_anchor(
-                minimum_input_sequence, (10_505_000_000,),
-            )
-        return synchronizer.best_snapshot(minimum_input_sequence)
-    return read
+def read_snapshot(synchronizer, minimum_input_sequence, anchor=10_505_000_000):
+    return synchronizer.best_snapshot_with_timestamp_anchor(
+        minimum_input_sequence, (anchor,),
+    )
 
 
-def test_collection_waits_one_second_then_selects_best_pair(
-    clock, read_snapshot,
-):
+def test_collection_waits_one_second_then_selects_best_triplet(clock):
     synchronizer = make_synchronizer()
     synchronizer.begin_collection(1)
     synchronizer._rgb_callback(make_image(100_000_000))
@@ -74,7 +67,6 @@ def test_collection_waits_one_second_then_selects_best_pair(
     synchronizer._rgb_callback(make_image(500_000_000))
     synchronizer._depth_callback(make_image(505_000_000))
 
-    assert synchronizer.collection_ready() is False
     with pytest.raises(RuntimeError, match="not complete"):
         read_snapshot(synchronizer, 1)
 
@@ -113,7 +105,7 @@ def test_collection_excludes_inputs_before_minimum_sequence(
     synchronizer._depth_callback(make_image(510_000_000))
 
     clock[0] += 1_000_000_000
-    snapshot = synchronizer.best_snapshot(3)
+    snapshot = read_snapshot(synchronizer, 3)
 
     assert snapshot[0].header.stamp.nanosec == 500_000_000
 
@@ -127,12 +119,12 @@ def test_collection_freezes_after_window_end(clock):
     clock[0] += 1_100_000_000
     synchronizer._rgb_callback(make_image(800_000_000))
     synchronizer._depth_callback(make_image(805_000_000))
-    snapshot = synchronizer.best_snapshot(1)
+    snapshot = read_snapshot(synchronizer, 1, 10_105_000_000)
 
     assert snapshot[0].header.stamp.nanosec == 100_000_000
 
 
-def test_collection_freezes_both_calibrations_at_start(clock, read_snapshot):
+def test_collection_freezes_both_calibrations_at_start(clock):
     synchronizer = make_synchronizer()
     synchronizer._rgb_camera_info.k[0] = 100.0
     synchronizer._depth_camera_info.k[0] = 200.0
@@ -148,7 +140,7 @@ def test_collection_freezes_both_calibrations_at_start(clock, read_snapshot):
     synchronizer._depth_callback(make_image(105_000_000))
 
     clock[0] += 1_000_000_000
-    snapshot = read_snapshot(synchronizer, 1)
+    snapshot = read_snapshot(synchronizer, 1, 10_105_000_000)
 
     assert snapshot[2].k[0] == 100.0
     assert snapshot[3].k[0] == 200.0
@@ -157,7 +149,7 @@ def test_collection_freezes_both_calibrations_at_start(clock, read_snapshot):
         message.header.frame_id = "changed by caller"
     snapshot[2].k[0] = 900.0
     snapshot[3].k[0] = 900.0
-    repeated = read_snapshot(synchronizer, 1)
+    repeated = read_snapshot(synchronizer, 1, 10_105_000_000)
     assert all(
         message.header.frame_id == "hand_color_image_sensor"
         for message in repeated[:4]
@@ -184,9 +176,9 @@ def test_waiting_collection_accepts_delayed_pair_and_retains_it_on_retry(clock):
     synchronizer._depth_callback(make_image(105_000_000))
     assert synchronizer.fresh_pair_ready(11_000_000_000, 1.5)
     synchronizer.finish_collection()
-    assert synchronizer.best_snapshot(0) is not None
+    assert read_snapshot(synchronizer, 0, 10_105_000_000) is not None
     synchronizer.cancel_collection()
     synchronizer.begin_collection(0, timeout_sec=3.0)
     assert synchronizer.fresh_pair_ready(11_000_000_000, 1.5)
     synchronizer.finish_collection()
-    assert synchronizer.best_snapshot(0) is not None
+    assert read_snapshot(synchronizer, 0, 10_105_000_000) is not None

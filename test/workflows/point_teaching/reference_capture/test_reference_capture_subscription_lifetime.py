@@ -258,7 +258,9 @@ def test_collection_waits_for_delayed_fresh_pair_or_timeout(coordinator, monkeyp
     if deliver:
         collect(coordinator, synchronizers, selected, lambda: False)
         assert clock[0] == 2.0
-        assert synchronizer.best_snapshot(0) is not None
+        assert synchronizer.best_snapshot_with_timestamp_anchor(
+            0, (10_105_000_000,),
+        ) is not None
     else:
         with pytest.raises(capture_module.ReferenceViewCaptureNotReady,
                            match='Timed out.*hand:.*rgb_frames=0'):

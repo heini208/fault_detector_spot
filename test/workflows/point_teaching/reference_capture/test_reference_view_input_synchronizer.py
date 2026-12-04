@@ -115,7 +115,7 @@ def test_camera_callbacks_are_independent_of_default_group_and_other_cameras():
 def test_collection_requires_begin_rejects_overlap_and_can_restart_after_cancel():
     synchronizer, _ = make_synchronizer()
     with pytest.raises(RuntimeError, match="No reference-view"):
-        synchronizer.best_snapshot(1)
+        synchronizer.best_snapshot_with_timestamp_anchor(1, (10_105_000_000,))
     synchronizer.begin_collection(1)
     assert synchronizer.collection_active
     with pytest.raises(RuntimeError, match="already active"):
