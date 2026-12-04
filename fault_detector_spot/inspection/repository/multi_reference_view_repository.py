@@ -65,14 +65,6 @@ class MultiReferenceViewRepository:
     def root_dir(self) -> Path:
         return self.object_repository.root_dir
 
-    def has_reference_views(self, object_id: str, routine_id: str) -> bool:
-        """Return whether a routine owns any captured reference view."""
-        definition = self.object_repository.load(object_id)
-        routine = definition.get_routine(routine_id)
-        if routine is None:
-            raise KeyError(f"Routine does not exist: {routine_id}")
-        return bool(routine.reference_views)
-
     def save_reference_views(
         self,
         object_id: str,
