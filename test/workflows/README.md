@@ -28,7 +28,8 @@ Research questions cross these groups. In particular:
   [approval and persistence](point_teaching/test_pre_approach_path.py),
   [live saved targets](inspection_execution/test_saved_probe_motion_live_geometry.py)
   and [waypoint capture](mapping_navigation/test_waypoint_save_request.py).
-- **RQ2:** start with [head-aware planning integration](planning_safety/test_moveit_sensor_head_planning.py),
+- **RQ2:** start with [native OMPL/FCL planning](planning_safety/test_native_moveit_planning.py),
+  [head-aware planning integration](planning_safety/test_moveit_sensor_head_planning.py),
   [guarded execution](planning_safety/test_guarded_arm_movement_executor.py)
   and [surface approach](planning_safety/test_probe_surface_approach.py).
 - **RQ3:** start with [three-point playback through measurement files](inspection_execution/test_inspection_measurement_workflow.py),
@@ -74,6 +75,13 @@ source activation cannot satisfy readiness or enter its measurement files. This
 requires synchronized ROS timestamps; the verification guide states the clock
 and auxiliary-stream limits.
 
+The opt-in native planning case runs installed OMPL/FCL: a synthetic attached
+head permits a clear joint-space plan, blocks a goal when an obstacle overlaps
+the head, and permits planning again after removal. Set
+`FAULT_DETECTOR_RUN_NATIVE_MOVEIT=1` to include it; it needs the installed robot
+model/configuration, MoveIt development libraries and C++ build tools. It verifies
+arm-group planning, not live perception, inverse kinematics or execution.
+
 Hardware, transport, processes and time use controlled boundaries. Process-session
-startup, native MoveIt planning and real physical execution are not verified by
-the three-point scenario. These limits apply regardless of test directory.
+startup and real physical execution are separate from the three-point scenario.
+These limits apply regardless of test directory.

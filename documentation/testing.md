@@ -32,6 +32,10 @@ python3 ci/run_pure_tests.py -q
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test \
   --ignore="test/generated tests/test_preview_executor_responsiveness.py"
 
+# Native OMPL/FCL planning with the installed model/configuration (opt-in).
+FAULT_DETECTOR_RUN_NATIVE_MOVEIT=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
+  -p no:rerunfailures -q test/workflows/planning_safety/test_native_moveit_planning.py
+
 # Separate local ROS integration: private domain, local nodes, no robot commands.
 ROS_LOCALHOST_ONLY=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
   -p no:rerunfailures -q "test/generated tests/test_preview_executor_responsiveness.py"
@@ -55,8 +59,9 @@ of the full check. Shared fixtures and test data remain under `test/`; the paren
 tests use controlled hardware, process, transport and
 clock boundaries; they are not one end-to-end robot run. The three-point
 inspection scenario connects playback, saved-point execution and acquisition
-files. Planning integration tests inject planner responses rather than run the
-native solver.
+files. Planner-adapter integration tests inject responses; the optional native
+planning scenario additionally runs installed OMPL/FCL against a real planning
+scene. Its compiler/MoveIt prerequisites and exact scope are described below.
 
 The shared fixture isolates settings and runtime files under a temporary
 `ROS_HOME`. A passing offline run establishes software behavior under the test
@@ -105,7 +110,8 @@ A rejection must explain the failure without starting the rejected motion.
 The next command must return to the ordinary collision policy. Check that the
 physical head and displayed geometry agree after changing attachments.
 
-Automated: [planner](../test/workflows/planning_safety/test_moveit_arm_planner.py),
+Automated: [native solver and head collision](../test/workflows/planning_safety/test_native_moveit_planning.py),
+[planner](../test/workflows/planning_safety/test_moveit_arm_planner.py),
 [head geometry](../test/workflows/planning_safety/test_moveit_sensor_head.py),
 [head verification around planning](../test/workflows/planning_safety/test_moveit_sensor_head_planning.py),
 [collision policy and cancellation](../test/workflows/planning_safety/test_moveit_collision_planning.py),
@@ -411,6 +417,42 @@ Local run artifacts are `/tmp/inspection-measurement-offline.log`,
 `/tmp/inspection-measurement-offline.xml` and
 `/tmp/inspection-measurement-evidence.json`. The formerly failing stale-packet input is now retained directly in the A/B/C
 scenario, so reproducing the current protection needs no temporary script.
+
+### Native planning evidence — RQ2
+
+Exact node ID:
+[`test/workflows/planning_safety/test_native_moveit_planning.py::test_native_arm_plan_rejects_goal_blocked_only_by_attached_sensor_head`](../test/workflows/planning_safety/test_native_moveit_planning.py).
+
+Observed result: **1 passed in 14.82 seconds** on 2026-12-04 with MoveIt 2.5.10,
+OMPL 1.7.0 and FCL 0.7.0. A temporary mutation that removed the obstacle only
+before native planning was detected by the expected rejection assertion.
+
+This opt-in case loads the installed Spot URDF/SRDF, initial joints, position
+limits and OMPL configuration. The production attachment builder supplies a
+closed synthetic head mesh. A native arm joint-space plan must reach its target;
+returned path states must retain the head, and ten subdivisions of each edge
+are checked for joint limits and collisions. Every model collision shape must
+load successfully. A box at the goal blocks the head while the start remains
+valid. The same goal without the head is clear, and native planning must reject
+the blocked goal. Removing the box must restore a valid plan.
+
+This verifies actual OMPL/FCL behavior for that synthetic arm scene. It does not
+exercise inverse kinematics, live occupancy updates, the ROS planning service,
+trajectory execution, continuous collision freedom or achieved physical
+placement. Passive leg/body contacts in the installed initial configuration are
+outside the arm planning group. The test starts no driver, action client or
+`move_group`; its local node uses localhost-only domain 173 and disables parameter
+services/events and rosout. Compilation and native execution use bounded child
+processes and temporary files. Requires installed MoveIt development libraries,
+`spot_moveit_config`, `spot_description`, CMake and a C++ compiler; omission of the
+opt-in flag reports a skip, not a pass.
+
+The existing adapter check
+[`test/workflows/planning_safety/test_moveit_sensor_head_planning.py::test_head_is_applied_and_verified_before_and_after_planning[False]`](../test/workflows/planning_safety/test_moveit_sensor_head_planning.py)
+separately verifies that attachment acknowledgement and readback gate trajectory
+release. Its trajectory response is injected. Together these two checks cover
+adapter ownership and native planning, without claiming one end-to-end live robot
+execution.
 
 ## Keeping the suite small and readable
 
