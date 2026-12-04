@@ -101,23 +101,6 @@ def normalized_quaternion(
     return tuple(value / norm for value in values)
 
 
-def normalize_pose_quaternion(pose: Pose) -> None:
-    """Normalize a pose quaternion in place."""
-    if not isinstance(pose, Pose):
-        raise TypeError("Expected geometry_msgs/Pose")
-    _validate_position(pose)
-    quaternion = normalized_quaternion(
-        pose.orientation.x,
-        pose.orientation.y,
-        pose.orientation.z,
-        pose.orientation.w,
-    )
-    pose.orientation.x = quaternion[0]
-    pose.orientation.y = quaternion[1]
-    pose.orientation.z = quaternion[2]
-    pose.orientation.w = quaternion[3]
-
-
 def _validate_position(pose: Pose) -> None:
     values = (
         float(pose.position.x),
