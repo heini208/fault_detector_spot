@@ -348,12 +348,6 @@ class InspectionControls(UIControlHelper):
         self.replace_reference_view_checkbox = QCheckBox(
             "Replace existing"
         )
-        self.capture_reference_view_button = QPushButton(
-            "Capture Reference View"
-        )
-        self.capture_reference_view_button.clicked.connect(
-            self.handle_capture_reference_view
-        )
 
         self.reference_pixel_value_label = self._fixed_readout_label(
             "—", 130
