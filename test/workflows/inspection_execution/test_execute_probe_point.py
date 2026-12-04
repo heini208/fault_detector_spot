@@ -79,7 +79,7 @@ def test_surface_plan_preserves_context_and_returns_via_saved_alignment(ignore_e
 def step(name):
     return SimpleNamespace(
         name=name, command_id=CommandID.MOVE_ARM_TO_TAG,
-        ignore_environment_collisions=False,
+        ignore_environment_collisions=False, precision_mode=False,
     )
 
 
