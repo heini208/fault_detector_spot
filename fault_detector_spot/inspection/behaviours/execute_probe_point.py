@@ -154,7 +154,9 @@ class ExecuteProbePoint(ArmMovementBehaviour):
             if failure_outcome in self.UNSAFE_TO_RECOVER:
                 return self._fail(self.feedback_message)
             return self._begin_failure(self.feedback_message, "motion")
-        self._history.append(self.executor.capture_probe_checkpoint(self._sensor_id))
+        # A recording retry replays the final leg; replace its reached checkpoint.
+        checkpoint_index = 1 + sum(len(stage) for stage in self._steps[:self._stage]) + self._index
+        self._history[checkpoint_index:] = [self.executor.capture_probe_checkpoint(self._sensor_id)]
         self._index += 1
         if self._index >= len(self._steps[self._stage]):
             self._stage += 1
@@ -278,6 +280,13 @@ class ExecuteProbePoint(ArmMovementBehaviour):
         if self._retry_pending:
             self._phase = self._resume_phase
             self._record_started = False
+            final = self._steps[-1][-1]
+            if (self._phase == "record" and final.command_id is CommandID.MOVE_ARM_TO_TAG
+                    and final.precision_mode):
+                # Coarse checkpoint recovery cannot authorize precision acquisition.
+                self._stage = len(self._steps) - 1
+                self._index = len(self._steps[-1]) - 1
+                self._phase = "motion"
         elif self._resume_phase == "return":
             return self._fail(self._failure + "; return blocked; stopped at last successful goal")
         else:

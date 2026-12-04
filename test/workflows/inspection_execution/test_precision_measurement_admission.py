@@ -25,7 +25,7 @@ from fault_detector_spot.inspection.repository.sensor_repository import SensorRe
 from fault_detector_spot.manipulation.arm_state_source import ArmStowState, HandForceSample
 from probe_execution_fixtures import pose
 from workflows.inspection_execution.test_inspection_measurement_workflow import InspectionBus, START_NS, TOPIC
-from workflows.inspection_execution.test_saved_probe_queue import queue_rig, submit
+from workflows.inspection_execution.test_saved_probe_queue import queue_rig
 from workflows.operator_control.test_arm_movement_executor import (
     FakeArmStateSource, FakeArmStopServiceClient, FakeGoalHandle, FakeTransformer,
     ManualClock, ManualFuture, capture_builder, executor_with_client, hand_velocity_sample, transform,
@@ -33,12 +33,15 @@ from workflows.operator_control.test_arm_movement_executor import (
 from workflows.planning_safety.test_guarded_arm_movement_executor import ImmediateBaseline, FixedForcePolicy
 
 
-@pytest.mark.parametrize("position_error,yaw_error,allowed", [
-    pytest.param(0.004, 0.009, True, id="within-tolerance"),
-    pytest.param(0.012, 0.0, False, id="wrong-position"),
-    pytest.param(0.0, 0.02, False, id="wrong-orientation"),
+@pytest.mark.parametrize("position_error,yaw_error,allowed,retry", [
+    pytest.param(0.004, 0.009, True, False, id="within-tolerance"),
+    pytest.param(0.012, 0.0, False, False, id="wrong-position"),
+    pytest.param(0.0, 0.02, False, False, id="wrong-orientation"),
+    pytest.param(0.004, 0.009, True, True, id="retry-within-tolerance"),
+    pytest.param(0.008, 0.0, False, True, id="retry-wrong-position"),
+    pytest.param(0.0, 0.018, False, True, id="retry-wrong-orientation"),
 ])
-def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypatch, position_error, yaw_error, allowed):
+def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypatch, position_error, yaw_error, allowed, retry):
     for name in ("storage", "metadata", "clients"):
         monkeypatch.setattr(py_trees.blackboard.Blackboard, name, {})
     rig = queue_rig
@@ -99,13 +102,21 @@ def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypa
     ))
     for owner in (subscriber, manager, action):
         owner.setup(node=bus)
-    operation = submit(rig, OperationalIntent.INTENT_EXECUTE_PROBE_POINT, "custom_1")
+    operation = rig.app.prepare_operation(OperationalIntent(
+        intent=OperationalIntent.INTENT_EXECUTE_PROBE_POINT, object_id="motor_a",
+        routine_id="scan", probe_point_id="custom_1", duration_sec=1.5, retries=int(retry),
+    ), "operator_ui")
+    rig.app.submit(operation)
     subscriber.fire_request(operation.request)
     manager.update()
 
-    # Independent observations: safe -> aligned -> final (plus one correction
-    # when wrong) -> aligned -> safe. Action success never supplies these poses.
-    observed_positions = iter([0.3, 0.1, 0.05] + ([] if allowed else [0.05]) + [0.1, 0.3])
+    # Independent observations: safe -> aligned -> final; acquisition retry
+    # restores the checkpoint then repeats the final target. Persistent error
+    # permits coarse recovery but must fail precision before another recording.
+    final_positions = [0.05, 0.05] if retry else []
+    if not allowed:
+        final_positions += [0.05] + ([0.05] if retry else [])  # Correction, then recovery.
+    observed_positions = iter([0.3, 0.1, 0.05, *final_positions, 0.1, 0.3])
     position, yaw, completed_goals = 0.4, 0.0, 0
     feedback = []
     try:
@@ -123,6 +134,8 @@ def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypa
                 nominal = next(observed_positions)
                 position = nominal + (position_error if nominal == 0.05 else 0.0)
                 yaw = yaw_error if nominal == 0.05 else 0.0
+                if retry and completed_goals == 2:
+                    position, yaw = 0.054, 0.009  # Initially accepted; distinct from saved target.
                 result = ManualFuture()
                 result.set_result(SimpleNamespace(status=GoalStatus.STATUS_SUCCEEDED,
                                                   result=SimpleNamespace(success=True)))
@@ -133,7 +146,8 @@ def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypa
                 stop.future.set_result(SimpleNamespace(success=True))
             for request, future, *_ in list(bus.head_calls):
                 if not future.done():
-                    future.set_result(SetSensorAcquisition.Response(success=True, detail="acknowledged"))
+                    success = not (retry and request.enabled and len(bus.head_calls) == 1)
+                    future.set_result(SetSensorAcquisition.Response(success=success, detail="head response"))
             # A fresh physical sample is available on every tick, including at
             # the wrong pose; only an admitted recording subscribes to it.
             if TOPIC in bus.subscriptions:
@@ -147,19 +161,16 @@ def test_saved_precision_arrival_gates_measurement(queue_rig, tmp_path, monkeypa
             pytest.fail(f"Inspection did not settle: {action.feedback_message}")
 
         assert completed_goals >= 3, "\n".join(feedback)  # Final motion reported success too.
-        assert [request.enabled for request, *_ in bus.head_calls] == ([True, False] if allowed else [])
+        assert [request.enabled for request, *_ in bus.head_calls] == [True, False] * (int(retry) + int(allowed))
         assert action.status is (py_trees.common.Status.SUCCESS if allowed else py_trees.common.Status.FAILURE), "\n".join(feedback)
-        files = list(recordings.rglob("metadata.json"))
+        records = sorted((json.loads(p.read_text()) for p in recordings.rglob("metadata.json")),
+                         key=lambda r: r["started_at_ns"])
+        assert [r["completion_state"] for r in records] == (["failed"] if retry else []) + (["complete"] if allowed else [])
+        for record in records:
+            assert record["probe_point_id"] == "custom_1"
+            assert (record["sample_counts"]["magnetic_field"] > 0) is (record["completion_state"] == "complete")
         if not allowed:
             assert any("Precision pose failed" in message for message in feedback), feedback
-            assert files == []
-            assert not list(recordings.rglob("*.jsonl"))
-        else:
-            assert len(files) == 1
-            record = json.loads(files[0].read_text())
-            assert record["probe_point_id"] == "custom_1"
-            assert record["completion_state"] == "complete"
-            assert record["sample_counts"]["magnetic_field"] > 0
         assert acquisition.recording_stopped and executor.execution_idle
     finally:
         api.close()
