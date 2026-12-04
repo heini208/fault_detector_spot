@@ -537,16 +537,6 @@ class MovementExecutor:
         self._pending_goal_builder = None
         self._active = False
 
-    def _prepare_move_command(
-        self,
-        command,
-        final_frame: str,
-    ):
-        return self.geometry_resolver.prepare_move_command(
-            command,
-            final_frame,
-        )
-
     def _busy_update(self):
         return self._new_update(
             self.OUTCOME_TYPE.BUSY,
