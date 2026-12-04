@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
-from PyQt5.QtWidgets import QApplication, QComboBox, QLineEdit
+from PyQt5.QtWidgets import QComboBox, QLineEdit
 from fault_detector_msgs.msg import OperationalIntent, TagElement
 from fault_detector_spot.ui.navigation.base_movement_controls import BaseMovementControls
 from fault_detector_spot.application.ros.operational_intent_adapter import operational_intent_to_command
@@ -17,11 +17,7 @@ from fault_detector_spot.application.recording.semantic_command_codec import (
     serialize_recorded_command, deserialize_recorded_command,
 )
 from fault_detector_spot.navigation.walking_profile import WalkingProfiles
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 @pytest.mark.parametrize("intent_id", [

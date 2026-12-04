@@ -9,15 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PyQt5.QtCore import QCoreApplication, QEvent
-from PyQt5.QtWidgets import QApplication
 
 from fault_detector_spot.ui.sensor.controls import SensorControls
 from fault_detector_spot.ui.sensor.models import SensorTopicSuggestion
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 def definition(

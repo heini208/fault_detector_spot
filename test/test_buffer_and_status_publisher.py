@@ -11,16 +11,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.buffer_and_status
     BufferStatusPublisher,
 )
 from fault_detector_spot.application.commanding.request_identity import new_request_id
-
-
-class FakePublisher:
-    """Record published ROS messages."""
-
-    def __init__(self):
-        self.messages = []
-
-    def publish(self, message):
-        self.messages.append(message)
+from runtime_test_support import FakePublisher
 
 
 class MissingFailureMetadataBlackboard(SimpleNamespace):

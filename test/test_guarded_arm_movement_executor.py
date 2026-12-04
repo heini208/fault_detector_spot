@@ -26,15 +26,7 @@ from fault_detector_spot.manipulation.guarded_probe_execution import (
 from fault_detector_spot.manipulation.probe_motion_planner import (
     ProbeMotionPlan,
 )
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
+from runtime_test_support import ManualClock
 
 
 class FakeArmStateSource:
@@ -261,6 +253,13 @@ def execution(
     )
 
 
+def guard_setup(current_pose):
+    clock = ManualClock()
+    state = FakeArmStateSource()
+    driver = GoalDriver()
+    return clock, state, driver, execution(state, driver, clock, current_pose)
+
+
 def test_slow_preparation_waits_for_a_fresh_baseline_before_motion():
     clock = ManualClock()
     state = FakeArmStateSource()
@@ -474,10 +473,7 @@ def test_baseline_recovery_never_moves_after_unconfirmed_stop(stop_failure):
 
 @pytest.mark.parametrize("settling", [False, True])
 def test_cancellation_during_baseline_recovery_cannot_resume_motion(settling):
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
     sampler = FailedBaseline(ForceBaselineOutcome.FORCE_UNSTABLE)
     guard.force_baseline_sampler = sampler
     assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
@@ -595,10 +591,7 @@ def test_contact_cancels_stops_retreats_and_returns_contact(override, expected, 
 
 
 def test_primary_success_finishes_without_arm_stop():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
 
     guard.start(plan)
     state.sample = HandForceSample(0.1, 2.0, 2.0, 3.0)
@@ -617,10 +610,7 @@ def test_primary_success_finishes_without_arm_stop():
 
 
 def test_stale_force_stop_requires_new_post_acceptance_samples():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
 
     guard.start(plan)
     clock.now = 0.25
@@ -650,10 +640,7 @@ def test_stale_force_stop_requires_new_post_acceptance_samples():
 
 
 def test_stop_confirmation_motion_resets_stability_before_retreat():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.008))
+    clock, state, driver, guard = guard_setup(pose(0.008))
 
     guard.start(plan)
     for received_at in (0.1, 0.2):
@@ -687,10 +674,7 @@ def test_stop_confirmation_motion_resets_stability_before_retreat():
 
 
 def test_stop_confirmation_times_out_without_fresh_velocity():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
 
     guard.start(plan)
     clock.now = 0.25
@@ -762,10 +746,7 @@ def test_hard_force_limit_stops_on_first_sample_even_during_self_motion(self_mot
 @pytest.mark.parametrize("force", [(1.0, 21.0, 3.0), (8.0, 2.0, 3.0)],
                          ids=["sideways", "with-travel"])
 def test_nonopposing_force_does_not_trigger_contact(force):
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
     assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
 
     state.sample = HandForceSample(0.1, *force)
@@ -782,10 +763,7 @@ def test_nonopposing_force_does_not_trigger_contact(force):
     (ArmMovementOutcome.RETREAT_FAILED, False),
 ])
 def test_retry_permission_requires_physical_stop_confirmation(outcome, retry_safe):
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
     guard.start(plan)
     driver.updates.append(ArmMovementUpdate(outcome, "Movement interrupted"))
     assert not guard.poll().retry_safe
@@ -798,10 +776,7 @@ def test_retry_permission_requires_physical_stop_confirmation(outcome, retry_saf
 
 @pytest.mark.parametrize("finish", ["stopped", "stop_failed", "retreat_failed", "cancelled", "stop_timeout"])
 def test_contact_recovery_grants_retry_only_after_complete_recovery(finish):
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.008))
+    clock, state, driver, guard = guard_setup(pose(0.008))
     guard.start(plan)
     clock.now = 0.1
     guard.observe_force_sample(HandForceSample(0.1, -20.0, 2.0, 3.0))
@@ -838,10 +813,7 @@ def test_contact_recovery_grants_retry_only_after_complete_recovery(finish):
 
 
 def test_contact_without_forward_travel_is_retryable_after_confirmed_stop():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    guard = execution(state, driver, clock, pose(0.0))
+    clock, state, driver, guard = guard_setup(pose(0.0))
     guard.start(plan)
     clock.now = 0.1
     guard.observe_force_sample(HandForceSample(0.1, -20.0, 2.0, 3.0))

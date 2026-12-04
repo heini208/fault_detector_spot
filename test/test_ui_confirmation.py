@@ -6,18 +6,14 @@ from unittest.mock import Mock
 
 import pytest
 from PyQt5.QtCore import QCoreApplication, QEvent
-from PyQt5.QtWidgets import QApplication, QMessageBox, QWidget
+from PyQt5.QtWidgets import QMessageBox, QWidget
 from fault_detector_msgs.msg import OperationalIntent
 
 from fault_detector_spot.ui.shared.control_helper import UIControlHelper
 from fault_detector_spot.ui.recording.controls import RecordingControls
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 from fault_detector_spot.ui.navigation.base_movement_controls import BaseMovementControls
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import requested_application as application
 
 
 @pytest.fixture

@@ -1,49 +1,13 @@
 """Tests for measured hand motion cached by ArmStateSource."""
 
-from types import SimpleNamespace
-
 import pytest
-from bosdyn_api_msgs.msg import ManipulatorState, ManipulatorStateStowState
 
 from fault_detector_spot.manipulation.arm_state_source import (
-    ArmStateSource,
     ArmStowState,
 )
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
-
-
-class FakeNode:
-
-    def __init__(self):
-        self.callback = None
-        self.destroyed = []
-
-    def create_subscription(
-        self,
-        _message_type,
-        _topic,
-        callback,
-        _depth,
-        *,
-        callback_group=None,
-    ):
-        self.callback = callback
-        return object()
-
-    def destroy_subscription(self, subscription):
-        self.destroyed.append(subscription)
-
-
-def vector(x=0.0, y=0.0, z=0.0):
-    return SimpleNamespace(x=x, y=y, z=z)
+from test_arm_state_source_force import (
+    arm_state_source, manipulator_state as force_and_velocity_state,
+)
 
 
 def manipulator_state(
@@ -52,31 +16,16 @@ def manipulator_state(
     linear=(0.0, 0.0, 0.0),
     angular=(0.0, 0.0, 0.0),
 ):
-    has_field = 0
-    if velocity_present:
-        has_field |= int(
-            ManipulatorState.VELOCITY_OF_HAND_IN_VISION_FIELD_SET
-        )
-
-    return SimpleNamespace(
-        stow_state=SimpleNamespace(
-            value=ManipulatorStateStowState.STOWSTATE_DEPLOYED
-        ),
-        has_field=has_field,
-        velocity_of_hand_in_vision=SimpleNamespace(
-            linear=vector(*linear),
-            angular=vector(*angular),
-        ),
+    return force_and_velocity_state(
+        force_present=False,
+        velocity_present=velocity_present,
+        linear_velocity=linear,
+        angular_velocity=angular,
     )
 
 
 def test_source_caches_measured_vision_frame_hand_velocity():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source()
 
     clock.now = 1.25
     node.callback(
@@ -95,12 +44,7 @@ def test_source_caches_measured_vision_frame_hand_velocity():
 
 
 def test_source_does_not_reuse_velocity_when_latest_field_is_absent():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source()
 
     node.callback(
         manipulator_state(
@@ -120,13 +64,7 @@ def test_source_does_not_reuse_velocity_when_latest_field_is_absent():
 
 
 def test_velocity_sample_becomes_unavailable_when_state_is_stale():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        stale_after_sec=1.0,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source(stale_after_sec=1.0)
 
     node.callback(manipulator_state())
     assert source.hand_velocity_sample() is not None

@@ -8,7 +8,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import pytest
-from PyQt5.QtWidgets import QApplication
 from PyQt5.QtCore import QPoint
 
 from test_probe_reference_preview import FakeRepository, snapshot, image
@@ -23,11 +22,7 @@ from fault_detector_spot.inspection.setup.reference_view_depth_projection import
 from fault_detector_spot.inspection.setup.probe_setup_geometry import ProbeSetupGeometry
 from fault_detector_spot.shared.geometry.models import PoseData
 from fault_detector_spot.ui.inspection.reference_view_widget import ReferenceViewWidget
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import requested_application as application
 
 
 @pytest.mark.parametrize("encoding,bpp", [("rgb8", 3), ("bgr8", 3), ("mono8", 1)])

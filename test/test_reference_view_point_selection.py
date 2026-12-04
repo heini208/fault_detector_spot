@@ -16,14 +16,9 @@ from fault_detector_spot.inspection.setup.reference_view_depth_projection import
     ImageRegion,
 )
 from fault_detector_spot.inspection.model.models import ImagePoint
+from qt_test_support import application
 
 ReferenceViewWidget = reference_view_widget.ReferenceViewWidget
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    """Provide the Qt application required by interactive widgets."""
-    return QApplication.instance() or QApplication([])
 
 
 def make_widget(application, width=500, height=300):

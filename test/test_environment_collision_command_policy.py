@@ -7,7 +7,7 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel, QPushButton
 from fault_detector_msgs.msg import OperationalIntent, TagElement
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
@@ -25,6 +25,7 @@ from fault_detector_spot.application.ros.operational_intent_adapter import (
     operational_intent_to_command,
 )
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
+from qt_test_support import requested_application as application
 
 
 @pytest.mark.parametrize("bypass", [False, True])
@@ -64,11 +65,6 @@ def test_policy_rejects_non_booleans(value):
     record["ignore_environment_collisions"] = value
     with pytest.raises(TypeError, match="boolean"):
         deserialize_recorded_command(record)
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture

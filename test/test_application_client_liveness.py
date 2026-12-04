@@ -5,17 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt5.QtWidgets import QApplication
 from fault_detector_msgs.msg import ApplicationCommandState, OperationalIntent
 from rclpy.clock import ClockType
 
 from fault_detector_spot.ui.ros import application_client as module
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    application = QApplication.instance() or QApplication([])
-    yield application
+from qt_test_support import application
 
 
 def state(sequence, *, owner="owner-a", code=ApplicationCommandState.STATE_RUNNING, context="context"):

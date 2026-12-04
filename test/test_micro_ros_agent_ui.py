@@ -4,7 +4,6 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest  # noqa: E402, I100
 from PyQt5.QtWidgets import (  # noqa: E402, I100
     QApplication,
     QLabel,
@@ -19,6 +18,7 @@ from fault_detector_spot.ui.fault_detector_ui import (  # noqa: E402, I100
 from fault_detector_spot.ui.ros.micro_ros_agent_status_client import (  # noqa: E402, E501, I100
     MicroRosAgentStatusClient,
 )
+from qt_test_support import application
 
 
 class _Node:
@@ -61,11 +61,6 @@ class _AgentControls(QWidget):
         self._agent_endpoint_text = "IP unavailable"
         self._agent_command = ""
         self._agent_endpoint_visible = False
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_client_tracks_status_freshness(application):

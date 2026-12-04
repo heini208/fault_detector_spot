@@ -26,6 +26,7 @@ from fault_detector_spot.navigation.posture_state_source import (
 from fault_detector_spot.shared.geometry.movement_geometry import (
     MovementGeometryUnavailable,
 )
+from runtime_test_support import ManualClock
 
 
 class ReadyHeight:
@@ -96,15 +97,6 @@ class FakePostureStateSource:
 
     def is_stale(self):
         return self.stale
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
 
 
 def action_result(*, success=True, status=GoalStatus.STATUS_SUCCEEDED):

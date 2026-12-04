@@ -7,7 +7,6 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5.QtWidgets import QApplication
 from fault_detector_msgs.msg import OperationalIntent, ApplicationCommandState
 from fault_detector_spot.ui.inspection.finalizing_controls import FinalizingInspectionControls
 from fault_detector_spot.inspection.execution.saved_probe_motion import saved_probe_command
@@ -16,11 +15,7 @@ from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.ros.operational_intent_adapter import operational_intent_to_command
 from test_probe_point_guided_workflow import FakeUI, make_state
 from probe_execution_fixtures import inspection_object, sensor
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 @pytest.fixture

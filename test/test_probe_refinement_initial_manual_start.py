@@ -6,9 +6,6 @@ from types import SimpleNamespace
 from fault_detector_spot.application.coordinators.probe_refinement_controller import (
     ProbeRefinementController,
 )
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-)
 from fault_detector_spot.inspection.setup.probe_refinement_session import (
     RefinementMotionState,
     RefinementStage,
@@ -19,6 +16,7 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
 
 
 from test_probe_refinement_session import calculated_setup, pose
+from inspection_test_support import FakeSensorAttachmentController
 
 
 class SetupCoordinatorStub:
@@ -30,33 +28,6 @@ class SetupCoordinatorStub:
         return None
 
 
-class ActiveAttachmentController:
-    def require_motion_attachment(self):
-        return SimpleNamespace(
-            sensor_id="active_probe",
-            motion_sensor_id="active_probe",
-            attachment_revision=1,
-            hand_to_probe=lambda: PoseData.identity(),
-        )
-
-    def acquire_motion_attachment(self):
-        attachment = self.require_motion_attachment()
-
-        class Reservation:
-            released = False
-
-            def __init__(self):
-                self.attachment = attachment
-
-            def release(self):
-                if self.released:
-                    return False
-                self.released = True
-                return True
-
-        return Reservation()
-
-
 class CurrentPoseRefinementController(ProbeRefinementController):
     def __init__(self, current_pose):
         super().__init__(
@@ -65,7 +36,9 @@ class CurrentPoseRefinementController(ProbeRefinementController):
             motion_state_source=None,
             motion_command_factory=None,
             state_lock=RLock(),
-            sensor_attachment_controller=ActiveAttachmentController(),
+            sensor_attachment_controller=FakeSensorAttachmentController(
+                "active_probe", attachment_revision=1,
+            ),
         )
         self._current_pose = current_pose
 

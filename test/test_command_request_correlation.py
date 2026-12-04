@@ -17,19 +17,12 @@ from fault_detector_spot.application.commanding.command_request import (
     RecordingPolicy,
 )
 from fault_detector_spot.application.commanding.semantic_command import SemanticCommand
+from runtime_test_support import FakePublisher
 
 
 class FakeClock:
     def now(self):
         return SimpleNamespace(to_msg=lambda: Time(sec=7, nanosec=11))
-
-
-class FakePublisher:
-    def __init__(self):
-        self.messages = []
-
-    def publish(self, message):
-        self.messages.append(message)
 
 
 def semantic_request(command_id, client_id, context_id="", origin=None):

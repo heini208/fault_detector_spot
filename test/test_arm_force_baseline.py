@@ -9,15 +9,7 @@ from fault_detector_spot.manipulation.arm_force_baseline import (
 from fault_detector_spot.manipulation.arm_state_source import (
     HandForceSample,
 )
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
+from runtime_test_support import ManualClock
 
 
 class FakeArmStateSource:
@@ -45,17 +37,22 @@ def force_sample(received_at, x=1.0, y=2.0, z=3.0):
     )
 
 
-def test_baseline_requires_new_samples_and_minimum_span():
+def baseline_acquisition(*, timeout_sec=1.0, maximum_component_span_n=None):
     clock = ManualClock()
     state = FakeArmStateSource()
     sampler = ForceBaselineSampler(
         state,
         minimum_samples=3,
         minimum_span_sec=0.2,
-        maximum_component_span_n=1.0,
-        timeout_sec=1.0,
+        maximum_component_span_n=maximum_component_span_n,
+        timeout_sec=timeout_sec,
         monotonic_clock=clock,
     )
+    return clock, state, sampler
+
+
+def test_baseline_requires_new_samples_and_minimum_span():
+    clock, state, sampler = baseline_acquisition(maximum_component_span_n=1.0)
 
     state.sample = force_sample(0.0)
     assert sampler.start().outcome is ForceBaselineOutcome.RUNNING
@@ -78,15 +75,9 @@ def test_baseline_requires_new_samples_and_minimum_span():
 
 
 def test_unstable_candidate_resets_and_can_recover():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    sampler = ForceBaselineSampler(
-        state,
-        minimum_samples=3,
-        minimum_span_sec=0.2,
+    clock, state, sampler = baseline_acquisition(
         maximum_component_span_n=1.0,
         timeout_sec=2.0,
-        monotonic_clock=clock,
     )
 
     state.sample = force_sample(0.0, x=0.0)
@@ -118,12 +109,7 @@ def test_unstable_candidate_resets_and_can_recover():
     (True, ForceBaselineOutcome.FORCE_STALE),
 ])
 def test_baseline_failure_distinguishes_missing_force_from_stale_state(stale, outcome):
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    sampler = ForceBaselineSampler(
-        state, minimum_samples=3, minimum_span_sec=0.2,
-        timeout_sec=0.5, monotonic_clock=clock,
-    )
+    clock, state, sampler = baseline_acquisition(timeout_sec=0.5)
 
     sampler.start()
     state.stale = stale
@@ -133,17 +119,9 @@ def test_baseline_failure_distinguishes_missing_force_from_stale_state(stale, ou
 
 
 def test_baseline_ignores_force_received_before_acquisition_started():
-    clock = ManualClock()
-    state = FakeArmStateSource()
+    clock, state, sampler = baseline_acquisition()
     state.sample = force_sample(0.5)
     clock.now = 1.0
-    sampler = ForceBaselineSampler(
-        state,
-        minimum_samples=3,
-        minimum_span_sec=0.2,
-        timeout_sec=1.0,
-        monotonic_clock=clock,
-    )
 
     first = sampler.start()
 

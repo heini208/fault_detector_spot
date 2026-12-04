@@ -5,11 +5,10 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QPushButton  # noqa: E402, I100
+from PyQt5.QtWidgets import QPushButton
 
 from bosdyn_api_msgs.msg import ManipulatorStateStowState  # noqa: E402, I100
 from fault_detector_msgs.msg import OperationalIntent  # noqa: E402, I100
-import pytest  # noqa: E402, I100
 
 from fault_detector_spot.manipulation.arm_state_source import (  # noqa: E402, I100
     ArmStateSource,
@@ -18,6 +17,7 @@ from fault_detector_spot.manipulation.arm_state_source import (  # noqa: E402, I
 from fault_detector_spot.ui.manipulation.controls import (  # noqa: E402, I100
     ManipulationControls,
 )
+from qt_test_support import application
 
 
 class _Node:
@@ -48,11 +48,6 @@ class _PresentationSource:
 
     def is_stale(self):
         return self.stale
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def _message(value):

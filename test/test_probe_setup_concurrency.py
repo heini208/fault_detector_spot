@@ -13,14 +13,10 @@ from fault_detector_spot.application.commanding.semantic_command import Semantic
 from fault_detector_spot.application.controllers.command_controller import (
     CommandController, CommandControllerState, CommandExecutionStatus,
 )
-from fault_detector_spot.application.coordinators.probe_setup_coordinator import ProbeSetupCoordinator
-from fault_detector_spot.application.coordinators.setup_coordinator import SetupCoordinator
-from fault_detector_spot.inspection.repository.multi_reference_view_repository import MultiReferenceViewRepository
 from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind, ProbeMotionRequest
 
 from test_probe_setup_coordinator import (
-    FakeGeometry, FakeMotionCommandFactory, FakeMotionStateSource,
-    FakeSensorAttachmentController, create_selected_routine,
+    coordinator, create_selected_routine,
 )
 
 
@@ -78,13 +74,9 @@ def live_coordinator(tmp_path):
     )
     race = FeedbackRace(commands)
     commands.add_status_listener(race.pause_feedback)
-    setup = SetupCoordinator(commands)
-    attachment = FakeSensorAttachmentController()
-    probe = ProbeSetupCoordinator(
-        setup, MultiReferenceViewRepository(tmp_path / "objects"), attachment,
-        geometry=FakeGeometry(), motion_state_source=FakeMotionStateSource(),
-        motion_command_factory=FakeMotionCommandFactory(),
-    )
+    probe, _ = coordinator(tmp_path, command_controller=commands)
+    setup = probe.setup_coordinator
+    attachment = probe.refinement_controller.sensor_attachment_controller
     state = create_selected_routine(probe, probe.open_context("probe-ui").context)
     return probe, commands, setup, attachment, state, race, dispatched, errors
 

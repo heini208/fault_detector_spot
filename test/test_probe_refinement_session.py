@@ -1,7 +1,6 @@
 """Tests for the ordered supervised probe-refinement state machine."""
 
 from copy import deepcopy
-import math
 
 import pytest
 
@@ -9,8 +8,6 @@ from fault_detector_spot.application.commanding.request_identity import (
     new_request_id,
 )
 from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
     Vector3Data,
 )
 from fault_detector_spot.inspection.setup.probe_refinement_session import (
@@ -28,39 +25,12 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     ReferenceSurfaceTarget,
 )
-
-
-def pose(x=0.0, y=0.0, z=0.0, orientation=None):
-    """Create one valid object-frame sensor-tip pose."""
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=orientation or QuaternionData.identity(),
-    )
-
-
-def yaw_quaternion(degrees):
-    """Create a normalized yaw-only quaternion."""
-    half_angle = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=0.0,
-        y=0.0,
-        z=math.sin(half_angle),
-        w=math.cos(half_angle),
-    )
+from probe_execution_fixtures import pose, reference_setup, yaw_quaternion
 
 
 def calculated_setup():
     """Create geometry with five centimetres of axial separation."""
-    target = ReferenceSurfaceTarget(
-        surface_point_object=Vector3Data.zero(),
-        outward_direction_object=Vector3Data(x=1.0, y=0.0, z=0.0),
-        target_pose_object=pose(x=0.03),
-        aligned_preapproach_pose_object=pose(x=0.08),
-        target_surface_distance_m=0.03,
-        aligned_preapproach_distance_m=0.08,
-        direction_source="surface_fit",
-    )
-    return initialize_reference_probe_setup(target)
+    return reference_setup(target_distance=0.03, aligned_distance=0.08)
 
 
 def motion(stage, target, purpose="test"):

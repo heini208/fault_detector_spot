@@ -4,12 +4,9 @@ import pytest
 from fault_detector_msgs.msg import CommandStatus
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from fault_detector_spot.application.controllers.command_controller import CommandController
-
-from fault_detector_spot.application.ros.command_transport import (
-    RosCommandTransport,
+from test_command_ros_transport import (
+    OWNER_INSTANCE, make_request, owner_status, transport_pair,
 )
-from test_command_ros_transport import FakeNode, OWNER_INSTANCE, make_request, owner_status
 
 
 @pytest.mark.parametrize("state", [
@@ -18,9 +15,8 @@ from test_command_ros_transport import FakeNode, OWNER_INSTANCE, make_request, o
     CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED,
     CommandStatus.STATE_CANCELLED, CommandStatus.STATE_STOP_CONFIRMED,
 ])
-def test_ros_transport_preserves_lifecycle_state_and_owner(state):
-    node, controller = FakeNode(), CommandController()
-    transport = RosCommandTransport(node, controller)
+def test_ros_transport_preserves_lifecycle_state_and_owner(state, transport_pair):
+    node, controller, transport = transport_pair
     request = make_request(CommandID.READY_ARM)
     controller.submit(request)
     idle = state in {CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED,

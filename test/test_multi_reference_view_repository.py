@@ -5,7 +5,8 @@ from dataclasses import replace
 
 import pytest
 from fault_detector_msgs.msg import TagElement
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.inspection.model.models import (
     ImagePoint,
@@ -50,19 +51,11 @@ def make_capture(slot_index, camera_id, nanosec):
     rgb.step = 6
     rgb.data = bytes([255, 0, 0, 0, 255, 0])
 
-    depth = Image()
+    depth = depth_image([1000, 1000], 2, 1, encoding="16UC1")
     depth.header = rgb.header
-    depth.width = 2
-    depth.height = 1
-    depth.encoding = "16UC1"
-    depth.step = 4
-    depth.data = bytes([232, 3, 232, 3])
 
-    camera_info = CameraInfo()
+    camera_info = pinhole_camera_info(2, 1, fx=100.0, fy=100.0, cx=0.0, cy=0.0)
     camera_info.header = rgb.header
-    camera_info.width = 2
-    camera_info.height = 1
-    camera_info.k = [100.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 1.0]
     tag = TagElement()
     tag.id = 23
     tag.pose.header.frame_id = "body"

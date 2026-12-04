@@ -4,7 +4,6 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
 from fault_detector_msgs.msg import ProbeSetupIntent
 from PyQt5.QtCore import QEvent, QPointF, Qt
 from PyQt5.QtGui import QImage, QMouseEvent
@@ -13,6 +12,7 @@ from PyQt5.QtWidgets import QApplication, QLabel
 from fault_detector_spot.ui.inspection.finalizing_controls import (
     FinalizingInspectionControls,
 )
+from qt_test_support import application
 
 
 class FakeUI:
@@ -30,12 +30,6 @@ class FakeUI:
 
     def show_setup_unavailable(self, workflow):
         return False
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    """Provide the Qt application required by controls."""
-    return QApplication.instance() or QApplication([])
 
 
 def test_controls_report_and_clear_selected_pixel(

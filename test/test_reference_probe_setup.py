@@ -6,7 +6,6 @@ import pytest
 
 from fault_detector_spot.shared.geometry.rotation import quaternion_from_euler
 from fault_detector_spot.shared.geometry.models import (
-    PoseData,
     QuaternionData,
     Vector3Data,
 )
@@ -24,13 +23,7 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     ReferenceSurfaceTarget,
 )
-
-
-def pose(x=0.0, y=0.0, z=0.0, orientation=None):
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=orientation or QuaternionData.identity(),
-    )
+from probe_execution_fixtures import pose, yaw_quaternion
 
 
 def target(orientation=None):
@@ -43,16 +36,6 @@ def target(orientation=None):
         target_surface_distance_m=0.03,
         aligned_preapproach_distance_m=0.15,
         direction_source="surface_fit",
-    )
-
-
-def yaw_quaternion(degrees):
-    radians = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=0.0,
-        y=0.0,
-        z=math.sin(radians),
-        w=math.cos(radians),
     )
 
 

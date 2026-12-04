@@ -24,13 +24,9 @@ from fault_detector_spot.navigation.base_correction_policy import BaseCorrection
 from fault_detector_spot.sensing.observations.tag_observation_stability import TagObservationStabilityConfig
 from test_arm_motion_parameters import FakeNode
 from test_moveit_sensor_launch import launch_parameters, expand_configuration
+from qt_test_support import app
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def app():
-    return QApplication.instance() or QApplication([])
 
 
 def test_both_tabs_preserve_other_saved_values_and_roundtrip_units(app):

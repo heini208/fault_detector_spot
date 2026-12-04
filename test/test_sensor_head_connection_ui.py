@@ -5,13 +5,13 @@ from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
 from PyQt5.QtCore import QCoreApplication, QEvent, Qt
-from PyQt5.QtWidgets import QApplication, QLabel, QWidget
+from PyQt5.QtWidgets import QLabel, QWidget
 from fault_detector_msgs.msg import SensorHeadConnectionState
 
 from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 from fault_detector_spot.ui.ros.sensor_head_connection_client import SensorHeadConnectionClient
+from qt_test_support import application
 
 
 class _ConnectionControls(QWidget):
@@ -24,11 +24,6 @@ class _ConnectionControls(QWidget):
         self.sensor_connection_indicator_label = QLabel("●", self)
         self.sensor_connection_status_label = QLabel("Unknown", self)
         self._sensor_head_connection_state = None
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_head_messages_update_feedback_and_freshness_then_release_subscription(application):

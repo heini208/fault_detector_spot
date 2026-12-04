@@ -6,19 +6,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PyQt5.QtGui import QImage
-from PyQt5.QtWidgets import QApplication
 
 from fault_detector_spot.ui.inspection import (
     reference_view_widget,
 )
+from qt_test_support import application
 
 ReferenceViewWidget = reference_view_widget.ReferenceViewWidget
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    """Provide the Qt application required by preview widgets."""
-    return QApplication.instance() or QApplication([])
 
 
 def test_widget_starts_with_empty_state(application):

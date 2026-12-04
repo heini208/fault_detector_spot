@@ -25,25 +25,14 @@ from fault_detector_spot.inspection.measurement import (
     MeasurementCompletionState,
     MeasurementRepository,
 )
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
-    Vector3Data,
-)
 from fault_detector_spot.inspection.model.sensor_models import (
     SensorChannel,
     SensorDefinition,
 )
+from probe_execution_fixtures import pose
 
 
 START_NS = 1_788_371_731_438_271_923
-
-
-def pose(x=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=0.0, z=0.0),
-        orientation=QuaternionData.identity(),
-    )
 
 
 def definition():

@@ -8,11 +8,12 @@ from unittest.mock import Mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt5.QtWidgets import QLabel
 from fault_detector_msgs.msg import OperationalIntent, TagElement
 
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 from fault_detector_spot.ui.navigation.base_movement_controls import BaseMovementControls
+from qt_test_support import requested_application as application
 
 
 INVALID_NUMBERS = ("invalid", "", "  ", "nan", "inf", "-inf", "1e309")
@@ -26,11 +27,6 @@ MOVEMENT_HANDLERS = [
     ("base", "handle_move_base_relative", ()),
     ("base", "handle_move_to_tag", ()),
 ]
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture

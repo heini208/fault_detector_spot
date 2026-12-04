@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QWidget
+from PyQt5.QtWidgets import QLabel, QPushButton, QWidget
 from spot_msgs.msg import PowerState
 from std_msgs.msg import Float32
 
@@ -15,14 +15,8 @@ from fault_detector_spot.application.behaviour_tree.behaviours.buffer_and_status
 from fault_detector_spot.ui.shared.status_overview_panel import (
     StatusOverviewPanel,
 )
-
-
-class FakePublisher:
-    def __init__(self):
-        self.messages = []
-
-    def publish(self, message):
-        self.messages.append(message)
+from qt_test_support import application
+from runtime_test_support import FakePublisher
 
 
 class FakeNode:
@@ -32,11 +26,6 @@ class FakeNode:
     def create_subscription(self, *args):
         self.subscription_args = args
         return object()
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def make_status_panel(parent=None):

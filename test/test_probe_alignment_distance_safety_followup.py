@@ -13,11 +13,6 @@ from fault_detector_spot.application.coordinators.setup_coordinator import Setup
 from fault_detector_spot.inspection.model.models import (
     ImagePoint,
 )
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
-    Vector3Data,
-)
 from fault_detector_spot.inspection.setup.probe_geometry_editor import (
     ProbeGeometryEditor,
 )
@@ -32,31 +27,13 @@ from fault_detector_spot.inspection.setup.probe_setup_geometry import (
 from fault_detector_spot.inspection.setup.reference_probe_setup import (
     approve_safe_approach_pose,
     approve_surface_alignment_pose,
-    initialize_reference_probe_setup,
 )
-from fault_detector_spot.inspection.setup.reference_view_surface_target import (
-    ReferenceSurfaceTarget,
-)
-
-
-def pose(x=0.0, y=0.0, z=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=QuaternionData.identity(),
-    )
+from probe_execution_fixtures import pose, reference_setup
+from inspection_test_support import FakeSensorAttachmentController
 
 
 def make_setup(target_distance=0.03, aligned_distance=0.10):
-    target = ReferenceSurfaceTarget(
-        surface_point_object=Vector3Data.zero(),
-        outward_direction_object=Vector3Data(x=1.0, y=0.0, z=0.0),
-        target_pose_object=pose(x=target_distance),
-        aligned_preapproach_pose_object=pose(x=aligned_distance),
-        target_surface_distance_m=target_distance,
-        aligned_preapproach_distance_m=aligned_distance,
-        direction_source="surface_fit",
-    )
-    return initialize_reference_probe_setup(target)
+    return reference_setup(target_distance, aligned_distance)
 
 
 def approved_setup(target_distance=0.03, aligned_distance=0.10):
@@ -182,33 +159,6 @@ class _ClearanceSource:
         return self.live
 
 
-class _AttachmentController:
-    def require_motion_attachment(self):
-        return SimpleNamespace(
-            sensor_id="sensor",
-            motion_sensor_id="sensor",
-            attachment_revision=1,
-            hand_to_probe=lambda: PoseData.identity(),
-        )
-
-    def acquire_motion_attachment(self):
-        attachment = self.require_motion_attachment()
-
-        class Reservation:
-            released = False
-
-            def __init__(self):
-                self.attachment = attachment
-
-            def release(self):
-                if self.released:
-                    return False
-                self.released = True
-                return True
-
-        return Reservation()
-
-
 def test_controller_clamps_configured_alignment_to_camera_safe_minimum():
     original = approved_setup(aligned_distance=0.10)
     geometry = ProbeGeometryResult(
@@ -234,7 +184,9 @@ def test_controller_clamps_configured_alignment_to_camera_safe_minimum():
     )
     controller.object_repository = _ObjectRepository()
     controller.motion_state_source = _ClearanceSource(minimum=0.125)
-    controller.sensor_attachment_controller = _AttachmentController()
+    controller.sensor_attachment_controller = FakeSensorAttachmentController(
+        "sensor", attachment_revision=1,
+    )
 
     minimum = controller._ensure_minimum_camera_clearance_geometry(draft)
 
@@ -284,7 +236,7 @@ def test_explicit_alignment_approval_captures_any_motion_state(allow_unmeasured,
         ProbeRefinementController
     )
     controller.state_lock = nullcontext()
-    attachment_controller = _AttachmentController()
+    attachment_controller = FakeSensorAttachmentController("sensor", attachment_revision=1)
     controller.sensor_attachment_controller = attachment_controller
     reservation = attachment_controller.acquire_motion_attachment()
     controller._attachment_reservations = {

@@ -28,6 +28,7 @@ from fault_detector_spot.manipulation.arm_state_source import (
     HandForceSample,
     HandVelocitySample,
 )
+from runtime_test_support import ManualClock
 
 
 class _ImmediateForceBaselineSampler:
@@ -164,15 +165,6 @@ class FakeActionClient:
     def send_goal_async(self, goal):
         self.sent_goals.append(goal)
         return self.send_future
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
 
 
 class FakeArmStopServiceClient:

@@ -37,14 +37,7 @@ from fault_detector_spot.application.ros.command_request_adapter import (
     command_request_to_message,
 )
 from fault_detector_spot.shared.persistence import file_storage
-
-
-class FakePublisher:
-    def __init__(self):
-        self.messages = []
-
-    def publish(self, message):
-        self.messages.append(message)
+from runtime_test_support import FakePublisher
 
 
 class FakeLogger:

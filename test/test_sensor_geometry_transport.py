@@ -10,7 +10,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PyQt5.QtCore import QTimer
-from PyQt5.QtWidgets import QApplication
 from fault_detector_msgs.srv import AddSensor, UpdateSensor, UploadSensorMesh
 from rclpy.serialization import deserialize_message, serialize_message
 
@@ -26,11 +25,7 @@ from fault_detector_spot.ui.ros.sensor_registry_client import SensorRegistryClie
 from test_sensor_geometry import binary_stl
 from test_sensor_mesh_store import geometry_for
 from test_sensor_registry_creation import api_state, definition, queued_command
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 class OfflineService:

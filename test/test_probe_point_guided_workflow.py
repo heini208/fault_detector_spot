@@ -8,11 +8,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from fault_detector_msgs.msg import ProbeSetupIntent, ProbeSetupState
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt5.QtWidgets import QLabel
 
 from fault_detector_spot.ui.inspection.finalizing_controls import (
     FinalizingInspectionControls,
 )
+from qt_test_support import application
 
 
 class FakeProbeSetupClient:
@@ -49,11 +50,6 @@ class FakeUI:
 
     def show_setup_unavailable(self, workflow):
         return False
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def make_state(with_references=True):

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt5.QtWidgets import QLabel
 from fault_detector_msgs.msg import ProbeSetupIntent, ProbeSetupState, TagElement
 
 from fault_detector_spot.ui.inspection.finalizing_controls import (
@@ -15,6 +15,7 @@ from fault_detector_spot.ui.inspection.finalizing_controls import (
 from fault_detector_spot.ui.navigation.base_movement_controls import (
     BaseMovementControls,
 )
+from qt_test_support import application
 
 
 class FakePublisher:
@@ -53,11 +54,6 @@ class FakeUI:
         dropdown.addItems(frames)
         index = dropdown.findText(previous)
         dropdown.setCurrentIndex(max(0, index))
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_base_position_dialog_uses_routine_setup_defaults(base_position_session):

@@ -1,17 +1,12 @@
 """Contact-search speed editing and persistence without the ROS execution stack."""
 
 import pytest
-from PyQt5.QtWidgets import QApplication
 
 from fault_detector_spot.shared.persistence.basic_settings import (
     BasicSettingsRepository, _startup_settings, parameter_override,
 )
 from fault_detector_spot.ui.settings.advanced_settings_page import AdvancedSettingsPage
-
-
-@pytest.fixture
-def app():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import app
 
 
 @pytest.mark.parametrize('speed_mm_s', [.5, 3.])

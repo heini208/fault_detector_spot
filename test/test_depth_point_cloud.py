@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from sensor_msgs.msg import CameraInfo, Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.inspection.geometry.depth_point_cloud import (
     create_organized_depth_point_cloud,
@@ -10,57 +10,16 @@ from fault_detector_spot.inspection.geometry.depth_point_cloud import (
 
 
 def make_camera_info(width=3, height=2):
-    camera_info = CameraInfo()
-    camera_info.width = width
-    camera_info.height = height
-    camera_info.k = [
-        100.0,
-        0.0,
-        1.0,
-        0.0,
-        200.0,
-        0.5,
-        0.0,
-        0.0,
-        1.0,
-    ]
-    camera_info.p = [
-        100.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        200.0,
-        0.5,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-    ]
-    return camera_info
+    return pinhole_camera_info(
+        width, height, fx=100.0, fy=200.0, cx=1.0, cy=0.5, projection=True,
+    )
 
 
 def make_16uc1(values, width=3, height=2, bigendian=False, step=None):
-    step = step or width * 2
-    rows = []
-    byteorder = "big" if bigendian else "little"
-    for row_index in range(height):
-        row = bytearray()
-        for value in values[
-            row_index * width:(row_index + 1) * width
-        ]:
-            row.extend(int(value).to_bytes(2, byteorder=byteorder))
-        row.extend(bytes(step - width * 2))
-        rows.append(bytes(row))
-    image = Image()
-    image.width = width
-    image.height = height
-    image.encoding = "16UC1"
-    image.is_bigendian = bigendian
-    image.step = step
-    image.data = b"".join(rows)
-    return image
+    return depth_image(
+        values, width, height, encoding="16UC1", bigendian=bigendian,
+        step=step,
+    )
 
 
 def test_depth_cloud_preserves_depth_pixel_layout():

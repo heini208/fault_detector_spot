@@ -1,7 +1,8 @@
 """Tests for reference capture with different registered resolutions."""
 
 from fault_detector_msgs.msg import TagElement
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
@@ -22,49 +23,19 @@ def make_inputs():
     rgb.step = 24
     rgb.data = bytes(rgb.step * rgb.height)
 
-    depth = Image()
-    depth.header.frame_id = "hand_color_image_sensor"
+    depth = depth_image(
+        [1000] * 12, 4, 3, encoding="16UC1", frame_id="hand_color_image_sensor",
+    )
     depth.header.stamp.sec = 10
     depth.header.stamp.nanosec = 10_000_000
-    depth.width = 4
-    depth.height = 3
-    depth.encoding = "16UC1"
-    depth.step = 8
-    depth.data = b"".join(
-        (1000).to_bytes(2, byteorder="little")
-        for _ in range(depth.width * depth.height)
+    depth_camera_info = pinhole_camera_info(
+        4, 3, fx=100.0, fy=100.0, cx=1.5, cy=1.0,
+        frame_id="hand_color_image_sensor",
     )
-
-    depth_camera_info = CameraInfo()
-    depth_camera_info.header.frame_id = "hand_color_image_sensor"
-    depth_camera_info.width = 4
-    depth_camera_info.height = 3
-    depth_camera_info.k = [
-        100.0,
-        0.0,
-        1.5,
-        0.0,
-        100.0,
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-    ]
-    rgb_camera_info = CameraInfo()
-    rgb_camera_info.header.frame_id = "hand_color_image_sensor"
-    rgb_camera_info.width = 8
-    rgb_camera_info.height = 6
-    rgb_camera_info.k = [
-        200.0,
-        0.0,
-        3.5,
-        0.0,
-        200.0,
-        2.5,
-        0.0,
-        0.0,
-        1.0,
-    ]
+    rgb_camera_info = pinhole_camera_info(
+        8, 6, fx=200.0, fy=200.0, cx=3.5, cy=2.5,
+        frame_id="hand_color_image_sensor",
+    )
 
     tag = TagElement()
     tag.id = 23

@@ -3,7 +3,8 @@
 from unittest.mock import Mock
 
 import pytest
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import Image
+from sensing_test_support import pinhole_camera_info
 
 from fault_detector_spot.inspection.setup import (
     reference_view_input_synchronizer as synchronizer_module,
@@ -16,16 +17,10 @@ ReferenceViewInputSynchronizer = (
 
 
 def make_camera_info():
-    camera_info = CameraInfo()
-    camera_info.header.frame_id = "hand_color_image_sensor"
-    camera_info.width = 1
-    camera_info.height = 1
-    camera_info.k = [
-        1.0, 0.0, 0.0,
-        0.0, 1.0, 0.0,
-        0.0, 0.0, 1.0,
-    ]
-    return camera_info
+    return pinhole_camera_info(
+        1, 1, fx=1.0, fy=1.0, cx=0.0, cy=0.0,
+        frame_id="hand_color_image_sensor",
+    )
 
 
 def make_synchronizer():

@@ -19,12 +19,9 @@ from fault_detector_spot.inspection.setup.probe_definition_service import (
 
 @pytest.fixture
 def service(tmp_path):
+    """An object and routine ready for metadata and deletion operations."""
     objects = ObjectRepository(tmp_path)
-    return ProbeDefinitionService(objects), objects
-
-
-def test_definition_service_builds_snapshot_metadata(service):
-    definitions, objects = service
+    definitions = ProbeDefinitionService(objects)
     definitions.create_object(
         "motor",
         "Motor",
@@ -36,6 +33,11 @@ def test_definition_service_builds_snapshot_metadata(service):
         7,
         "36h11",
     )
+    return definitions, objects
+
+
+def test_definition_service_builds_snapshot_metadata(service):
+    definitions, objects = service
     definition = objects.load("motor")
     routine = definition.get_routine("magnetic_scan")
     stored = replace(
@@ -95,17 +97,6 @@ def test_definition_service_builds_snapshot_metadata(service):
 
 def test_definition_service_delete_operations_are_repository_owned(service):
     definitions, objects = service
-    definitions.create_object(
-        "motor",
-        "Motor",
-    )
-    definitions.create_routine(
-        "motor",
-        "magnetic_scan",
-        "Magnetic scan",
-        7,
-        "36h11",
-    )
 
     assert definitions.delete_routine(
         "motor",

@@ -4,12 +4,12 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt5.QtWidgets import QLabel
 
 from fault_detector_spot.ui.inspection.finalizing_controls import (
     FinalizingInspectionControls,
 )
+from qt_test_support import application
 class FakePublisher:
     def publish(self, message):
         pass
@@ -22,11 +22,6 @@ class FakeUI:
         self.complex_command_publisher = FakePublisher()
         self.inspection_object_root = object_root
         self.visible_tags = {}
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_routine_creation_readiness_depends_only_on_parent(

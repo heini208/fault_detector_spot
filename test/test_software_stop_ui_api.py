@@ -6,19 +6,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel, QPushButton
 from fault_detector_msgs.msg import OperationalIntent, SoftwareStopState
 from fault_detector_msgs.srv import EmergencyStop, ResetSoftwareStop
 
 from fault_detector_spot.application.api.application_api_node import ApplicationApiNode
 from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 from fault_detector_spot.ui.ros import application_client as module
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    application = QApplication.instance() or QApplication([])
-    yield application
+from qt_test_support import application
 
 
 @pytest.fixture

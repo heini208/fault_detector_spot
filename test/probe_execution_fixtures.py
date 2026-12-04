@@ -18,6 +18,12 @@ from fault_detector_spot.inspection.model.sensor_models import (
     MotionAttachmentSnapshot,
     SensorDefinition,
 )
+from fault_detector_spot.inspection.setup.reference_probe_setup import (
+    initialize_reference_probe_setup,
+)
+from fault_detector_spot.inspection.setup.reference_view_surface_target import (
+    ReferenceSurfaceTarget,
+)
 
 
 def pose(x=0.0, y=0.0, z=0.0, orientation=None):
@@ -35,6 +41,20 @@ def yaw_quaternion(degrees):
         z=math.sin(radians),
         w=math.cos(radians),
     )
+
+
+def reference_setup(target_distance=0.03, aligned_distance=0.10, direction_source="surface_fit"):
+    """Place the surface at the object origin, facing along positive X."""
+    target = ReferenceSurfaceTarget(
+        surface_point_object=Vector3Data.zero(),
+        outward_direction_object=Vector3Data(x=1.0, y=0.0, z=0.0),
+        target_pose_object=pose(x=target_distance),
+        aligned_preapproach_pose_object=pose(x=aligned_distance),
+        target_surface_distance_m=target_distance,
+        aligned_preapproach_distance_m=aligned_distance,
+        direction_source=direction_source,
+    )
+    return initialize_reference_probe_setup(target)
 
 
 def inspection_object():

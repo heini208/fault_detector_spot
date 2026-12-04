@@ -4,7 +4,6 @@ import math
 
 import pytest
 import yaml
-from PyQt5.QtWidgets import QApplication
 
 from fault_detector_spot.shared.persistence.basic_settings import (
     BasicSettingsRepository, factory_settings, factory_advanced_settings,
@@ -17,11 +16,7 @@ from fault_detector_spot.manipulation.arm_motion_speed import ArmMotionSpeed, Ar
 from fault_detector_spot.manipulation.arm_movement_executor import ArmMovementExecutor
 from fault_detector_spot.navigation.walking_profile import WalkingProfiles
 from test_arm_motion_parameters import FakeNode
-
-
-@pytest.fixture
-def app():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import app
 
 
 @pytest.mark.parametrize('page_type', [BasicSettingsPage, AdvancedSettingsPage])

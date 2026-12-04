@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PyQt5.QtCore import QCoreApplication, QEvent
-from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog
+from PyQt5.QtWidgets import QDialog, QFileDialog
 
 from fault_detector_spot.inspection.model.sensor_models import (
     quaternion_from_rpy_degrees,
@@ -23,11 +23,7 @@ from fault_detector_spot.ui.sensor.controls import SensorControls
 from fault_detector_spot.ui.sensor.import_dialog import (
     import_sensor_head_transform,
 )
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 @pytest.fixture

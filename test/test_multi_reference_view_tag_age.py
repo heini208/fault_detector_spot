@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 from fault_detector_msgs.msg import TagElement
-from sensor_msgs.msg import CameraInfo, Image
+from sensor_msgs.msg import Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.inspection.setup import (
     multi_reference_view_capture as capture_module,
@@ -61,20 +62,11 @@ def make_inputs(rgb_sec=15, tag_sec=14):
     rgb.step = 3
     rgb.data = bytes([0, 0, 0])
 
-    depth = Image()
-    depth.header.frame_id = "camera_frame"
+    depth = depth_image([1], 1, 1, encoding="16UC1", frame_id="camera_frame")
     depth.header.stamp.sec = rgb_sec
-    depth.width = 1
-    depth.height = 1
-    depth.encoding = "16UC1"
-    depth.step = 2
-    depth.data = bytes([1, 0])
-
-    info = CameraInfo()
-    info.header.frame_id = "camera_frame"
-    info.width = 1
-    info.height = 1
-    info.k = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    info = pinhole_camera_info(
+        1, 1, fx=1.0, fy=1.0, cx=0.0, cy=0.0, frame_id="camera_frame",
+    )
 
     tag = TagElement()
     tag.id = 2

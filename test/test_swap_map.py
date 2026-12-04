@@ -6,17 +6,16 @@ import py_trees
 
 from fault_detector_spot.mapping.behaviours.swap_map import SwapMap
 from fault_detector_spot.mapping.runtime.rtabmap_runtime_manager import RtabmapRuntimeManager
+from runtime_test_support import ImmediateRuntimeOperations
 
 
-class _Helper:
+class _Helper(ImmediateRuntimeOperations):
     def __init__(self):
+        super().__init__()
         self.calls = []
         self.failure = None
         self.result = True
         self.mode = RtabmapRuntimeManager.MODE_NONE
-        self._operation = None
-        self._result = None
-        self._error = None
         self.writer = None
 
     def get_running_mode(self):
@@ -25,27 +24,6 @@ class _Helper:
     def has_pending_operation(self):
         # This fake completes callbacks synchronously, before they are polled.
         return False
-
-    def begin_runtime_operation(self, name, callback, *args):
-        if self._operation is not None:
-            return False
-        self._operation = name
-        try:
-            self._result = callback(*args)
-        except Exception as exception:
-            self._error = exception
-        return True
-
-    def poll_runtime_operation(self, name):
-        assert name == self._operation
-        self._operation = None
-        if self._error is not None:
-            error = self._error
-            self._error = None
-            raise error
-        result = self._result
-        self._result = None
-        return result
 
     def change_map(self, map_name):
         self.calls.append(map_name)

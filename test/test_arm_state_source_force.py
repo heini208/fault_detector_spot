@@ -8,18 +8,14 @@ from bosdyn_api_msgs.msg import ManipulatorState, ManipulatorStateStowState
 from fault_detector_spot.manipulation.arm_state_source import (
     ArmStateSource,
 )
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
+from runtime_test_support import ManualClock
 
 
 class FakeNode:
+
+    def __init__(self):
+        self.callback = None
+        self.destroyed = []
 
     def create_subscription(
         self,
@@ -35,8 +31,8 @@ class FakeNode:
         self.subscription = object()
         return self.subscription
 
-    def destroy_subscription(self, _subscription):
-        pass
+    def destroy_subscription(self, subscription):
+        self.destroyed.append(subscription)
 
 
 def manipulator_state(
@@ -82,6 +78,12 @@ def manipulator_state(
     )
 
 
+def arm_state_source(**options):
+    clock = ManualClock()
+    node = FakeNode()
+    return clock, node, ArmStateSource(node, monotonic_clock=clock, **options)
+
+
 def test_source_uses_dedicated_callback_group():
     node = FakeNode()
 
@@ -92,12 +94,7 @@ def test_source_uses_dedicated_callback_group():
 
 
 def test_source_exposes_fresh_hand_frame_force():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source()
 
     clock.now = 1.25
     node.callback(
@@ -114,12 +111,7 @@ def test_source_exposes_fresh_hand_frame_force():
 
 
 def test_latest_message_without_force_does_not_reuse_old_force():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source()
 
     node.callback(manipulator_state(force=(1.0, 0.0, 0.0)))
     assert source.hand_force_sample() is not None
@@ -133,13 +125,7 @@ def test_latest_message_without_force_does_not_reuse_old_force():
 
 
 def test_force_becomes_unavailable_with_stale_manipulator_state():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmStateSource(
-        node,
-        stale_after_sec=1.0,
-        monotonic_clock=clock,
-    )
+    clock, node, source = arm_state_source(stale_after_sec=1.0)
 
     node.callback(manipulator_state())
     assert source.hand_force_sample() is not None

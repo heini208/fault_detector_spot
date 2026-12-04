@@ -15,8 +15,6 @@ from fault_detector_spot.application.commanding.semantic_command import (
     SemanticCommand,
 )
 from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
     Vector3Data,
 )
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
@@ -25,13 +23,7 @@ from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionRequest,
     ProbeSetupMotionCommandFactory,
 )
-
-
-def pose(x=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=0.0, z=0.0),
-        orientation=QuaternionData.identity(),
-    )
+from probe_execution_fixtures import pose
 
 
 def tag(x=1.0):

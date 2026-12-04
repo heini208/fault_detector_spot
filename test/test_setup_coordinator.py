@@ -74,6 +74,13 @@ def command(command_id=CommandID.READY_ARM):
     return SemanticCommand(command_id=command_id)
 
 
+def probe_context(client_id="probe-ui"):
+    controller = FakeCommandController()
+    coordinator = SetupCoordinator(controller)
+    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, client_id)
+    return controller, coordinator, context
+
+
 def test_navigation_and_probe_contexts_coexist_without_global_lock():
     coordinator = SetupCoordinator(FakeCommandController())
 
@@ -142,12 +149,7 @@ def test_only_setup_origins_can_open_contexts():
 
 
 def test_setup_request_metadata_is_owned_by_coordinator():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(
-        CommandOrigin.PROBE_SETUP,
-        " probe-ui ",
-    )
+    controller, coordinator, context = probe_context(" probe-ui ")
     source = command()
 
     operation = coordinator.prepare_command(context, source)
@@ -296,12 +298,7 @@ def test_context_listeners_receive_only_their_own_results():
 
 
 def test_advancing_context_cannot_discard_pending_ownership():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(
-        CommandOrigin.PROBE_SETUP,
-        "probe-ui",
-    )
+    controller, coordinator, context = probe_context()
     statuses = []
     coordinator.add_operation_listener(context, statuses.append)
     operation = coordinator.prepare_command(context, command())
@@ -339,12 +336,7 @@ def test_setup_status_preserves_execution_continuation_evidence(continuation_saf
 
 
 def test_closing_context_preserves_terminal_callback_and_cancels_once():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(
-        CommandOrigin.PROBE_SETUP,
-        "probe-ui",
-    )
+    controller, coordinator, context = probe_context()
     statuses = []
     coordinator.add_operation_listener(context, statuses.append)
     operation = coordinator.prepare_command(context, command())
@@ -526,9 +518,7 @@ def test_concurrent_setup_admission_has_one_physical_lane_owner():
 
 @pytest.mark.parametrize("close_context", [True, False])
 def test_close_before_submit_discards_reservation_without_physical_commands(close_context):
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, "probe")
+    controller, coordinator, context = probe_context("probe")
     results = []
     coordinator.add_operation_listener(context, results.append)
     operation = coordinator.prepare_command(context, command())
@@ -547,9 +537,7 @@ def test_close_during_submit_retains_ownership_without_cancelling_command():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, "probe")
+    controller, coordinator, context = probe_context("probe")
     statuses = []
     coordinator.add_operation_listener(context, statuses.append)
     operation = coordinator.prepare_command(context, command())
@@ -585,9 +573,7 @@ def test_close_during_submit_retains_ownership_without_cancelling_command():
 
 
 def test_close_never_calls_physical_cancellation_or_releases_active_ownership():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, "probe")
+    controller, coordinator, context = probe_context("probe")
     operation = coordinator.prepare_command(context, command())
     coordinator.submit(operation)
     def fail_cancel(_request_id):
@@ -604,9 +590,7 @@ def test_close_never_calls_physical_cancellation_or_releases_active_ownership():
 
 
 def test_deferred_cancel_failure_does_not_become_false_submission_failure():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, "probe")
+    controller, coordinator, context = probe_context("probe")
     operation = coordinator.prepare_command(context, command())
     statuses = []
     coordinator.add_operation_listener(context, statuses.append)
@@ -630,9 +614,7 @@ def test_deferred_cancel_failure_does_not_become_false_submission_failure():
 
 
 def test_terminal_notification_keeps_lane_reserved_until_context_update_finishes():
-    controller = FakeCommandController()
-    coordinator = SetupCoordinator(controller)
-    context = coordinator.open_context(CommandOrigin.PROBE_SETUP, "probe")
+    controller, coordinator, context = probe_context("probe")
     operation = coordinator.prepare_command(context, command())
     coordinator.submit(operation)
     updated = []

@@ -13,7 +13,7 @@ from fault_detector_spot.inspection.setup.probe_setup_motion import (
 from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage
 from fault_detector_spot.shared.geometry.models import PoseData
 from test_probe_setup_coordinator import (
-    coordinator, create_selected_routine, ImagePoint,
+    coordinator, create_surface_setup,
 )
 
 
@@ -30,11 +30,7 @@ def test_alignment_still_rejects_the_reported_endpoint_error():
 
 def test_cancelled_safe_command_does_not_mark_pose_reached(tmp_path):
     probe, commands = coordinator(tmp_path)
-    state = create_selected_routine(probe, probe.open_context("probe-ui").context)
-    state = probe.select_reference_pixel(
-        state.context, "slot1_hand", ImagePoint(u=20, v=30),
-        "surface_fit", 0.10, 0.20,
-    )
+    state = create_surface_setup(probe)
     state = probe.begin_refinement(state.context)
     operation = probe.prepare_motion(
         state.context, ProbeMotionRequest(kind=ProbeMotionKind.MOVE_SAFE_APPROACH),

@@ -7,40 +7,14 @@ from fault_detector_spot.inspection.setup.probe_refinement_session import (
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeSetupMotionCommandFactory,
 )
-from fault_detector_spot.inspection.setup.reference_probe_setup import (
-    initialize_reference_probe_setup,
-)
-from fault_detector_spot.inspection.setup.reference_view_surface_target import (
-    ReferenceSurfaceTarget,
-)
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
-    Vector3Data,
-)
 from fault_detector_spot.manipulation.arm_motion_parameters import (
     ArmMotionParameters,
 )
-
-
-def pose(x=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=0.0, z=0.0),
-        orientation=QuaternionData.identity(),
-    )
+from probe_execution_fixtures import reference_setup
 
 
 def setup():
-    target = ReferenceSurfaceTarget(
-        surface_point_object=Vector3Data.zero(),
-        outward_direction_object=Vector3Data(x=1.0, y=0.0, z=0.0),
-        target_pose_object=pose(0.03),
-        aligned_preapproach_pose_object=pose(0.10),
-        target_surface_distance_m=0.03,
-        aligned_preapproach_distance_m=0.10,
-        direction_source="test",
-    )
-    return initialize_reference_probe_setup(target)
+    return reference_setup(target_distance=0.03, aligned_distance=0.10, direction_source="test")
 
 
 def test_new_refinement_waits_for_ready_arm_candidate():

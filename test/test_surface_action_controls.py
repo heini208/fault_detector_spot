@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from builtin_interfaces.msg import Time
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel, QPushButton
 from fault_detector_msgs.msg import OperationalIntent
 
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import CommandSubscriber
@@ -23,11 +23,7 @@ from fault_detector_spot.application.ros.operational_intent_adapter import opera
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 from fault_detector_spot.ui.shared.collapsible_section import CollapsibleSection
 from test_sensor_attachment_controller import build_controller, sensor_definition
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import requested_application as application
 
 
 @pytest.fixture

@@ -9,15 +9,7 @@ from fault_detector_spot.manipulation.arm_joint_state_source import (
     ARM_JOINT_STATE_TOPIC,
     ArmJointStateSource,
 )
-
-
-class ManualClock:
-
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
+from runtime_test_support import ManualClock
 
 
 class FakeNode:
@@ -72,6 +64,12 @@ def joint_state(
     )
 
 
+def joint_state_source(**options):
+    clock = ManualClock()
+    node = FakeNode()
+    return clock, node, ArmJointStateSource(node, monotonic_clock=clock, **options)
+
+
 def test_source_subscribes_once_to_joint_states():
     node = FakeNode()
 
@@ -85,12 +83,7 @@ def test_source_subscribes_once_to_joint_states():
 
 
 def test_source_exposes_complete_arm_state_by_canonical_name():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = joint_state_source()
 
     clock.now = 1.25
     node.callback(joint_state())
@@ -105,12 +98,7 @@ def test_source_exposes_complete_arm_state_by_canonical_name():
 
 
 def test_joint_order_and_robot_prefix_do_not_change_mapping():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = joint_state_source()
     names = tuple(
         f"spot/{name}"
         for name in reversed(ARM_JOINT_NAMES)
@@ -137,12 +125,7 @@ def test_joint_order_and_robot_prefix_do_not_change_mapping():
 
 
 def test_extra_non_controlled_arm_and_body_joints_are_ignored():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = joint_state_source()
     names = (
         "front_left_hip_x",
         "arm_hr0",
@@ -174,12 +157,7 @@ def test_extra_non_controlled_arm_and_body_joints_are_ignored():
 def test_invalid_latest_message_clears_sample_until_fresh_valid_state(
     message,
 ):
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        monotonic_clock=clock,
-    )
+    clock, node, source = joint_state_source()
 
     node.callback(joint_state())
     assert source.sample() is not None
@@ -203,13 +181,7 @@ def test_invalid_latest_message_clears_sample_until_fresh_valid_state(
 
 
 def test_sample_becomes_unavailable_when_joint_state_is_stale():
-    clock = ManualClock()
-    node = FakeNode()
-    source = ArmJointStateSource(
-        node,
-        stale_after_sec=1.0,
-        monotonic_clock=clock,
-    )
+    clock, node, source = joint_state_source(stale_after_sec=1.0)
 
     node.callback(joint_state())
     assert source.sample() is not None

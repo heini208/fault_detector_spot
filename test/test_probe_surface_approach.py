@@ -10,27 +10,9 @@ from fault_detector_spot.inspection.execution.probe_surface_approach import (
 )
 from fault_detector_spot.inspection.geometry.surface_plane import SurfacePlane
 from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-    QuaternionData,
     Vector3Data,
 )
-
-
-def _pose(x=0.0, y=0.0, z=0.0, orientation=None):
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=orientation or QuaternionData.identity(),
-    )
-
-
-def _yaw(degrees):
-    half = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=0.0,
-        y=0.0,
-        z=math.sin(half),
-        w=math.cos(half),
-    )
+from probe_execution_fixtures import pose as _pose, yaw_quaternion as _yaw
 
 
 def _plane(distance=0.30, normal=None):

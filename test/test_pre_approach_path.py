@@ -14,15 +14,12 @@ from fault_detector_spot.inspection.setup.probe_refinement_session import (
 )
 from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind, ProbeMotionRequest
 from test_probe_setup_coordinator import (
-    coordinator, create_selected_routine, ImagePoint, pose, approve_all,
+    coordinator, create_surface_setup, pose, approve_all,
 )
 
 
 def begin_setup(probe, commands, approved=False):
-    state = create_selected_routine(probe, probe.open_context("probe-ui").context)
-    state = probe.select_reference_pixel(
-        state.context, "slot1_hand", ImagePoint(u=20, v=30), "surface_fit", .1, .2,
-    )
+    state = create_surface_setup(probe)
     if approved:
         return approve_all(probe, commands, state)
     state = probe.begin_refinement(state.context)

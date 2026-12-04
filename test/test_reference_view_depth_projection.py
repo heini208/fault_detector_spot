@@ -2,7 +2,7 @@
 
 
 import pytest
-from sensor_msgs.msg import CameraInfo, Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.inspection.model.models import ImagePoint
 from fault_detector_spot.inspection.setup.reference_view_depth_projection import (
@@ -11,47 +11,16 @@ from fault_detector_spot.inspection.setup.reference_view_depth_projection import
 
 
 def make_camera_info(width=3, height=2):
-    """Create one calibrated registered-depth camera model."""
-    camera_info = CameraInfo()
-    camera_info.header.frame_id = "hand_color_image_sensor"
-    camera_info.width = width
-    camera_info.height = height
-    camera_info.k = [
-        100.0,
-        0.0,
-        1.0,
-        0.0,
-        200.0,
-        0.5,
-        0.0,
-        0.0,
-        1.0,
-    ]
-    return camera_info
+    return pinhole_camera_info(
+        width, height, fx=100.0, fy=200.0, cx=1.0, cy=0.5, frame_id="hand_color_image_sensor",
+    )
 
 
 def make_16uc1(values, width=3, height=2, bigendian=False, step=None):
-    """Create a depth image from millimetre samples."""
-    step = step or width * 2
-    rows = []
-    byteorder = "big" if bigendian else "little"
-    for row_index in range(height):
-        row = bytearray()
-        for value in values[
-            row_index * width:(row_index + 1) * width
-        ]:
-            row.extend(int(value).to_bytes(2, byteorder=byteorder))
-        row.extend(bytes(step - width * 2))
-        rows.append(bytes(row))
-    image = Image()
-    image.header.frame_id = "hand_color_image_sensor"
-    image.width = width
-    image.height = height
-    image.encoding = "16UC1"
-    image.is_bigendian = bigendian
-    image.step = step
-    image.data = b"".join(rows)
-    return image
+    return depth_image(
+        values, width, height, encoding="16UC1", bigendian=bigendian,
+        step=step, frame_id="hand_color_image_sensor",
+    )
 
 
 def test_projects_exact_16uc1_pixel_into_camera_frame():

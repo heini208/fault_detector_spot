@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 import math
-from types import SimpleNamespace
 
 import pytest
 
@@ -62,6 +61,8 @@ from fault_detector_spot.inspection.setup import (
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     quaternion_to_rpy,
 )
+from probe_execution_fixtures import pose, yaw_quaternion
+from inspection_test_support import FakeSensorAttachmentController
 
 
 class FakeCommandController:
@@ -184,41 +185,6 @@ class FakeMotionCommandFactory:
         return "body"
 
 
-class FakeSensorAttachmentController:
-    def __init__(self, sensor_id="hall_probe"):
-        self.sensor_id = sensor_id
-        self.attachment_revision = 3
-        self.active_reservations = 0
-
-    def require_motion_attachment(self):
-        return SimpleNamespace(
-            sensor_id=self.sensor_id,
-            motion_sensor_id=self.sensor_id,
-            attachment_revision=self.attachment_revision,
-            hand_to_probe=lambda: PoseData.identity(),
-        )
-
-    def acquire_motion_attachment(self):
-        controller = self
-        attachment = self.require_motion_attachment()
-        self.active_reservations += 1
-
-        class Reservation:
-            released = False
-
-            def __init__(self):
-                self.attachment = attachment
-
-            def release(self):
-                if self.released:
-                    return False
-                self.released = True
-                controller.active_reservations -= 1
-                return True
-
-        return Reservation()
-
-
 from fault_detector_spot.inspection.setup.probe_setup_geometry import ProbeGeometryResult
 
 
@@ -260,13 +226,6 @@ class FakeGeometry:
         )
 
 
-def pose(x=0.0, y=0.0, z=0.0):
-    return PoseData(
-        position=Vector3Data(x=x, y=y, z=z),
-        orientation=QuaternionData.identity(),
-    )
-
-
 def roll_quaternion(degrees):
     half_angle = math.radians(degrees) * 0.5
     return QuaternionData(
@@ -283,16 +242,6 @@ def pitch_quaternion(degrees):
         x=0.0,
         y=math.sin(half_angle),
         z=0.0,
-        w=math.cos(half_angle),
-    )
-
-
-def yaw_quaternion(degrees):
-    half_angle = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=0.0,
-        y=0.0,
-        z=math.sin(half_angle),
         w=math.cos(half_angle),
     )
 

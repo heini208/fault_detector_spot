@@ -7,13 +7,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
 from PyQt5.QtCore import QCoreApplication, QEvent
-from PyQt5.QtWidgets import QApplication, QLabel, QWidget
+from PyQt5.QtWidgets import QLabel, QWidget
 from rclpy.task import Future
 from std_srvs.srv import SetBool
 import pytest
 
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 from fault_detector_spot.ui.ros.arm_collision_client import ArmCollisionClient
+from qt_test_support import requested_application as application
 
 
 class Node:
@@ -56,11 +57,6 @@ class Node:
                 KeyValue(key="arm_collision_can_enable", value=str(can_enable).lower()),
             ])
         )
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture

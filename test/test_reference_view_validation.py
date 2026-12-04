@@ -6,6 +6,7 @@ from copy import deepcopy
 import pytest
 from fault_detector_msgs.msg import TagElement
 from sensor_msgs.msg import CameraInfo, Image
+from sensing_test_support import pinhole_camera_info
 
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
@@ -33,22 +34,11 @@ def make_image(encoding: str, bytes_per_pixel: int) -> Image:
 
 def make_camera_info() -> CameraInfo:
     """Create matching camera calibration."""
-    camera_info = CameraInfo()
-    camera_info.header.frame_id = "hand_color_image_sensor"
+    camera_info = pinhole_camera_info(
+        4, 3, fx=400.0, fy=400.0, cx=2.0, cy=1.5,
+        frame_id="hand_color_image_sensor",
+    )
     camera_info.header.stamp.sec = 10
-    camera_info.width = 4
-    camera_info.height = 3
-    camera_info.k = [
-        400.0,
-        0.0,
-        2.0,
-        0.0,
-        400.0,
-        1.5,
-        0.0,
-        0.0,
-        1.0,
-    ]
     return camera_info
 
 

@@ -4,7 +4,7 @@ import math
 import struct
 
 import pytest
-from sensor_msgs.msg import CameraInfo, Image
+from sensing_test_support import depth_image, pinhole_camera_info
 
 from fault_detector_spot.inspection.geometry.surface_plane import SurfacePlane
 from fault_detector_spot.inspection.sensing.live_surface_distance import (
@@ -24,32 +24,12 @@ from fault_detector_spot.inspection.setup.reference_view_depth_projection import
 
 
 def planar_depth(width=21, height=21, depth_m=0.20):
-    image = Image()
-    image.header.frame_id = "hand_depth"
+    image = depth_image([depth_m] * (width * height), width, height, frame_id="hand_depth")
     image.header.stamp.sec = 10
-    image.width = width
-    image.height = height
-    image.encoding = "32FC1"
-    image.step = width * 4
-    image.data = b"".join(
-        struct.pack("<f", depth_m)
-        for _ in range(width * height)
+    info = pinhole_camera_info(
+        width, height, fx=100.0, fy=100.0,
+        cx=float(width // 2), cy=float(height // 2), frame_id="hand_depth",
     )
-    info = CameraInfo()
-    info.header.frame_id = "hand_depth"
-    info.width = width
-    info.height = height
-    info.k = [
-        100.0,
-        0.0,
-        float(width // 2),
-        0.0,
-        100.0,
-        float(height // 2),
-        0.0,
-        0.0,
-        1.0,
-    ]
     return image, info
 
 

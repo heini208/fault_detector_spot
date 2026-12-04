@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from diagnostic_msgs.msg import DiagnosticStatus
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel, QPushButton
 
 from fault_detector_spot.navigation.ros.landmark_feedback import (
     LANDMARK_FEEDBACK_TOPIC, LandmarkFeedbackEvent, LandmarkFeedbackPublisher,
@@ -20,11 +20,7 @@ from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 from fault_detector_spot.ui.navigation.landmark_feedback import LandmarkFeedbackLabel
 from fault_detector_spot.ui.ros import navigation_setup_client as client_module
 from fault_detector_spot.ui.shared.status_overview_panel import StatusOverviewPanel
-
-
-@pytest.fixture(scope="module")
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import requested_application as application
 
 
 def event(kind="requested", **changes):

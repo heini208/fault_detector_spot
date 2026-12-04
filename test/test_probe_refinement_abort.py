@@ -2,7 +2,6 @@
 
 import pytest
 
-from fault_detector_spot.inspection.model.models import ImagePoint
 from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionKind,
     ProbeMotionRequest,
@@ -10,24 +9,13 @@ from fault_detector_spot.inspection.setup.probe_setup_motion import (
 
 from test_probe_setup_coordinator import (
     coordinator,
-    create_selected_routine,
+    create_surface_setup,
 )
 
 
 def _begin_refinement(tmp_path):
     probe, command_controller = coordinator(tmp_path)
-    state = create_selected_routine(
-        probe,
-        probe.open_context("probe-ui").context,
-    )
-    state = probe.select_reference_pixel(
-        state.context,
-        "slot1_hand",
-        ImagePoint(u=20, v=30),
-        "surface_fit",
-        0.10,
-        0.20,
-    )
+    state = create_surface_setup(probe)
     return probe, command_controller, probe.begin_refinement(
         state.context
     )

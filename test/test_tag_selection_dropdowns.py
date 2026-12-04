@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QComboBox  # noqa: E402, I100
+from PyQt5.QtWidgets import QComboBox
 import pytest  # noqa: E402, I100
 
 from fault_detector_spot.ui.fault_detector_ui import (  # noqa: E402, I100
@@ -19,11 +19,7 @@ from fault_detector_spot.ui.navigation.base_movement_controls import (  # noqa: 
 )
 from fault_detector_spot.ui.navigation.controls import NavigationControls  # noqa: E402, I100
 from fault_detector_msgs.msg import NavigationSetupIntent, NavigationSetupState  # noqa: E402, I100
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
+from qt_test_support import application
 
 
 class _Parent:

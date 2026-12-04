@@ -49,6 +49,14 @@ def discover(p):
     reply(p, accepting=True)
 
 
+def active_request():
+    p = rig()
+    discover(p)
+    request = make_request(CommandID.READY_ARM)
+    p.controller.submit(request)
+    return p, request
+
+
 def test_discovery_requires_fresh_idle_owner_before_dispatch():
     p = rig()
     request = make_request(CommandID.READY_ARM)
@@ -111,10 +119,7 @@ def test_loss_then_same_owner_reconnect_retains_lane_without_replay():
 
 
 def test_expired_query_reply_cannot_renew_liveness_or_release_lane():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     reply(p)
     p.transport._query_status(request.request_id)
@@ -128,10 +133,7 @@ def test_expired_query_reply_cannot_renew_liveness_or_release_lane():
 
 
 def test_topic_older_than_fresh_discovery_cannot_renew_request_liveness():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     original = reply(p)
     delayed = CommandStatus(request_id=request.request_id, execution_instance_id="owner-a",
@@ -148,10 +150,7 @@ def test_topic_older_than_fresh_discovery_cannot_renew_request_liveness():
 
 
 def test_restart_retires_old_instance_and_cannot_adopt_prior_request():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     reply(p)
     p.transport._query_status(request.request_id)
@@ -197,10 +196,7 @@ def test_local_reconciliation_queries_local_owner_without_remote_replay():
 
 
 def test_intermediate_restart_reply_cannot_retire_newer_observed_owner():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     intermediate = p.node.status_client.calls[-1]
     p.transport._query_status("")
@@ -215,10 +211,7 @@ def test_intermediate_restart_reply_cannot_retire_newer_observed_owner():
 
 
 def test_newer_topic_does_not_starve_fresh_query_liveness_for_stopping():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     for second in range(1, 10):
         p.now[0] = float(second)
         p.transport._query_status(request.request_id)
@@ -234,10 +227,7 @@ def test_newer_topic_does_not_starve_fresh_query_liveness_for_stopping():
 
 
 def test_discovery_client_exception_cannot_disable_controller_deadlines():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     reply(p)
 
@@ -253,10 +243,7 @@ def test_discovery_client_exception_cannot_disable_controller_deadlines():
 
 
 def test_query_loss_does_not_prevent_explicit_stop_to_known_owner():
-    p = rig()
-    discover(p)
-    request = make_request(CommandID.READY_ARM)
-    p.controller.submit(request)
+    p, request = active_request()
     p.transport._query_status(request.request_id)
     reply(p)
     p.node.status_client.ready = False

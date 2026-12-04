@@ -4,9 +4,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
 from PyQt5.QtGui import QDesktopServices
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QWidget
+from PyQt5.QtWidgets import QLabel, QPushButton, QWidget
 
 from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 from fault_detector_spot.ui.ros.sensor_acquisition_client import (
@@ -16,6 +15,7 @@ from fault_detector_spot.ui.sensor.models import (
     SensorAcquisitionView,
     SensorAcquisitionViewStatus,
 )
+from qt_test_support import application
 
 
 class HeaderHarness(QWidget):
@@ -43,11 +43,6 @@ class HeaderHarness(QWidget):
 
     def _process_application_error(self, detail):
         self.status_label.setText(detail)
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_button_follows_authoritative_recording_state(application):

@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
-from PyQt5.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
+from PyQt5.QtWidgets import QLabel, QMessageBox, QWidget
 
 from fault_detector_msgs.msg import ApplicationCommandState
 from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
+from qt_test_support import application
 
 
 class FailureHarness(QWidget):
@@ -20,11 +20,6 @@ class FailureHarness(QWidget):
     def __init__(self):
         super().__init__()
         self.application_client = SimpleNamespace(client_id="operator_ui")
-
-
-@pytest.fixture(scope="module", autouse=True)
-def application():
-    return QApplication.instance() or QApplication([])
 
 
 def test_local_command_failure_opens_error_dialog(application, monkeypatch):

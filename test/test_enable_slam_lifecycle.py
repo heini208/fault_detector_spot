@@ -6,38 +6,16 @@ import py_trees
 import pytest
 
 from fault_detector_spot.mapping.behaviours.enable_slam import EnableSLAM
+from runtime_test_support import ImmediateRuntimeOperations
 
 
-class FakeHelper:
+class FakeHelper(ImmediateRuntimeOperations):
     def __init__(self):
+        super().__init__()
         self.running = False
         self.start_calls = 0
         self.start_maps = []
         self.change_calls = []
-        self._operation = None
-        self._result = None
-        self._error = None
-
-    def begin_runtime_operation(self, name, callback, *args):
-        if self._operation is not None:
-            return False
-        self._operation = name
-        try:
-            self._result = callback(*args)
-        except Exception as exception:
-            self._error = exception
-        return True
-
-    def poll_runtime_operation(self, name):
-        assert name == self._operation
-        self._operation = None
-        if self._error is not None:
-            error = self._error
-            self._error = None
-            raise error
-        result = self._result
-        self._result = None
-        return result
 
     def change_map(self, map_name):
         self.change_calls.append(map_name)

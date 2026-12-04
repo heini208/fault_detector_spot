@@ -4,19 +4,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from PyQt5.QtWidgets import QApplication
 from fault_detector_msgs.msg import (
     NavigationSetupIntent, NavigationSetupState, ProbeSetupMotionIntent, ProbeSetupState,
 )
 
 import fault_detector_spot.ui.ros.navigation_setup_client as navigation_module
 import fault_detector_spot.ui.ros.probe_setup_client as probe_module
-
-
-@pytest.fixture(scope="module", autouse=True)
-def qt_application():
-    application = QApplication.instance() or QApplication([])
-    yield application
+from qt_test_support import application as qt_application
 
 
 @pytest.fixture(params=[navigation_module, probe_module])
