@@ -19,13 +19,13 @@ from fault_detector_spot.ui.manipulation.controls import ManipulationControls
 from fault_detector_spot.ui.inspection.finalizing_controls import FinalizingInspectionControls
 from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage
 from test_command_request_correlation import FakeClock
-from test_custom_probe_workflow import begin_custom, latest, move
+from workflows.test_custom_probe_workflow import begin_custom, latest, move
 from probe_execution_fixtures import inspection_object, sensor
 from test_probe_point_guided_workflow import FakeUI, application
 from test_probe_safe_approach_navigation import safe_state
 from test_probe_setup_coordinator import pose
 from test_saved_probe_controls import saved_intent
-from test_tag_selection_dropdowns import _Parent
+from workflows.test_tag_selection_dropdowns import _Parent
 
 
 def test_legacy_saved_points_default_to_normal_and_flags_round_trip():

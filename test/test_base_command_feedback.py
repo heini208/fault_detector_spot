@@ -10,7 +10,7 @@ from spot_msgs.action import RobotCommand
 from fault_detector_spot.navigation.base_command_feedback import base_failure_detail
 from fault_detector_spot.navigation.base_movement_executor import BaseMovementOutcome
 from fault_detector_spot.shared.execution.movement_executor import MovementExecutor
-from test_base_walking_completion import WalkingRig
+from workflows.test_base_walking_completion import WalkingRig
 
 
 def failed_result(status="STATUS_COMMAND_OVERRIDDEN", feedback_kind="stand"):

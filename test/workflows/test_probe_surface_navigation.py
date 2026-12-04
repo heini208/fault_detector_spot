@@ -62,6 +62,7 @@ def test_success_enables_footer_next_and_save_on_summary(wizard, alignment_reach
     controls, state, operations, finalizations = wizard
     dialog = controls.refinement_dialog
     assert not dialog.next_button.isHidden()
+    assert controls.refinement_buttons["probe"] == {}
     assert not dialog.next_button.isEnabled()
     assert controls.handle_test_surface_distance()
     intent, context_id = operations[-1]

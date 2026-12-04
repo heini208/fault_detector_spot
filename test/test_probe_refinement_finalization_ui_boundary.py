@@ -2,8 +2,8 @@
 
 import pytest
 from fault_detector_msgs.action import FinalizeProbeRefinement
-from test_probe_setup_client_preview_lifecycle import client
-from test_probe_surface_navigation import application, wizard, status
+from workflows.test_probe_setup_client_preview_lifecycle import client
+from workflows.test_probe_surface_navigation import application, wizard, status
 
 
 @pytest.mark.parametrize("save_requested,mode", [

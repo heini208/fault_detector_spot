@@ -16,7 +16,7 @@ from fault_detector_spot.inspection.setup.probe_refinement_session import (
     RefinementMotionState,
     RefinementStage,
 )
-from test_pre_approach_path import begin_setup, snapshot
+from workflows.test_pre_approach_path import begin_setup, snapshot
 from test_probe_setup_coordinator import coordinator
 
 

@@ -22,7 +22,7 @@ from fault_detector_spot.navigation.posture_state_source import PostureState
 from fault_detector_spot.shared.geometry.rotation import quaternion_from_euler
 from test_base_goal_corrections import Client
 from test_base_movement_executor import FakePostureStateSource, ManualClock
-from test_body_height import native_goal
+from workflows.test_body_height import native_goal
 
 
 class HeightRig:

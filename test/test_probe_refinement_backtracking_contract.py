@@ -3,7 +3,7 @@
 import pytest
 from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementMotionState, RefinementStage
 from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind, ProbeMotionRequest
-from test_pre_approach_path import begin_setup
+from workflows.test_pre_approach_path import begin_setup
 from test_probe_setup_coordinator import coordinator
 
 

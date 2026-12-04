@@ -10,7 +10,7 @@ from fault_detector_msgs.msg import NavigationSetupState
 from fault_detector_spot.application.api.navigation_setup_api import NavigationSetupApi
 import fault_detector_spot.application.api.navigation_setup_api as module
 from test_command_request_correlation import FakeClock
-from test_navigation_setup_coordinator import coordinator
+from workflows.test_navigation_setup_coordinator import coordinator
 
 
 def test_runtime_feed_expires_and_keeps_mode_unknown(monkeypatch):

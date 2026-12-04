@@ -6,7 +6,7 @@ from geometry_msgs.msg import TransformStamped
 from rclpy.time import Time
 from std_msgs.msg import String
 
-from test_landmark_save_request import api_rig, result, rig  # noqa: F401
+from workflows.test_landmark_save_request import api_rig, result, rig  # noqa: F401
 from test_landmark_save_quality import localization, rig as state_rig  # noqa: F401
 
 
@@ -37,8 +37,9 @@ def test_waypoint_action_saves_current_tf_after_delayed_post_click_localization(
         rig, operation=NavigationSetupIntent.OPERATION_ADD_CURRENT_WAYPOINT,
     )
 
-    # A cached or re-delivered estimate acquired before Save cannot complete it.
-    source._receive_localization_pose(localization(before_click))
+    # First delivery after Save is still ineligible if acquisition preceded it.
+    state_rig.advance(0.01)
+    source._receive_localization_pose(localization(before_click + 0.05))
     poll()
     assert not navigation.map_repository.load("plant").waypoints
     state_rig.buffer.lookup_transform.assert_not_called()

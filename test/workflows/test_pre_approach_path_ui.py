@@ -136,7 +136,7 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
     )
     from fault_detector_spot.inspection.setup.probe_setup_state_adapter import ProbeSetupStateAdapter
     import fault_detector_spot.ui.ros.probe_setup_client as client_module
-    from test_pre_approach_path import begin_setup
+    from workflows.test_pre_approach_path import begin_setup
     from test_probe_setup_coordinator import coordinator
 
     probe, commands = coordinator(tmp_path)
@@ -233,6 +233,12 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
         probe.context(initial.context.context_id, initial.context.client_id),
     )
     assert client._emit_state(message(approved, ProbeSetupState.STATE_SUCCEEDED))
+    assert controls.approach_step_status_label.text() == "Approved"
+    assert controls.alignment_step_status_label.text() == "Approved"
+    assert controls.probe_step_status_label.text() == "Ready for refinement"
+    assert controls.save_approach_status_label.text() == "Approved"
+    assert controls.save_alignment_status_label.text() == "Approved"
+    assert controls.save_probe_status_label.text() == "Not approved"
     assert dialog.next_button.isEnabled()
     dialog.next_button.click()
     assert dialog.workflow_stack.currentIndex() == dialog.PROBE_PAGE

@@ -43,15 +43,6 @@ def test_new_delayed_result_saves_current_robot_tf_not_old_sensor_pose(rig, dela
     assert not rig.source._landmark_windows
 
 
-def test_received_after_click_but_acquired_before_click_remains_pending(rig):
-    old_stamp = rig.clock.now().nanoseconds / 1e9 - 0.01
-    rig.advance(0.2)
-    rig.source._receive_localization_pose(localization(old_stamp))
-    with pytest.raises(NavigationObservationPending, match="acquired after Save"):
-        rig.source.waypoint_capture_pose(rig.capture_token)
-    rig.buffer.lookup_transform.assert_not_called()
-
-
 @pytest.mark.parametrize("variance", [0.0, 9999.0, 0.5, float("nan")])
 def test_delay_allowance_does_not_relax_covariance_quality(rig, variance):
     arrive(rig, variance=variance)

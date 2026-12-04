@@ -31,4 +31,4 @@ test/test_shared_layer_dependencies.py
 test/test_arm_guard_boundary.py
 
 # Installer orchestration uses fake external commands and temporary files.
-test/test_workspace_install.py
+test/workflows/test_workspace_install.py

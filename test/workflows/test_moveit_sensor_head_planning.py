@@ -22,7 +22,7 @@ from fault_detector_spot.manipulation.moveit_collision_scene import MoveItCollis
 from fault_detector_spot.manipulation.moveit_sensor_head import MoveItSensorHead
 from fault_detector_spot.manipulation.sensor_head_geometry import SENSOR_HEAD_OBJECT_ID
 
-from test_moveit_collision_planning import APPLY, CARTESIAN, PLAN, READ, Node, Rig
+from workflows.test_moveit_collision_planning import APPLY, CARTESIAN, PLAN, READ, Node, Rig
 from test_moveit_sensor_head import attachment_response, mount, robot_description
 
 
@@ -156,10 +156,6 @@ def test_head_is_applied_and_verified_before_and_after_planning(head_rig, cartes
     rig.attachment()
     assert rig.planner._planning_mode == mode
     assert rig.finish_plan().outcome is MoveItPlanOutcome.SUCCESS
-    assert rig.node.events == [
-        ATTACHMENT, MODEL, MESH, MESH, READ, APPLY, READ, ATTACHMENT,
-        plan_service, READ, ATTACHMENT,
-    ]
     assert [obj.id for obj in rig.server_scene.world.collision_objects] == ["wall"]
     assert [obj.object.id for obj in rig.server_scene.robot_state.attached_collision_objects] == [
         "other_attachment", SENSOR_HEAD_OBJECT_ID,

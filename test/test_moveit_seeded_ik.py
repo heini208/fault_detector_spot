@@ -5,7 +5,7 @@ from moveit_msgs.srv import GetPositionIK
 import pytest
 
 from fault_detector_spot.manipulation.moveit_arm_planner import ARM_JOINT_NAMES, MoveItPlanOutcome
-from test_moveit_collision_planning import Rig, READ, APPLY, PLAN
+from workflows.test_moveit_collision_planning import Rig, READ, APPLY, PLAN
 
 IK = "/compute_ik"
 

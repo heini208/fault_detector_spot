@@ -4,7 +4,7 @@ import pytest
 from fault_detector_msgs.msg import CommandStatus
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from test_command_ros_transport import (
+from workflows.test_command_ros_transport import (
     OWNER_INSTANCE, make_request, owner_status, transport_pair,
 )
 

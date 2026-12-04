@@ -20,11 +20,11 @@ from fault_detector_spot.application.ros.command_transport import RosCommandTran
 from fault_detector_spot.manipulation.arm_movement_result import ArmMovementOutcome, ArmMovementUpdate
 from fault_detector_spot.manipulation.arm_state_source import HandForceSample
 from test_buffer_and_status_publisher import behavior
-from test_command_ros_transport import FakeNode
+from workflows.test_command_ros_transport import FakeNode
 from test_guarded_arm_movement_executor import (
     ManualClock, FakeArmStateSource, GoalDriver, execution, plan, pose, confirm_physical_stop,
 )
-from test_semantic_record_manager import RecordingStorageHarness
+from workflows.test_semantic_record_manager import RecordingStorageHarness
 
 
 @pytest.mark.parametrize("command_id", [CommandID.MOVE_ARM_RELATIVE, CommandID.MOVE_ARM_TO_TAG])

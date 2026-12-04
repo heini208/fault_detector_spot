@@ -10,7 +10,7 @@ from rclpy.time import Time
 
 from fault_detector_spot.navigation.landmark_refinement import LandmarkRefinementConfig
 from fault_detector_spot.navigation.ros.landmark_feedback import LandmarkFeedbackEvent
-from test_landmark_recovery import localization, registration, rig, tag  # noqa: F401
+from workflows.test_landmark_recovery import localization, registration, rig, tag  # noqa: F401
 
 
 pytestmark = pytest.mark.parametrize("rig", [LandmarkRefinementConfig()], indirect=True)

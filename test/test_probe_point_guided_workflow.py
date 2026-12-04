@@ -87,6 +87,8 @@ def test_add_probe_point_offers_mode_before_reference_refinement(application):
     controls._probe_setup_state = make_state(with_references=True)
 
     assert controls.handle_start_probe_refinement() is True
+    assert not controls.refinement_dialog.isModal()
+    assert not controls.test_surface_distance_button.isEnabled()
     assert controls.refinement_dialog.workflow_stack.currentIndex() == controls.refinement_dialog.MODE_PAGE
     assert controls.refinement_dialog.custom_mode_button.isVisible()
     controls.refinement_dialog.surface_mode_button.click()

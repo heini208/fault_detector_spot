@@ -11,7 +11,7 @@ from std_msgs.msg import String
 from fault_detector_spot.application.api.navigation_setup_api import NavigationSetupApi
 from fault_detector_spot.navigation.landmark_observations import LandmarkObservationPending
 from test_command_request_correlation import FakeClock
-from test_navigation_setup_coordinator import coordinator, map_pose
+from workflows.test_navigation_setup_coordinator import coordinator, map_pose
 from test_landmark_save_quality import (
     localization as state_localization,
     rig as state_rig,  # noqa: F401

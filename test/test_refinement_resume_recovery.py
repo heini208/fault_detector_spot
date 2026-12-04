@@ -2,7 +2,7 @@
 
 import pytest
 
-from test_probe_surface_navigation import application, wizard
+from workflows.test_probe_surface_navigation import application, wizard
 
 
 @pytest.mark.parametrize("recovery_source", ["setup", "distance"])

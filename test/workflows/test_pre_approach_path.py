@@ -8,7 +8,7 @@ from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.controllers.command_controller import (
     CommandControllerState, CommandControllerStatus,
 )
-from fault_detector_spot.inspection.model.models import ProbePoint
+from fault_detector_spot.inspection.model.models import ImagePoint, ProbePoint
 from fault_detector_spot.inspection.setup.probe_refinement_session import (
     RefinementStage, RefinementMotionState,
 )
@@ -49,11 +49,16 @@ def test_capture_after_final_approval_reorder_and_persist(tmp_path):
     assert state.refinement.motion_states[RefinementStage.ALIGNMENT] is RefinementMotionState.NOT_TESTED
     assert state.refinement.approved_pose(RefinementStage.ALIGNMENT) == final
     assert state.refinement.stage_is_approved(RefinementStage.ALIGNMENT)
-    probe.save_probe_point(state.context, "front", "Front", .01, .1, 1.)
+    saved = probe.save_probe_point(state.context, "front", "Front", .01, .1, 1.)
     point = probe.object_repository.load("motor").get_routine("magnetic_scan").get_probe_point("front")
     assert [(p.name, p.pose_object.position.x) for p in point.pre_approach_path] == [
         ("Above bearing", .75), ("Clear housing", .9),
     ]
+    assert point.reference_pixel == ImagePoint(u=20, v=30)
+    assert point.reference_view_id == "slot1_hand"
+    assert saved.probe_point_ids == ("front",)
+    assert saved.probe_point_target_surface_distances_m == (point.target_surface_distance_m,)
+    assert not saved.dirty
     assert ProbePoint.from_dict(point.to_dict()).pre_approach_path == point.pre_approach_path
     legacy = point.to_dict()
     del legacy["pre_approach_path"]

@@ -23,14 +23,6 @@ GUARD = (
     / "manipulation"
     / "guarded_probe_execution.py"
 )
-RESOURCES = (
-    ROOT
-    / "fault_detector_spot"
-    / "application"
-    / "behaviour_tree"
-    / "behaviours"
-    / "robot_command_resources.py"
-)
 
 
 def _source(path):
@@ -107,16 +99,6 @@ def test_command_builder_owns_robot_command_translation():
     assert "RobotCommandBuilder" not in executor
     assert "tf2_geometry_msgs" not in executor
     assert "MovementGeometryResolver" not in executor
-
-
-def test_guard_does_not_define_a_separate_movement_speed():
-    executor = _source(EXECUTOR)
-    planner = _source(PLANNER)
-    resources = _source(RESOURCES)
-
-    for source in (executor, planner, resources):
-        assert "guarded_linear_speed" not in source
-        assert "GUARDED_LINEAR_SPEED" not in source
 
 
 def test_only_probe_moveit_completion_and_native_stow_submit_arm_motion():

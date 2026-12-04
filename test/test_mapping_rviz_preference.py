@@ -15,7 +15,7 @@ from fault_detector_spot.mapping.behaviours.enable_slam import EnableSLAM
 from fault_detector_spot.mapping.behaviours.enable_localization import EnableLocalization
 from fault_detector_spot.shared.persistence.basic_settings import BasicSettingsRepository, startup_settings
 from fault_detector_spot.ui.navigation.controls import NavigationControls
-from test_navigation_setup_coordinator import coordinator
+from workflows.test_navigation_setup_coordinator import coordinator
 
 
 @pytest.mark.parametrize('enabled', [False, True])

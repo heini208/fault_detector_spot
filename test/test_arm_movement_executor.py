@@ -1298,26 +1298,22 @@ def test_public_probe_rejects_new_requests_during_preparation(monkeypatch):
 
 
 @pytest.mark.parametrize("outcome_name", ["FAILURE", "TIMEOUT", "ERROR"])
-def test_guarded_moveit_failure_releases_without_arm_stop(outcome_name):
+def test_guarded_moveit_failure_releases_without_arm_stop(monkeypatch, outcome_name):
     from fault_detector_spot.manipulation.moveit_arm_planner import (
         MoveItPlanOutcome, MoveItPlanUpdate,
     )
-    from fault_detector_spot.manipulation.guarded_probe_execution import _Phase
-
-    executor, client = executor_with_client(FakeTransformer({}))
-    executor.arm_stop_service_client = FakeArmStopServiceClient()
-    executor.moveit_arm_planner = SimpleNamespace(
+    planner = SimpleNamespace(
+        planning_frame="body",
+        start=lambda *_args, **_kwargs: MoveItPlanUpdate(MoveItPlanOutcome.RUNNING, "Planning"),
         poll=lambda: MoveItPlanUpdate(
             getattr(MoveItPlanOutcome, outcome_name), "planning failed"
         ),
         cancel=lambda: None,
     )
-    executor._active = True
-    executor._operation = executor_module._ArmOperation.GUARDED_MOVEMENT
-    executor._moveit_cartesian_plan = object()
+    arm = motion_rig(monkeypatch, target_x=0.1, moveit_arm_planner=planner)
+    executor, client = arm.executor, arm.client
     guard = executor.guarded_probe_execution
-    guard._phase = _Phase.MOTION_PREPARING
-    guard._plan = SimpleNamespace(force_guard_enabled=False)
+    assert executor.guarded_probe(arm.target, "hand").outcome is ArmMovementOutcome.RUNNING
 
     result = executor.poll()
 

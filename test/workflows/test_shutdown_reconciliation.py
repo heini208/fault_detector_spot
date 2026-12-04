@@ -11,7 +11,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.command_subscribe
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.shared.persistence.shutdown_state import StopUnconfirmedStore
 from test_bt_startup import ConsumerNode
-from test_command_owner_reconciliation import wire, stop_publisher, stop_request
+from workflows.test_command_owner_reconciliation import wire, stop_publisher, stop_request
 from test_command_request_correlation import semantic_request
 
 

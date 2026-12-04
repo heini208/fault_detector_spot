@@ -11,7 +11,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.command_subscribe
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from test_buffer_and_status_publisher import behavior
 from test_command_request_correlation import semantic_request
-from test_command_owner_reconciliation import consumer, wire, read_status, stop_request, stop_publisher
+from workflows.test_command_owner_reconciliation import consumer, wire, read_status, stop_request, stop_publisher
 
 
 def query(owner, request_id="", expected=""):

@@ -14,9 +14,9 @@ from fault_detector_spot.application.behaviour_tree import runner
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.shared.persistence.shutdown_state import StopUnconfirmedStore
 from test_bt_startup import ConsumerNode
-from test_command_owner_reconciliation import stop_publisher, stop_request, wire
+from workflows.test_command_owner_reconciliation import stop_publisher, stop_request, wire
 from test_command_request_correlation import semantic_request
-from test_shutdown_reconciliation import owner, query
+from workflows.test_shutdown_reconciliation import owner, query
 
 
 def test_marker_write_failure_keeps_startup_unadvertised(tmp_path, monkeypatch):

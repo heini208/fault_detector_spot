@@ -14,7 +14,7 @@ from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.commanding.semantic_command import (
     SemanticCommand,
 )
-from test_semantic_record_manager import RecordManagerHarness
+from workflows.test_semantic_record_manager import RecordManagerHarness
 from fault_detector_spot.application.recording.recorded_step import RecordedStep
 
 

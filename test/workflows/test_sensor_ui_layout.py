@@ -263,7 +263,7 @@ def test_no_sensor_state_uses_real_hand_frame(controls):
 
 def test_sensor_workspace_has_no_ros_or_backend_ownership():
     path = (
-        Path(__file__).parents[1]
+        Path(__file__).parents[2]
         / "fault_detector_spot"
         / "ui"
         / "sensor"

@@ -68,7 +68,9 @@ def test_custom_shared_editor_has_no_surface_controls_and_independent_paths(appl
     controls.refine_translation_step_field.setText("0.2")
     assert controls.handle_fine_adjustment("up")
     assert motions[-1].path_stage == "probe"
-    assert motions[-1].translation.z == .2
+    translation = motions[-1].translation
+    assert (translation.x, translation.y, translation.z) == (0., 0., .2)
+    assert (motions[-1].pitch_rad, motions[-1].yaw_rad) == (0., 0.)
     assert motions[-1].arm_speed_scale == .1
     dialog.hide()
 
@@ -200,7 +202,7 @@ def test_external_motion_update_keeps_next_and_saved_candidate(application, tmp_
     from fault_detector_spot.application.api.probe_setup_api import ProbeSetupApi
     from fault_detector_spot.inspection.setup.probe_setup_state_adapter import ProbeSetupStateAdapter
     from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeMotionKind
-    from test_custom_probe_workflow import begin_custom, move, latest
+    from workflows.test_custom_probe_workflow import begin_custom, move, latest
     from test_command_request_correlation import FakeClock
     from fault_detector_spot.application.commanding.command_ids import CommandID
     from fault_detector_spot.application.commanding.semantic_command import SemanticCommand

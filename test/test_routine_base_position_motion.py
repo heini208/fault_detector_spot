@@ -54,7 +54,7 @@ from test_base_movement_executor import (
     ManualFuture,
     ReadyHeight,
 )
-from test_body_height import native_goal
+from workflows.test_body_height import native_goal
 
 
 def _definition(with_base_position=True, body_height_m=0.0):

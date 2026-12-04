@@ -17,7 +17,7 @@ from fault_detector_spot.application.controllers.command_controller import (
 )
 from fault_detector_spot.application.behaviour_tree.behaviours.reset_software_stop import ResetSoftwareStop
 from fault_detector_spot.application.ros.command_transport import RosCommandTransport
-from test_command_ros_transport import FakeNode, FakePublisher, make_request
+from workflows.test_command_ros_transport import FakeNode, FakePublisher, make_request
 
 
 def pipeline():

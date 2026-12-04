@@ -16,7 +16,7 @@ from fault_detector_spot.manipulation.arm_state_source import ArmStateSource
 from fault_detector_spot.manipulation.guarded_probe_monitor import GuardedProbeMonitor
 from test_arm_state_source_force import manipulator_state
 from test_guarded_arm_movement_executor import GoalDriver, execution, plan, pose
-from test_guarded_probe_monitor import MonitorNode
+from workflows.test_guarded_probe_monitor import MonitorNode
 
 
 CALLBACK_BUDGET_SEC = 0.05

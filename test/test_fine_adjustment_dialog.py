@@ -1,6 +1,7 @@
 """Shared adjustment window, target isolation, and speed transport."""
 
 from copy import deepcopy
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
@@ -18,7 +19,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.command_subscribe
 from fault_detector_spot.shared.geometry.models import Vector3Data
 from test_probe_point_guided_workflow import application, FakeUI
 from test_probe_safe_approach_navigation import safe_state
-from test_pre_approach_path import begin_setup, snapshot
+from workflows.test_pre_approach_path import begin_setup, snapshot
 from test_probe_setup_coordinator import coordinator
 from test_command_request_correlation import FakeClock
 
@@ -41,10 +42,17 @@ def test_same_window_has_all_actions_and_keeps_settings(application):
     assert len(controls.refinement_buttons['alignment']) == 10
     shared.speed_field.setValue(25.)
     controls.refine_translation_step_field.setText('0.02')
+    controls.refine_rotation_step_field.setText('2.0')
     controls.refinement_buttons['alignment']['pitch_up'].click()
     assert intents[-1].operation == ProbeSetupMotionIntent.OPERATION_ADJUST_ALIGNED_PREAPPROACH
     assert intents[-1].pitch_rad < 0
     assert intents[-1].arm_speed_scale == .25
+    controls.apply_setup_state(state)
+    controls.refinement_buttons['alignment']['yaw_left'].click()
+    rotation = intents[-1]
+    assert (rotation.translation.x, rotation.translation.y, rotation.translation.z) == (0., 0., 0.)
+    assert rotation.pitch_rad == 0.
+    assert rotation.yaw_rad == pytest.approx(math.radians(2.0))
     controls.apply_setup_state(state)
     shared.hide()
     main.path_dialog.adjust_button.click()

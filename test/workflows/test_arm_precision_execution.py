@@ -11,7 +11,7 @@ from fault_detector_spot.manipulation.arm_movement_result import ArmMovementOutc
 from fault_detector_spot.manipulation.probe_motion_planner import ResolvedProbeTarget
 from test_arm_movement_executor import FakeGoalHandle, ManualFuture, transform
 from test_guarded_arm_movement_executor import ImmediateBaseline
-from test_guarded_planning_frame_freshness import rig, stamped_transform
+from workflows.test_guarded_planning_frame_freshness import rig, stamped_transform
 
 
 def precision_rig(monkeypatch, *, relative=False, ignore=False, tolerance_m=0.005):

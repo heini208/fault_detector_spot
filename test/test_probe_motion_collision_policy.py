@@ -6,7 +6,7 @@ from fault_detector_spot.inspection.setup.probe_setup_motion import (
     ProbeMotionKind, ProbeMotionRequest,
 )
 from fault_detector_spot.shared.geometry.models import Vector3Data
-from test_custom_probe_workflow import begin_custom, move
+from workflows.test_custom_probe_workflow import begin_custom, move
 from test_probe_setup_coordinator import pose
 
 

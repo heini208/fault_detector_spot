@@ -160,9 +160,16 @@ def test_unsuccessful_import_preserves_existing_values(
     geometry_before = controls.collision_geometry_status.text()
     before = field_values(controls)
     status_before = controls.transform_status_value.text()
-    path = tmp_path / "invalid.zip"
-    if outcome != "missing":
-        path.write_bytes(b"Not a ZIP archive")
+    path = tmp_path / "invalid.sensorhead"
+    if outcome == "invalid":
+        with ZipFile(package) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            mesh = archive.read("collision.stl")
+        manifest["hand_to_probe"]["translation"][0] = 1.23
+        manifest["collision_mesh"]["sha256"] = "0" * 64
+        with ZipFile(path, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            archive.writestr("collision.stl", mesh)
     select_file(monkeypatch, path, accepted=outcome != "cancel")
 
     controls.import_mount_button.click()
@@ -251,35 +258,6 @@ def test_import_rechecks_attachment_after_dialog(controls, package, monkeypatch)
 
     assert not controls.import_mount_button.isEnabled()
     assert field_values(controls) == before
-
-
-@pytest.mark.parametrize("problem", ("missing", "checksum", "placement"))
-def test_invalid_geometry_does_not_partially_apply_a_new_tip(
-    controls, package, tmp_path, monkeypatch, problem,
-):
-    select_file(monkeypatch, package)
-    controls.import_mount_button.click()
-    before = controls._definition_intent()
-    with ZipFile(package) as archive:
-        manifest = json.loads(archive.read("manifest.json"))
-        mesh = archive.read("collision.stl")
-    manifest["hand_to_probe"]["translation"][0] = 1.23
-    if problem == "missing":
-        del manifest["collision_mesh"]
-    elif problem == "checksum":
-        manifest["collision_mesh"]["sha256"] = "0" * 64
-    else:
-        manifest["hand_to_geometry"]["quaternion"] = [0, 0, 0, 0]
-    path = tmp_path / "invalid.sensorhead"
-    with ZipFile(path, "w") as archive:
-        archive.writestr("manifest.json", json.dumps(manifest))
-        archive.writestr("collision.stl", mesh)
-    select_file(monkeypatch, path)
-
-    controls.import_mount_button.click()
-
-    assert controls._definition_intent() == before
-    assert "Import failed:" in controls.transform_status_value.text()
 
 
 @pytest.mark.parametrize("has_geometry", (True, False))

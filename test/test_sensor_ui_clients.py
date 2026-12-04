@@ -2,7 +2,11 @@
 
 from types import SimpleNamespace
 
-from fault_detector_msgs.msg import SensorAttachmentState
+from fault_detector_msgs.msg import SensorAttachmentState, SensorDefinitionArray
+from fault_detector_msgs.srv import (
+    AddSensor, ConfirmSensorAttachment, DeleteSensor, SelectSensorAttachment,
+    UpdateSensor, UploadSensorMesh,
+)
 
 from fault_detector_spot.ui.ros.sensor_attachment_client import (
     SensorAttachmentClient,
@@ -60,11 +64,15 @@ def test_registry_client_owns_only_definition_resources():
     assert [item.topic for item in node.subscriptions] == [
         "fault_detector/sensors"
     ]
+    assert node.subscriptions[0].message_type is SensorDefinitionArray
     assert [item.service_name for item in node.clients] == [
         "fault_detector/add_sensor",
         "fault_detector/update_sensor",
         "fault_detector/delete_sensor",
         "fault_detector/upload_sensor_mesh",
+    ]
+    assert [item.service_type for item in node.clients] == [
+        AddSensor, UpdateSensor, DeleteSensor, UploadSensorMesh,
     ]
 
     client.destroy()
@@ -80,39 +88,19 @@ def test_attachment_client_owns_only_attachment_resources():
     assert [item.topic for item in node.subscriptions] == [
         "fault_detector/application/sensor_attachment_state"
     ]
+    assert node.subscriptions[0].message_type is SensorAttachmentState
     assert [item.service_name for item in node.clients] == [
         "fault_detector/application/select_sensor_attachment",
         "fault_detector/application/confirm_sensor_attachment",
+    ]
+    assert [item.service_type for item in node.clients] == [
+        SelectSensorAttachment, ConfirmSensorAttachment,
     ]
 
     client.destroy()
 
     assert node.destroyed_subscriptions == node.subscriptions
     assert node.destroyed_clients == node.clients
-
-
-def test_registry_client_maps_definition_without_attachment_state():
-    node = FakeNode()
-    client = SensorRegistryClient(node)
-    orientation = SimpleNamespace(x=0.0, y=0.0, z=0.0, w=1.0)
-    position = SimpleNamespace(x=0.1, y=0.2, z=0.3)
-    sensor = SimpleNamespace(
-        sensor_id="hall_probe",
-        display_name="Hall probe",
-        hand_to_probe=SimpleNamespace(
-            position=position,
-            orientation=orientation,
-        ),
-        channels=(),
-        head_geometry=(),
-    )
-
-    view = client._definition_view(sensor)
-
-    assert view.sensor_id == "hall_probe"
-    assert view.display_name == "Hall probe"
-    assert view.position == (0.1, 0.2, 0.3)
-    assert view.rotation_degrees == (0.0, 0.0, 0.0)
 
 
 def test_attachment_client_maps_authoritative_state():

@@ -9,9 +9,9 @@ from fault_detector_spot.manipulation.moveit_arm_planner import MoveItArmPlanner
 from fault_detector_spot.manipulation.moveit_collision_policy import OCTOMAP_OBJECT_ID
 from fault_detector_spot.manipulation.sensor_head_geometry import SENSOR_HEAD_OBJECT_ID
 
-from test_moveit_collision_planning import APPLY, CARTESIAN, PLAN, READ, Node
+from workflows.test_moveit_collision_planning import APPLY, CARTESIAN, PLAN, READ, Node
 from test_moveit_sensor_head import mount, robot_description
-from test_moveit_sensor_head_planning import ATTACHMENT, MESH, MODEL, head_rig
+from workflows.test_moveit_sensor_head_planning import ATTACHMENT, MESH, MODEL, head_rig
 
 
 def advance_sync_to(rig, phase):

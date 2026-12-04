@@ -11,9 +11,9 @@ from fault_detector_spot.manipulation.moveit_arm_planner import (
 )
 from fault_detector_spot.manipulation.moveit_scene_refresh import MoveItSceneRefresh
 
-from test_moveit_collision_planning import CARTESIAN, PLAN
+from workflows.test_moveit_collision_planning import CARTESIAN, PLAN
 from test_moveit_sensor_head import attachment_response, mount, robot_description
-from test_moveit_sensor_head_planning import head_rig
+from workflows.test_moveit_sensor_head_planning import head_rig
 
 
 @pytest.fixture

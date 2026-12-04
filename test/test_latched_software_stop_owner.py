@@ -17,7 +17,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.robot_command_res
 from fault_detector_spot.application.behaviour_tree.behaviours.reset_software_stop import ResetSoftwareStop
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.inspection.model.sensor_models import BARE_HAND_MOTION_ID
-from test_command_owner_reconciliation import consumer, read_status, stop_publisher, stop_request, wire
+from workflows.test_command_owner_reconciliation import consumer, read_status, stop_publisher, stop_request, wire
 from test_command_request_correlation import semantic_request
 from test_execution_stop_evidence import resource_harness
 

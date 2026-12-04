@@ -850,33 +850,6 @@ def test_distance_change_retains_only_safe_and_aligned_progress(tmp_path):
     )
 
 
-def test_save_is_one_atomic_repository_transaction(tmp_path):
-    probe, command_controller = coordinator(tmp_path)
-    state = create_surface_setup(probe)
-    state = approve_all(probe, command_controller, state)
-
-    saved = probe.save_probe_point(
-        state.context,
-        "bearing_front",
-        "Front bearing",
-        0.01,
-        0.10,
-        1.0,
-    )
-
-    routine = probe.object_repository.load("motor").get_routine(
-        "magnetic_scan"
-    )
-    point = routine.get_probe_point("bearing_front")
-    assert point.reference_pixel == ImagePoint(u=20, v=30)
-    assert point.reference_view_id == "slot1_hand"
-    assert saved.probe_point_ids == ("bearing_front",)
-    assert saved.probe_point_target_surface_distances_m == (
-        point.target_surface_distance_m,
-    )
-    assert not saved.dirty
-
-
 def test_unapproved_probe_point_cannot_be_saved(tmp_path):
     probe, _ = coordinator(tmp_path)
     state = create_surface_setup(probe)

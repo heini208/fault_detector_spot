@@ -13,7 +13,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.robot_command_res
     RobotCommandResources, _StopAwareActionClient,
 )
 from fault_detector_spot.shared.persistence.shutdown_state import StopUnconfirmedStore
-from test_command_owner_reconciliation import consumer, stop_request, wire
+from workflows.test_command_owner_reconciliation import consumer, stop_request, wire
 
 
 def ticking_tree(tick):

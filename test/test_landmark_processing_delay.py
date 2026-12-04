@@ -7,13 +7,13 @@ from fault_detector_msgs.msg import TagElementArray
 from rclpy.time import Time
 
 from test_landmark_save_quality import localization, rig as save_rig, tag  # noqa: F401
-from test_landmark_recovery import (
+from workflows.test_landmark_recovery import (
     localization as recovery_localization,
     registration,
     rig as recovery_rig,  # noqa: F401
     tag as recovery_tag,
 )
-from test_navigation_setup_coordinator import coordinator
+from workflows.test_navigation_setup_coordinator import coordinator
 from fault_detector_spot.navigation.behaviours.landmark_relocalizer import LandmarkRecoveryConfig
 from fault_detector_spot.navigation.ros.landmark_feedback import LandmarkFeedbackEvent
 

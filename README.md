@@ -214,7 +214,14 @@ dependencies and is not sufficient evidence for that claim.
 
 The [workflow verification guide](documentation/testing.md) maps the complete
 system to the thesis's 71 use cases, with automated test entry points, manual
-evidence and criteria for consolidating redundant tests.
+evidence and criteria for consolidating redundant tests. Start with the
+selected scenarios in [`test/workflows/`](test/workflows/):
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
+```
+
+The full offline suite below also includes supporting edge cases and regressions.
 
 `test/conftest.py` assigns a temporary `ROS_HOME` before collection and a fresh
 runtime directory for each test, including its subprocesses. Tests use the

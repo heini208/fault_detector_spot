@@ -26,7 +26,7 @@ from test_arm_motion_parameters import FakeNode
 from test_moveit_sensor_launch import launch_parameters, expand_configuration
 from qt_test_support import app
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_both_tabs_preserve_other_saved_values_and_roundtrip_units(app):
@@ -191,7 +191,7 @@ def test_sensor_observation_toggle_tracks_reset_reload_and_keeps_custom_position
 
 
 def test_precision_execution_honours_zero_correction_setting(monkeypatch):
-    from test_arm_precision_execution import precision_rig, finish_motion, stable_feedback
+    from workflows.test_arm_precision_execution import precision_rig, finish_motion, stable_feedback
     from fault_detector_spot.manipulation.arm_movement_result import ArmMovementOutcome
     BasicSettingsRepository().save({'arm.correction.maximum_attempts': 0})
     value = precision_rig(monkeypatch)

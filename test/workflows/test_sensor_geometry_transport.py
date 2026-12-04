@@ -145,6 +145,10 @@ def test_upload_then_atomic_save_and_metadata_reload(transport, mount):
     assert stored.channels[0].channel_id == "spot_geometry"
     assert repository.read_collision_mesh(stored.head_geometry) == mount["collision_mesh"]
     view = transport.client._definition_view(transport.api._definition_message(stored))
+    assert view.sensor_id == mount["sensor_id"]
+    assert view.display_name == mount["display_name"]
+    assert view.position == mount["translation_m"]
+    assert view.rotation_degrees == pytest.approx((11.25, -7.1, 45.7))
     assert view.head_geometry == mount["head_geometry"]
     assert progress[-1] == (len(mount["collision_mesh"]),) * 2
     uploads = [request for name, request in node.sent if name.endswith("upload_sensor_mesh")]

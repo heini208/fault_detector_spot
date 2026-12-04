@@ -2,7 +2,7 @@
 
 from fault_detector_msgs.msg import ProbeSetupMotionIntent
 from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage
-from test_probe_surface_navigation import application, wizard
+from workflows.test_probe_surface_navigation import application, wizard
 
 
 def test_alignment_back_away_submits_sensor_step_and_restores_selected_frame(wizard):

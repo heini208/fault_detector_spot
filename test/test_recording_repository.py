@@ -5,14 +5,16 @@ from pathlib import Path
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.commanding.semantic_command import (
-    CommandQuaternion, CommandVector3, SemanticCommand, SemanticTag, StampedPose,
+    CommandQuaternion, CommandVector3, InspectionSelection, SemanticCommand, SemanticTag, StampedPose,
 )
 from fault_detector_spot.application.recording.recording_repository import (
     RecordingRepository,
 )
 from fault_detector_spot.shared.persistence import file_storage
 from fault_detector_spot.application.recording.recorded_step import RecordedStep
-from fault_detector_spot.application.recording.semantic_command_codec import deserialize_recording
+from fault_detector_spot.application.recording.semantic_command_codec import (
+    deserialize_recorded_command, deserialize_recording, serialize_recorded_command,
+)
 
 import pytest
 
@@ -163,3 +165,71 @@ def test_recording_tag_ids_reject_coercion(tag_id):
     document['commands'][0]['tag']['id'] = tag_id
     with pytest.raises(ValueError, match='command 1:.*tag'):
         deserialize_recording(document)
+
+
+def test_recording_round_trip_preserves_full_semantic_command():
+    pose = StampedPose(
+        frame_id="odom",
+        stamp_sec=7,
+        stamp_nanosec=11,
+        position=CommandVector3(x=0.1, y=-0.2, z=0.3),
+        orientation=CommandQuaternion(x=0.0, y=0.0, z=0.4, w=0.9),
+    )
+    command = SemanticCommand(
+        command_id=CommandID.MOVE_ARM_TO_TAG,
+        tag=SemanticTag(id=4, pose=pose),
+        offset=pose,
+        orientation_mode="relative_to_tag",
+        wait_time=1.25,
+        target_surface_distance_m=0.12,
+        surface_tolerance_m=0.008,
+        aligned_preapproach_distance_m=0.23,
+        map_name="factory",
+        waypoint_name="motor_a",
+        inspection=InspectionSelection(
+            object_id="motor_a",
+            routine_id="magnetic_scan",
+            probe_point_id="bearing_1",
+        ),
+    )
+
+    data = serialize_recorded_command(command)
+    restored = deserialize_recorded_command(data)
+
+    assert data["command_id"] == CommandID.MOVE_ARM_TO_TAG.value
+    assert data["tag"]["id"] == 4
+    assert "request_id" not in data
+    assert restored == command
+
+
+def test_runtime_sensor_binding_is_not_persisted():
+    command = SemanticCommand(
+        command_id=CommandID.ORIENT_TO_SURFACE,
+        motion_sensor_id="bmm150_01",
+    )
+
+    data = serialize_recorded_command(command)
+    restored = deserialize_recorded_command(data)
+
+    assert "motion_sensor_id" not in data
+    assert restored.motion_sensor_id == ""
+
+
+def test_missing_persistent_command_field_is_rejected():
+    data = serialize_recorded_command(
+        SemanticCommand(command_id=CommandID.MOVE_CLOSE_TO_SURFACE)
+    )
+    del data["target_surface_distance_m"]
+
+    with pytest.raises(
+        ValueError,
+        match="missing field.*target_surface_distance_m",
+    ):
+        deserialize_recorded_command(data)
+
+
+def test_topic_based_recording_document_is_rejected():
+    with pytest.raises(ValueError, match="must be an object"):
+        deserialize_recording([
+            {"topic": "basic", "timestamp": 9.2, "data": {}}
+        ])

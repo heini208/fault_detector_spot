@@ -12,7 +12,7 @@ from fault_detector_spot.application.controllers.command_controller import (
     CommandController, CommandControllerState, CommandExecutionUnresolved,
 )
 from fault_detector_spot.application.ros.command_transport import RosCommandTransport
-from test_command_ros_transport import FakeNode, make_request
+from workflows.test_command_ros_transport import FakeNode, make_request
 
 
 def rig():

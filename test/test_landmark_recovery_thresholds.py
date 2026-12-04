@@ -6,7 +6,7 @@ import pytest
 from rclpy.time import Time
 
 from fault_detector_spot.navigation.behaviours.landmark_relocalizer import LandmarkRecoveryConfig
-from test_landmark_recovery import localization, registration, rig, tag  # noqa: F401
+from workflows.test_landmark_recovery import localization, registration, rig, tag  # noqa: F401
 
 
 def lidar_result(stamp, outcome="failed"):

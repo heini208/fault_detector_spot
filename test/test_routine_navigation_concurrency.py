@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from test_routine_navigation_setup import navigation_setup
+from workflows.test_routine_navigation_setup import navigation_setup
 
 
 def test_concurrent_map_change_cannot_commit_old_maps_waypoint(
