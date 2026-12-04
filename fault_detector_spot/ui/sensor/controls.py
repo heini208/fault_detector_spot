@@ -117,25 +117,6 @@ class SensorControls(QWidget):
         scroll.setWidget(content)
         page_layout.addWidget(scroll)
 
-    def _build_header(self) -> QWidget:
-        header = QWidget()
-        layout = QVBoxLayout(header)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-
-        title = QLabel("Sensor Mounts")
-        title.setStyleSheet("font-size: 18px; font-weight: bold;")
-
-        subtitle = QLabel(
-            "Registered hand-mounted sensor transforms and the currently "
-            "confirmed physical attachment."
-        )
-        subtitle.setWordWrap(True)
-
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
-        return header
-
     def _build_attachment_group(self) -> QGroupBox:
         group = QGroupBox("Current attachment")
         layout = QGridLayout(group)
