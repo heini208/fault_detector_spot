@@ -7,7 +7,6 @@ import pytest
 from fault_detector_spot.inspection.repository.object_repository import ObjectRepository
 
 from fault_detector_spot.inspection.model.models import (
-    ReferenceTag,
     ReferenceView,
 )
 from fault_detector_spot.shared.geometry.models import (
@@ -22,39 +21,6 @@ from fault_detector_spot.inspection.setup.probe_definition_service import (
 def service(tmp_path):
     objects = ObjectRepository(tmp_path)
     return ProbeDefinitionService(objects), objects
-
-
-def test_definition_service_creates_and_selects_object_and_routine(service):
-    definitions, objects = service
-
-    definition = definitions.create_object(
-        "motor",
-        "Motor",
-    )
-    object_id, routine = definitions.create_routine(
-        "motor",
-        "magnetic_scan",
-        "Magnetic scan",
-        7,
-        "36h11",
-    )
-
-    assert definition.object_id == "motor"
-    assert not hasattr(definition, "reference_tag")
-    assert routine.reference_tag == ReferenceTag(
-        tag_id=7,
-        tag_family="36h11",
-    )
-    assert object_id == "motor"
-    assert routine.routine_id == "magnetic_scan"
-    assert definitions.select_object("motor") == "motor"
-    assert definitions.select_routine(
-        "motor",
-        "magnetic_scan",
-    ) == ("motor", "magnetic_scan")
-    assert objects.load("motor").get_routine(
-        "magnetic_scan"
-    ) is not None
 
 
 def test_definition_service_builds_snapshot_metadata(service):

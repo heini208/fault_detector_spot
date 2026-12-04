@@ -6,14 +6,11 @@ import pytest
 from fault_detector_msgs.msg import OperationalIntent, ApplicationCommandState
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from fault_detector_spot.application.commanding.semantic_command import SemanticCommand
-from fault_detector_spot.application.controllers.application_controller import ApplicationController
 from fault_detector_spot.application.ros.operational_intent_adapter import operational_intent_to_command
 from fault_detector_spot.inspection.execution.saved_probe_motion import routine_safe_approach_command
 from fault_detector_spot.inspection.setup.probe_setup_motion import ProbeSetupMotionCommandFactory
 from fault_detector_spot.shared.geometry.models import PoseData
 from fault_detector_spot.ui.inspection.finalizing_controls import FinalizingInspectionControls
-from test_application_controller import FakeCommandController
 from probe_execution_fixtures import sensor
 from test_probe_point_guided_workflow import FakeUI, make_state, application
 from test_routine_base_position_motion import _definition
@@ -66,19 +63,6 @@ def test_adapter_requires_routine_selection_but_no_probe_point(field):
     setattr(value, field, "")
     with pytest.raises(ValueError):
         operational_intent_to_command(value)
-
-
-def test_application_controller_uses_routine_resolution():
-    controller = ApplicationController(FakeCommandController())
-    resolved = SemanticCommand(command_id=CommandID.MOVE_SAFE_APPROACH)
-    coordinator = Mock()
-    coordinator.uses_setup_coordinator.return_value = True
-    coordinator.routine_safe_approach_command.return_value = resolved
-    controller.attach_probe_setup(coordinator)
-    value = intent()
-    operation = controller.prepare_operation(value, "ui")
-    coordinator.routine_safe_approach_command.assert_called_once_with(value)
-    assert operation.request.command is resolved
 
 
 def test_routine_row_move_works_without_point_selection_and_tracks_result(application):

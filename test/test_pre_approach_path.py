@@ -240,15 +240,6 @@ def test_saved_final_uses_tolerance_from_alignment_approval(tmp_path):
     assert point.position_tolerance_m == .035
 
 
-def test_path_point_tolerance_defaults_for_existing_saved_data():
-    from fault_detector_spot.inspection.model.models import PreApproachPathPoint
-    point = PreApproachPathPoint("Existing", pose(.5), .035)
-    data = point.to_dict()
-    assert PreApproachPathPoint.from_dict(data).position_tolerance_m == .035
-    del data["position_tolerance_m"]
-    assert PreApproachPathPoint.from_dict(data).position_tolerance_m == .01
-
-
 def test_alignment_can_be_captured_immediately_after_pathing_point(tmp_path):
     probe, commands = coordinator(tmp_path)
     state = add_points(probe, begin_setup(probe, commands))

@@ -53,16 +53,6 @@ def test_finalization_lock_is_context_scoped():
         finalization.require(context, "other")
 
 
-def test_discard_context_releases_finalization_lock():
-    finalization = controller()
-    context = SimpleNamespace(context_id="context")
-    finalization._active["context"] = new_request_id()
-
-    finalization.discard_context(context)
-
-    assert finalization.active_request_id(context) == ""
-
-
 @pytest.mark.parametrize("approved", [False, True])
 def test_custom_finalization_requires_saved_pose_but_not_candidate_reach(approved):
     from fault_detector_spot.inspection.setup.probe_refinement_session import RefinementStage

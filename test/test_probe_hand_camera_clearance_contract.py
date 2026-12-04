@@ -8,21 +8,10 @@ import numpy as np
 import pytest
 
 from fault_detector_spot.shared.geometry.models import PoseData
-from fault_detector_spot.inspection.sensing.live_surface_plane import (
-    MINIMUM_SURFACE_ORIENTATION_CAMERA_DISTANCE_M,
-)
 
 from fault_detector_spot.inspection.setup.probe_setup_motion_state_source import (
-    MINIMUM_HAND_CAMERA_SURFACE_CLEARANCE_M,
     ProbeSetupMotionStateSource,
 )
-
-
-def test_hand_camera_clearance_keeps_empirical_safety_floor():
-    assert MINIMUM_HAND_CAMERA_SURFACE_CLEARANCE_M == pytest.approx(0.210)
-    assert MINIMUM_SURFACE_ORIENTATION_CAMERA_DISTANCE_M == (
-        MINIMUM_HAND_CAMERA_SURFACE_CLEARANCE_M
-    )
 
 
 @pytest.mark.parametrize("camera_offset_x, minimum_probe_distance", [

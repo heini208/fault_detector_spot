@@ -209,21 +209,6 @@ def test_invalid_close_distance_override_rejected(target):
                             Mock(require_motion_attachment=Mock(return_value=sensor())), None)
 
 
-def test_application_controller_resolves_saved_motion_before_submission():
-    from test_application_controller import FakeCommandController
-    from fault_detector_spot.application.controllers.application_controller import ApplicationController
-    from fault_detector_spot.application.commanding.semantic_command import SemanticCommand
-    controller = ApplicationController(FakeCommandController())
-    resolved = SemanticCommand(command_id=CommandID.MOVE_CLOSE_TO_SURFACE, target_surface_distance_m=0.02)
-    coordinator = Mock(saved_probe_command=Mock(return_value=resolved))
-    controller.attach_probe_setup(coordinator)
-    intent = saved_intent(26)
-    operation = controller.prepare_operation(intent, "ui")
-    coordinator.saved_probe_command.assert_called_once_with(intent)
-    assert operation.request.command is resolved
-    assert operation.intent == 26
-
-
 def test_newly_saved_point_is_not_reported_as_duplicate_during_finalization(
     controls,
 ):

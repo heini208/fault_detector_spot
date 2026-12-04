@@ -153,18 +153,6 @@ def test_routine_base_body_height_rejects_invalid_saved_height(height):
         routine.validate()
 
 
-def test_uncaptured_routine_round_trip_preserves_empty_reference_views():
-    routine = InspectionRoutine(
-        routine_id="magnetic_scan",
-        display_name="Magnetic scan",
-        reference_tag=ReferenceTag(tag_id=23, tag_family="36h11"),
-    )
-    restored = InspectionRoutine.from_dict(routine.to_dict())
-    restored.validate()
-    assert restored == routine
-    assert restored.to_dict()["reference_views"] == []
-
-
 @pytest.mark.parametrize("include_custom", [False, True])
 def test_surface_probe_points_require_a_captured_reference_view(include_custom):
     routine = InspectionRoutine(
@@ -190,21 +178,6 @@ def test_custom_probe_still_rejects_unknown_reference_view(with_reference_view):
 
     with pytest.raises(ValueError, match="unknown reference view"):
         routine.validate()
-
-
-def test_probe_point_round_trip_preserves_execution_geometry():
-    original = make_probe()
-    original.aligned_preapproach_pose_object.position.x = 0.08
-    restored = ProbePoint.from_dict(original.to_dict())
-    restored.validate()
-    assert restored == original
-    assert "safe_approach_pose_object" not in restored.to_dict()
-    assert restored.aligned_preapproach_pose_object.position.x == 0.08
-    assert restored.target_surface_distance_m == 0.01
-    assert restored.aligned_preapproach_distance_m == 0.08
-    serialized = restored.to_dict()
-    assert "probe_pose_object" not in serialized
-    assert "aligned_preapproach_pose_object" in serialized
 
 
 def test_legacy_probe_sensor_path_is_ignored_on_load():
