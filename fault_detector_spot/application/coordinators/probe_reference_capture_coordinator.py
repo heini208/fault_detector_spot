@@ -435,11 +435,6 @@ class ProbeReferenceCaptureCoordinator:
         if listener is not None:
             listener(phase, attempt, snapshot)
 
-    @staticmethod
-    def _cancel_collections(synchronizers):
-        for synchronizer in synchronizers.values():
-            synchronizer.cancel_collection()
-
     def _release_synchronizers(self, synchronizers):
         # A Humble executor can already have queued a subscription take.
         # Retain handles until executor shutdown; only release buffered data.
