@@ -234,9 +234,6 @@ def test_candidate_motion_restores_editing_after_terminal_verification(
     assert controls.approach_step_status_label.text() == "Approved"
     assert controls.alignment_step_status_label.text() == "Approved"
     assert controls.probe_step_status_label.text() == "Ready for refinement"
-    assert controls.save_approach_status_label.text() == "Approved"
-    assert controls.save_alignment_status_label.text() == "Approved"
-    assert controls.save_probe_status_label.text() == "Not approved"
     assert dialog.next_button.isEnabled()
     dialog.next_button.click()
     assert dialog.workflow_stack.currentIndex() == dialog.PROBE_PAGE

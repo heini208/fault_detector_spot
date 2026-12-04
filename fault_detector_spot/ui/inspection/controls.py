@@ -53,8 +53,6 @@ from fault_detector_spot.inspection.setup.reference_view_approach_direction impo
     APPROACH_MODE_AUTOMATIC,
     APPROACH_MODE_SURFACE_FIT,
     APPROACH_MODE_TAG_X,
-    APPROACH_SOURCE_SURFACE_FIT,
-    APPROACH_SOURCE_TAG_X_SELECTED,
 )
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     quaternion_to_rpy,
@@ -371,12 +369,6 @@ class InspectionControls(UIControlHelper):
             "Tag +X (calibrated mount only)",
             APPROACH_MODE_TAG_X,
         )
-        self.reference_approach_source_value_label = (
-            self._fixed_readout_label("—", 155)
-        )
-        self.reference_approach_status_label = (
-            self._fixed_readout_label("No point", 155)
-        )
 
         self.reference_target_distance_field = QLineEdit("0.03")
         self.reference_target_distance_field.setFixedWidth(90)
@@ -392,40 +384,7 @@ class InspectionControls(UIControlHelper):
                 self.reference_preapproach_distance_field
             )
         )
-        self.reference_target_status_label = self._fixed_readout_label(
-            "No point", 155
-        )
-        self.reference_target_x_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_target_y_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_target_z_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_target_roll_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_target_pitch_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_target_yaw_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_preapproach_x_value_label = (
-            self._fixed_readout_label("—", 80)
-        )
-        self.reference_preapproach_y_value_label = (
-            self._fixed_readout_label("—", 80)
-        )
-        self.reference_preapproach_z_value_label = (
-            self._fixed_readout_label("—", 80)
-        )
 
-        self.reference_setup_status_label = self._fixed_readout_label(
-            "No point", 210
-        )
         self.move_calculated_approach_button = QPushButton(
             "Move to Candidate"
         )
@@ -455,19 +414,10 @@ class InspectionControls(UIControlHelper):
         self.orient_to_surface_button.setEnabled(False)
         self.orient_to_tag_button = QPushButton("Orient to Tag")
         self.orient_to_tag_button.setEnabled(False)
-        self.move_probe_pose_button = QPushButton(
-            "Direct Probe Movement Disabled"
-        )
-        self.move_probe_pose_button.setEnabled(False)
-        self.use_current_probe_button = QPushButton("Approve Probe Pose")
-        self.use_current_probe_button.setEnabled(False)
 
         self.approach_step_status_label = QLabel("Waiting for target")
         self.alignment_step_status_label = QLabel("Waiting for target")
         self.probe_step_status_label = QLabel("Waiting for alignment")
-        self.save_approach_status_label = QLabel("Not approved")
-        self.save_alignment_status_label = QLabel("Not approved")
-        self.save_probe_status_label = QLabel("Not approved")
 
         self.refine_translation_step_field = QLineEdit("0.01")
         self.refine_translation_step_field.setFixedWidth(70)
@@ -1071,9 +1021,6 @@ class InspectionControls(UIControlHelper):
             self.approach_step_status_label.setText("Waiting for target")
             self.alignment_step_status_label.setText("Waiting for target")
             self.probe_step_status_label.setText("Waiting for alignment")
-            self.save_approach_status_label.setText("Not approved")
-            self.save_alignment_status_label.setText("Not approved")
-            self.save_probe_status_label.setText("Not approved")
             self.surface_distance_test_status_label.setText(
                 "Waiting for aligned pre-approach approval"
             )
@@ -1098,17 +1045,6 @@ class InspectionControls(UIControlHelper):
         self.approach_step_status_label.setText(approach_status)
         self.alignment_step_status_label.setText(alignment_status)
         self.probe_step_status_label.setText(probe_status)
-        self.save_approach_status_label.setText(
-            "Approved" if setup.safe_approach_approved else "Not approved"
-        )
-        self.save_alignment_status_label.setText(
-            "Approved"
-            if setup.surface_alignment_approved
-            else "Not approved"
-        )
-        self.save_probe_status_label.setText(
-            "Approved" if setup.probe_pose_approved else "Not approved"
-        )
         if not setup.surface_alignment_approved:
             self.surface_distance_test_status_label.setText(
                 "Waiting for aligned pre-approach approval"
@@ -1172,17 +1108,6 @@ class InspectionControls(UIControlHelper):
             "yaw_right": "Yaw Right",
         }
         return labels[action]
-
-    @staticmethod
-    def _format_readout_value(value, decimals):
-        rounding_threshold = 0.5 * 10 ** (-decimals)
-        if abs(value) < rounding_threshold:
-            value = 0.0
-        return f"{value:.{decimals}f}"
-
-    @staticmethod
-    def _normalize_degrees(value):
-        return (value + 180.0) % 360.0 - 180.0
 
     def _handle_reference_slot_point_changed(self, slot_index, u, v):
         view_id = self._reference_slot_view_ids[slot_index]
@@ -1271,8 +1196,7 @@ class InspectionControls(UIControlHelper):
             intent = self._geometry_intent(
                 ProbeSetupIntent.OPERATION_UPDATE_GEOMETRY
             )
-        except ValueError as exception:
-            self._set_target_status("Unavailable", str(exception))
+        except ValueError:
             return False
         return self._submit_probe_setup(intent)
 
@@ -1297,7 +1221,7 @@ class InspectionControls(UIControlHelper):
     def _handle_reference_image_point_cleared(self):
         self.reference_pixel_value_label.setText("—")
         self.clear_reference_pixel_button.setEnabled(False)
-        self._clear_selected_approach_direction()
+        self._clear_selected_surface_target()
 
     def _handle_approach_mode_changed(self, _index=None):
         if self._probe_setup_state is None:
@@ -1382,23 +1306,8 @@ class InspectionControls(UIControlHelper):
         self._refresh_refinement_dialog()
         return True
 
-    def _clear_selected_approach_direction(self):
-        self._clear_selected_surface_target()
-        self.reference_approach_source_value_label.setText("—")
-        self.reference_approach_source_value_label.setToolTip("")
-        self._set_approach_status("No point")
-
     def _clear_selected_surface_target(self):
         self._probe_setup = None
-        self.reference_target_x_value_label.setText("—")
-        self.reference_target_y_value_label.setText("—")
-        self.reference_target_z_value_label.setText("—")
-        self.reference_target_roll_value_label.setText("—")
-        self.reference_target_pitch_value_label.setText("—")
-        self.reference_target_yaw_value_label.setText("—")
-        self.reference_preapproach_x_value_label.setText("—")
-        self.reference_preapproach_y_value_label.setText("—")
-        self.reference_preapproach_z_value_label.setText("—")
         self.live_surface_distance_value_label.setText("—")
         self.surface_distance_delta_value_label.setText("—")
         self.surface_distance_test_status_label.setText(
@@ -1406,94 +1315,16 @@ class InspectionControls(UIControlHelper):
         )
         self._set_probe_setup_buttons_enabled(False)
         self._update_probe_setup_status_widgets()
-        self._set_setup_status("No point")
-        self._set_target_status("No point")
 
-    def _set_setup_status(self, status, detail=""):
-        self.reference_setup_status_label.setText(status)
-        self.reference_setup_status_label.setToolTip(detail)
-
-    def _set_target_status(self, status, detail=""):
-        self.reference_target_status_label.setText(status)
-        self.reference_target_status_label.setToolTip(detail)
-
-    def _set_approach_status(self, status, detail=""):
-        self.reference_approach_status_label.setText(status)
-        self.reference_approach_status_label.setToolTip(detail)
-
-    def _display_probe_setup(self, status):
+    def _display_probe_setup(self):
         if self._probe_setup is None:
             self._clear_selected_surface_target()
             return
         if self._probe_setup.fully_custom:
-            self._set_setup_status(status, "Fully custom object-relative probe point")
             self._set_probe_setup_buttons_enabled(True)
             return
-        target = self._probe_setup.probe_pose_object
-        aligned = self._probe_setup.aligned_preapproach_pose_object
-        self.reference_target_x_value_label.setText(
-            self._format_readout_value(target.position.x, 3)
-        )
-        self.reference_target_y_value_label.setText(
-            self._format_readout_value(target.position.y, 3)
-        )
-        self.reference_target_z_value_label.setText(
-            self._format_readout_value(target.position.z, 3)
-        )
-        roll, pitch, yaw = quaternion_to_rpy(target.orientation)
-        self.reference_target_roll_value_label.setText(
-            self._format_readout_value(math.degrees(roll), 1)
-        )
-        self.reference_target_pitch_value_label.setText(
-            self._format_readout_value(math.degrees(pitch), 1)
-        )
-        self.reference_target_yaw_value_label.setText(
-            self._format_readout_value(
-                self._normalize_degrees(math.degrees(yaw)),
-                1,
-            )
-        )
-        self.reference_preapproach_x_value_label.setText(
-            self._format_readout_value(aligned.position.x, 3)
-        )
-        self.reference_preapproach_y_value_label.setText(
-            self._format_readout_value(aligned.position.y, 3)
-        )
-        self.reference_preapproach_z_value_label.setText(
-            self._format_readout_value(aligned.position.z, 3)
-        )
-        detail = (
-            "Object-frame probe quaternion: "
-            f"x={target.orientation.x:.5f}, "
-            f"y={target.orientation.y:.5f}, "
-            f"z={target.orientation.z:.5f}, "
-            f"w={target.orientation.w:.5f}. "
-            "The probe local +X axis points toward the surface. "
-            "The application resolves the commanded hand pose from the "
-            "confirmed active sensor attachment."
-        )
-        for label in (
-            self.reference_target_roll_value_label,
-            self.reference_target_pitch_value_label,
-            self.reference_target_yaw_value_label,
-        ):
-            label.setToolTip(detail)
-        self._set_target_status("Ready", detail)
-        self._set_setup_status(status, self._probe_setup_detail())
         self._set_probe_setup_buttons_enabled(True)
         self._update_probe_setup_status_widgets()
-
-    def _probe_setup_detail(self):
-        setup = self._probe_setup
-        if setup is None:
-            return "No transient probe setup is available."
-        return (
-            f"Approach approved={setup.safe_approach_approved}; "
-            "aligned pre-approach approved="
-            f"{setup.surface_alignment_approved}; "
-            f"probe approved={setup.probe_pose_approved}. "
-            "Probe-point geometry is persisted when Save Probe Point is pressed."
-        )
 
     def resume_refinement_dialog(self):
         presentation = self._refinement_presentation
@@ -1978,11 +1809,6 @@ class InspectionControls(UIControlHelper):
             self._show_setup_error("Refine Probe Pose", exception)
             return False
 
-        self._set_setup_status(
-            "Refinement sent",
-            "The achieved sensor-tip pose will update the draft after "
-            "movement and settling succeed.",
-        )
         self._refresh_refinement_dialog()
         return True
 
@@ -2133,7 +1959,6 @@ class InspectionControls(UIControlHelper):
         self.ui.handle_emergency_stop()
 
     def _show_setup_error(self, title, exception):
-        self._set_setup_status("Unavailable", str(exception))
         self.show_warning(title, str(exception))
 
     def _set_status_text(self, text):
@@ -2216,12 +2041,7 @@ class InspectionControls(UIControlHelper):
             self._request_reference_previews(state)
         elif previous_views != tuple(self._reference_slot_view_ids):
             self._restore_authoritative_selection()
-        if state.state == ProbeSetupState.STATE_FAILED:
-            self._set_setup_status(
-                "Unavailable",
-                state.detail,
-            )
-        else:
+        if state.state != ProbeSetupState.STATE_FAILED:
             self._set_status_text(state.detail)
         return True
 
@@ -2297,7 +2117,7 @@ class InspectionControls(UIControlHelper):
         self._synchronize_refinement_presentation(view.refinement)
 
         if not state.has_reference_pixel:
-            self._clear_selected_approach_direction()
+            self._clear_selected_surface_target()
             return
         self.reference_pixel_value_label.setText(
             f"u={state.reference_pixel_u}, "
@@ -2306,34 +2126,14 @@ class InspectionControls(UIControlHelper):
         self.clear_reference_pixel_button.setEnabled(True)
 
         if view.projected_point is None:
-            self._clear_selected_approach_direction()
+            self._clear_selected_surface_target()
             return
-
-        if view.approach_direction is None:
-            self._set_approach_status(
-                "Unavailable",
-                state.validation_error or state.detail,
-            )
-        else:
-            source_text = {
-                APPROACH_SOURCE_SURFACE_FIT: "Surface fit",
-                APPROACH_SOURCE_TAG_X_SELECTED: (
-                    "Calibrated tag +X"
-                ),
-            }.get(
-                view.approach_direction.source,
-                "Unknown",
-            )
-            self.reference_approach_source_value_label.setText(
-                source_text
-            )
-            self._set_approach_status("Ready")
 
         if view.setup is None:
             self._clear_selected_surface_target()
             return
         if state.fully_custom:
-            self._display_probe_setup("Authoritative")
+            self._display_probe_setup()
             return
         self.reference_target_distance_field.setText(
             f"{state.target_surface_distance_m:.3f}"
@@ -2341,7 +2141,7 @@ class InspectionControls(UIControlHelper):
         self.reference_preapproach_distance_field.setText(
             f"{state.aligned_preapproach_distance_m:.3f}"
         )
-        self._display_probe_setup("Authoritative")
+        self._display_probe_setup()
 
     def _synchronize_refinement_presentation(self, presentation):
         previous = self._refinement_presentation
