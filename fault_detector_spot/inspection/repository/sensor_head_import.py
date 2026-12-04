@@ -131,15 +131,6 @@ def _read_pose(manifest: dict, name: str) -> PoseData:
     return pose
 
 
-def load_sensor_head_transform(path: Union[str, Path]) -> PoseData:
-    """Read only the validated transform in metres and quaternion XYZW order.
-
-    File access failures raise OSError; invalid archive contents raise ValueError.
-    """
-    with _open_sensor_head(path) as (_, manifest):
-        return _read_pose(manifest, "hand_to_probe")
-
-
 def _read_collision_mesh(archive: zipfile.ZipFile, manifest: dict) -> bytes:
     asset = manifest.get("collision_mesh")
     if not isinstance(asset, dict):
@@ -183,14 +174,3 @@ def load_sensor_head(path: Union[str, Path]) -> SensorHeadImport:
         geometry.validate()
         mesh = _read_collision_mesh(archive, manifest)
         return SensorHeadImport(tip, geometry, mesh)
-
-
-def has_sensor_head_collision_geometry(path: Union[str, Path]) -> bool:
-    """Check for a valid placed mesh without importing or saving any files."""
-    try:
-        with _open_sensor_head(path) as (archive, manifest):
-            _read_pose(manifest, "hand_to_geometry")
-            _read_collision_mesh(archive, manifest)
-        return True
-    except (OSError, ValueError, TypeError):
-        return False

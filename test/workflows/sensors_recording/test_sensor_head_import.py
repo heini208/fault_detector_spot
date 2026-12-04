@@ -1,4 +1,4 @@
-"""Archive boundary tests for importing a sensor-tip transform."""
+"""Archive boundary tests for importing complete sensor-head geometry."""
 
 import hashlib
 import json
@@ -11,9 +11,7 @@ import pytest
 
 from fault_detector_spot.inspection.repository import sensor_head_import
 from fault_detector_spot.inspection.repository.sensor_head_import import (
-    has_sensor_head_collision_geometry,
     load_sensor_head,
-    load_sensor_head_transform,
 )
 from fault_detector_spot.inspection.model.sensor_geometry import (
     MOUNTING_TEMPLATE_ID,
@@ -50,29 +48,6 @@ def write_archive(tmp_path, manifest, extra_entries=()):
     return path
 
 
-def test_import_preserves_metres_and_xyzw_without_reading_geometry(
-    tmp_path, manifest
-):
-    manifest["hand_to_geometry"] = {
-        "translation": [1, 2, 3], "quaternion": [0, 0, 0, 1]
-    }
-    path = write_archive(
-        tmp_path, manifest, [("collision.stl", b"not a mesh")]
-    )
-
-    pose = load_sensor_head_transform(path)
-
-    assert list(pose.position.to_dict().values()) == (
-        manifest["hand_to_probe"]["translation"]
-    )
-    assert list(pose.orientation.to_dict().values()) == (
-        manifest["hand_to_probe"]["quaternion"]
-    )
-    assert sorted(item.name for item in tmp_path.iterdir()) == [
-        "head.sensorhead"
-    ]
-
-
 @pytest.mark.parametrize(
     "field,value",
     [
@@ -84,11 +59,13 @@ def test_import_preserves_metres_and_xyzw_without_reading_geometry(
         ("hand_to_probe", None),
     ],
 )
-def test_rejects_incompatible_manifest(tmp_path, manifest, field, value):
+def test_rejects_incompatible_manifest(tmp_path, manifest, collision_mesh, field, value):
+    add_collision_description(manifest, collision_mesh)
     manifest[field] = value
+    path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
     with pytest.raises(ValueError):
-        load_sensor_head_transform(write_archive(tmp_path, manifest))
+        load_sensor_head(path)
 
 
 @pytest.mark.parametrize(
@@ -106,11 +83,13 @@ def test_rejects_incompatible_manifest(tmp_path, manifest, field, value):
         ("quaternion", [1e308, 0, 0, 1]),
     ],
 )
-def test_rejects_invalid_transform(tmp_path, manifest, field, value):
+def test_rejects_invalid_transform(tmp_path, manifest, collision_mesh, field, value):
+    add_collision_description(manifest, collision_mesh)
     manifest["hand_to_probe"][field] = value
+    path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
     with pytest.raises(ValueError):
-        load_sensor_head_transform(write_archive(tmp_path, manifest))
+        load_sensor_head(path)
 
 
 @pytest.mark.parametrize("content", [b"{", b"\xff", b"[]"])
@@ -120,7 +99,7 @@ def test_rejects_invalid_manifest_json(tmp_path, content):
         archive.writestr("manifest.json", content)
 
     with pytest.raises(ValueError):
-        load_sensor_head_transform(path)
+        load_sensor_head(path)
 
 
 def test_rejects_missing_root_manifest(tmp_path):
@@ -129,7 +108,7 @@ def test_rejects_missing_root_manifest(tmp_path):
         archive.writestr("folder/manifest.json", "{}")
 
     with pytest.raises(ValueError, match="missing manifest.json"):
-        load_sensor_head_transform(path)
+        load_sensor_head(path)
 
 
 def test_rejects_duplicate_manifest(tmp_path, manifest):
@@ -137,7 +116,7 @@ def test_rejects_duplicate_manifest(tmp_path, manifest):
         path = write_archive(tmp_path, manifest, [("manifest.json", "{}")])
 
     with pytest.raises(ValueError, match="duplicate"):
-        load_sensor_head_transform(path)
+        load_sensor_head(path)
 
 
 def test_rejects_oversized_compressed_manifest(tmp_path):
@@ -148,7 +127,7 @@ def test_rejects_oversized_compressed_manifest(tmp_path):
         )
 
     with pytest.raises(ValueError, match="Manifest exceeds"):
-        load_sensor_head_transform(path)
+        load_sensor_head(path)
 
 
 @pytest.mark.parametrize(
@@ -168,10 +147,7 @@ def test_enforces_archive_limits(
     monkeypatch.setattr(sensor_head_import, limit, value)
 
     with pytest.raises(ValueError, match=message):
-        load_sensor_head_transform(path)
-    with pytest.raises(ValueError, match=message):
         load_sensor_head(path)
-    assert not has_sensor_head_collision_geometry(path)
 
 
 def test_rejects_non_zip_file(tmp_path):
@@ -179,12 +155,12 @@ def test_rejects_non_zip_file(tmp_path):
     path.write_text("not an archive")
 
     with pytest.raises(ValueError, match="Invalid sensor-head archive"):
-        load_sensor_head_transform(path)
+        load_sensor_head(path)
 
 
 def test_file_access_failure_is_preserved(tmp_path):
     with pytest.raises(OSError):
-        load_sensor_head_transform(tmp_path / "missing.sensorhead")
+        load_sensor_head(tmp_path / "missing.sensorhead")
 
 
 @pytest.fixture
@@ -212,7 +188,7 @@ def add_collision_description(manifest, data):
 
 
 @pytest.mark.parametrize("missing", ("description", "member", "placement"))
-def test_missing_collision_data_is_false(tmp_path, manifest, collision_mesh, missing):
+def test_missing_collision_data_is_rejected(tmp_path, manifest, collision_mesh, missing):
     add_collision_description(manifest, collision_mesh)
     entries = [("collision.stl", collision_mesh)]
     if missing == "description":
@@ -223,10 +199,8 @@ def test_missing_collision_data_is_false(tmp_path, manifest, collision_mesh, mis
         entries = []
     path = write_archive(tmp_path, manifest, entries)
 
-    assert not has_sensor_head_collision_geometry(path)
     with pytest.raises(ValueError):
         load_sensor_head(path)
-    assert load_sensor_head_transform(path).position.x == manifest["hand_to_probe"]["translation"][0]
 
 
 @pytest.mark.parametrize("field,value", (
@@ -242,10 +216,8 @@ def test_rejects_invalid_collision_description(
     manifest["collision_mesh"][field] = value
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
-    assert not has_sensor_head_collision_geometry(path)
     with pytest.raises(ValueError):
         load_sensor_head(path)
-    load_sensor_head_transform(path)
 
 
 @pytest.mark.parametrize("damage", (
@@ -270,10 +242,8 @@ def test_rejects_invalid_stl_even_with_matching_checksum(
     add_collision_description(manifest, data)
     path = write_archive(tmp_path, manifest, [("collision.stl", data)])
 
-    assert not has_sensor_head_collision_geometry(path)
     with pytest.raises(ValueError):
         load_sensor_head(path)
-    load_sensor_head_transform(path)
 
 
 @pytest.mark.parametrize("field,value", (
@@ -287,10 +257,8 @@ def test_rejects_invalid_collision_placement(
     manifest["hand_to_geometry"][field] = value
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
-    assert not has_sensor_head_collision_geometry(path)
     with pytest.raises(ValueError):
         load_sensor_head(path)
-    load_sensor_head_transform(path)
 
 
 def test_rejects_collision_symlink(tmp_path, manifest, collision_mesh):
@@ -300,14 +268,8 @@ def test_rejects_collision_symlink(tmp_path, manifest, collision_mesh):
     entry.external_attr = (stat.S_IFLNK | 0o777) << 16
     path = write_archive(tmp_path, manifest, [(entry, collision_mesh)])
 
-    assert not has_sensor_head_collision_geometry(path)
-
-
-def test_collision_status_handles_unreadable_archive(tmp_path):
-    path = tmp_path / "head.sensorhead"
-    assert not has_sensor_head_collision_geometry(path)
-    path.write_bytes(b"Not a ZIP archive")
-    assert not has_sensor_head_collision_geometry(path)
+    with pytest.raises(ValueError, match="ordinary unencrypted files"):
+        load_sensor_head(path)
 
 
 def test_full_import_preserves_pose_mesh_and_unverified_provenance(
@@ -317,11 +279,15 @@ def test_full_import_preserves_pose_mesh_and_unverified_provenance(
     manifest["hand_to_geometry"]["translation"] = [-.112, .042, -.065]
     path = write_archive(tmp_path, manifest, [("collision.stl", collision_mesh)])
 
-    assert has_sensor_head_collision_geometry(path)
     imported = load_sensor_head(path)
 
     assert imported.collision_mesh == collision_mesh
-    assert imported.hand_to_probe == load_sensor_head_transform(path)
+    assert list(imported.hand_to_probe.position.to_dict().values()) == (
+        manifest["hand_to_probe"]["translation"]
+    )
+    assert list(imported.hand_to_probe.orientation.to_dict().values()) == (
+        manifest["hand_to_probe"]["quaternion"]
+    )
     assert imported.head_geometry.hand_to_geometry.position.x == -.112
     assert imported.head_geometry.mounting_template_verified is False
     assert imported.head_geometry.asset_path == (
