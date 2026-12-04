@@ -425,10 +425,13 @@ def test_fresh_startup_session_ignores_historical_markers_without_stopping(monke
     monkeypatch.setattr(module, 'StopUnconfirmedStore', Mock(return_value=store))
     monkeypatch.setattr(Node, 'declare_parameter', Mock())
     monkeypatch.setattr(module.CommandLifecycleConfig, 'from_node', Mock(return_value=module.CommandLifecycleConfig()))
-    monkeypatch.setattr(module, 'RosCommandTransport', Mock(side_effect=RuntimeError('transport checkpoint')))
+    transport = Mock(side_effect=RuntimeError('transport checkpoint'))
+    monkeypatch.setattr(module, 'RosCommandTransport', transport)
     node = ApplicationApiNode.__new__(ApplicationApiNode)
     with pytest.raises(RuntimeError, match='transport checkpoint'):
         node.__init__()
+    assert transport.call_args.args[0] is node
+    assert transport.call_args.args[1] is node.command_controller
     store.begin_session.assert_called_once_with()
     store.load.assert_not_called()
     assert not node._startup_unresolved
