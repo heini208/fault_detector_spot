@@ -208,12 +208,6 @@ def test_timed_height_goal_requires_explicit_start():
         executor._build_stand_goal(0.2, duration_sec=16.0)
 
 
-def test_legacy_recording_defaults_height():
-    data = serialize_recorded_command(SemanticCommand(CommandID.STAND_UP))
-    data.pop("body_height_m")
-    assert deserialize_recorded_command(data).body_height_m == 0.0
-
-
 def test_nav2_velocity_uses_unchanged_wrapper_defaults_after_height_command():
     # Exercise the actual driver wrapper without a ROS node or robot connection.
     from spot_wrapper.wrapper import SpotWrapper

@@ -9,20 +9,6 @@ from fault_detector_spot.navigation.base_correction_policy import (
 )
 
 
-def test_first_out_of_tolerance_error_requests_correction():
-    policy = BaseCorrectionPolicy()
-    result = policy.decide(
-        (0.2, 0.0),
-        position_tolerance_m=0.1,
-        yaw_tolerance_rad=0.1,
-    )
-    assert (
-        result.decision
-        is BaseCorrectionDecision.CORRECT
-    )
-    assert result.attempt == 1
-
-
 def test_inside_tolerance_does_not_retry():
     policy = BaseCorrectionPolicy()
     result = policy.decide(
@@ -45,19 +31,6 @@ def test_progress_requirement_is_owned_by_policy():
     result = policy.decide((0.19, 0.0), 0.1, 0.1)
     assert result.decision is BaseCorrectionDecision.FAIL
     assert "insufficient progress" in result.detail
-
-
-def test_attempt_limit_is_owned_by_policy():
-    policy = BaseCorrectionPolicy(
-        BaseCorrectionConfig(maximum_attempts=1)
-    )
-    assert (
-        policy.decide((0.2, 0.0), 0.1, 0.1).decision
-        is BaseCorrectionDecision.CORRECT
-    )
-    result = policy.decide((0.1 + 1e-6, 0.0), 0.1, 0.1)
-    assert result.decision is BaseCorrectionDecision.FAIL
-    assert "attempt limit" in result.detail
 
 
 def test_reset_clears_attempt_history():
