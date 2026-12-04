@@ -79,9 +79,10 @@ def test_unrecognized_sdk_status_retains_numeric_value():
     assert "mobility=unknown value 99" in detail
 
 
-def test_failed_stand_at_reached_waypoint_stays_failed_without_retry():
+def test_failed_stand_at_reached_body_goal_stays_failed_without_retry():
     rig = WalkingRig()
-    rig.executor.finish_walking()
+    rig.complete_walk()
+    rig.poll(0.6)
     rig.accept()
     rig.results[-1].set_result(SimpleNamespace(result=failed_result()))
     update = rig.executor.poll()
@@ -89,4 +90,4 @@ def test_failed_stand_at_reached_waypoint_stays_failed_without_retry():
     assert "STATUS_COMMAND_OVERRIDDEN" in update.detail
     assert "STATUS_IS_STANDING" in update.detail
     assert not rig.executor.active
-    assert len(rig.goals) == 1
+    assert len(rig.goals) == 2

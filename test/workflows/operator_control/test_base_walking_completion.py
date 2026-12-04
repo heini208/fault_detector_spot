@@ -88,6 +88,11 @@ class WalkingRig:
         ))
         return self.executor.poll()
 
+    def complete_walk(self):
+        self.executor.relative(object())
+        self.accept()
+        self.complete()
+
     def poll(self, seconds, x=None):
         self.clock.now = seconds
         if x is not None:
@@ -162,17 +167,11 @@ def test_walk_waits_for_full_body_settling_before_holding_pose(axis):
     assert len(rig.goals) == 2
 
 
-@pytest.mark.parametrize("navigation", [False, True])
 @pytest.mark.parametrize("axis", ["z", "roll", "pitch"])
-def test_walk_completion_waits_for_full_body_settling_after_stand(navigation, axis):
+def test_walk_completion_waits_for_full_body_settling_after_stand(axis):
     rig = WalkingRig()
-    if navigation:
-        rig.executor.finish_walking()
-    else:
-        rig.executor.relative(object())
-        rig.accept()
-        rig.complete()
-        rig.poll(0.6)
+    rig.complete_walk()
+    rig.poll(0.6)
     rig.accept()
     rig.complete()
     start = rig.clock.now
@@ -221,41 +220,40 @@ def test_small_turn_holds_achieved_lean_and_yaw_without_recentring_or_retry():
     assert len(rig.goals) == 2
 
 
-@pytest.mark.parametrize("stamp", [99.0, 100.1])
-def test_pose_hold_rejects_stale_or_future_measurement_without_recentering(stamp):
+@pytest.mark.parametrize("stamp_offset", [-1.0, 0.1])
+def test_pose_hold_rejects_stale_or_future_measurement_without_recentering(stamp_offset):
     rig = WalkingRig()
-    rig.frozen_stamp = stamp
-    update = rig.executor.finish_walking()
+    rig.complete_walk()
+    rig.clock.now = 0.6
+    settled_sample = rig.sample()
+    rig.frozen_stamp = settled_sample.stamp_sec + stamp_offset
+    # Feedback can change between endpoint verification and hold construction.
+    samples = iter((settled_sample, rig.sample()))
+    rig.executor.base_pose_source.sample = lambda: next(samples)
+    update = rig.executor.poll()
     assert update.outcome is Outcome.EXECUTION_ERROR
     assert "fresh full odom-to-body pose" in update.detail
-    assert rig.goals == []
+    assert len(rig.goals) == 1
 
 
 def test_pose_hold_requires_full_geometry_not_only_planar_feedback():
     rig = WalkingRig()
-    rig.executor.base_pose_source.sample = lambda: BasePoseSample(1.0, 0.0, 0.0, 100.0)
-    update = rig.executor.finish_walking()
+    rig.complete_walk()
+    rig.clock.now = 0.6
+    settled_sample = rig.sample()
+    samples = iter((settled_sample, BasePoseSample(1.0, 0.0, 0.0, settled_sample.stamp_sec)))
+    rig.executor.base_pose_source.sample = lambda: next(samples)
+    update = rig.executor.poll()
     assert update.outcome is Outcome.EXECUTION_ERROR
-    assert rig.goals == []
-
-
-def test_finish_navigation_confirms_settling_at_any_world_position():
-    rig = WalkingRig()
-    rig.x = 42.0
-    assert rig.executor.finish_walking().outcome is Outcome.RUNNING
-    rig.accept()
-    assert rig.complete().outcome is Outcome.RUNNING
-    assert rig.poll(0.1).outcome is Outcome.RUNNING
-    assert rig.poll(0.7).outcome is Outcome.SUCCESS
-    assert not rig.executor.active
-    assert rig.executor.execution_idle
     assert len(rig.goals) == 1
 
 
 @pytest.mark.parametrize("failure", ["rejected", "failed", "stale", "x", "z", "roll", "pitch"])
 def test_failed_stationary_handoff_cannot_report_success(failure):
     rig = WalkingRig()
-    rig.executor.finish_walking()
+    rig.complete_walk()
+    rig.poll(0.6)
+    start = rig.clock.now
     if failure == "rejected":
         rig.handles[-1].accepted = False
         update = rig.accept()
@@ -264,12 +262,19 @@ def test_failed_stationary_handoff_cannot_report_success(failure):
         rig.accept()
         update = rig.complete(success=failure != "failed")
         if failure == "stale":
-            rig.frozen_stamp = 100.0
-            update = rig.poll(5.1)
+            rig.frozen_stamp = 100.0 + start
+            update = rig.poll(start + 5.1)
         elif failure in {"x", "z", "roll", "pitch"}:
             for second in range(1, 6):
                 setattr(rig, failure, getattr(rig, failure) + 0.05)
-                update = rig.poll(float(second))
+                update = rig.poll(start + float(second))
+        if failure == "x":
+            assert update.outcome is Outcome.RUNNING
+            assert rig.executor.active
+            assert len(rig.goals) == 3
+            correction = rig.goals[-1].synchronized_command.mobility_command
+            assert correction.se2_trajectory_request.trajectory.points[-1].pose.position.x == 1.0
+            return
         assert update.outcome is Outcome.MOTION_FAILED
     assert not rig.executor.active
 
@@ -281,10 +286,12 @@ def test_completion_requires_valid_full_body_feedback(height_change, invalid):
     if height_change:
         rig.executor.change_height(-0.1)
     else:
-        rig.executor.finish_walking()
+        rig.complete_walk()
+        rig.poll(0.6)
     rig.accept()
     rig.complete()
-    assert rig.poll(0.1).outcome is Outcome.RUNNING
+    start = rig.clock.now
+    assert rig.poll(start + 0.1).outcome is Outcome.RUNNING
 
     def invalid_sample():
         sample = rig.sample()
@@ -297,18 +304,19 @@ def test_completion_requires_valid_full_body_feedback(height_change, invalid):
         return sample
 
     rig.executor.base_pose_source.sample = invalid_sample
-    assert rig.poll(0.7).outcome is Outcome.RUNNING
-    assert rig.poll(5.1).outcome is Outcome.MOTION_FAILED
+    assert rig.poll(start + 0.7).outcome is Outcome.RUNNING
+    assert rig.poll(start + 5.1).outcome is Outcome.MOTION_FAILED
     assert not rig.executor.active
 
 
 def test_cancel_stationary_stand_retains_ownership_until_goal_terminates():
     rig = WalkingRig()
-    rig.executor.finish_walking()
+    rig.complete_walk()
+    rig.poll(0.6)
     rig.accept()
     rig.executor.cancel()
     assert rig.handles[-1].cancel_calls == 1
-    assert rig.executor.finish_walking().outcome is Outcome.BUSY
+    assert rig.executor.relative(object()).outcome is Outcome.BUSY
     rig.results[-1].set_result(action_result(success=False, status=GoalStatus.STATUS_CANCELED))
     assert not rig.executor.active
     assert rig.executor.goals_settled()

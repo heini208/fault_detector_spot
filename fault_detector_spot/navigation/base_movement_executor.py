@@ -102,7 +102,6 @@ class BaseMovementUpdate:
 class _BaseOperation(Enum):
     MOVEMENT = "movement"
     PREPARE = "prepare"
-    FINISH_WALKING = "finish_walking"
     STAND = "stand"
     CHANGE_HEIGHT = "change_height"
     SIT = "sit"
@@ -299,14 +298,6 @@ class BaseMovementExecutor(MovementExecutor):
         self._operation = _BaseOperation.STAND
         self._set_phase(_BasePhase.EXECUTING_STAND)
         return super()._start_goal(self._build_stand_goal)
-
-    def finish_walking(self) -> BaseMovementUpdate:
-        """Replace finished navigation with a stand and confirm physical settling."""
-        if self.active or self._shutdown_started:
-            return self._busy_update()
-        self._active = True
-        self._operation = _BaseOperation.FINISH_WALKING
-        return self._begin_stationary_stand()
 
     def _begin_stationary_stand(self):
         self._reset_goal_lifecycle()
@@ -665,9 +656,6 @@ class BaseMovementExecutor(MovementExecutor):
         plan = self._movement_plan
         if height_change and self._height_yaw_target is not None:
             target = self._height_yaw_target
-        elif self._operation is _BaseOperation.FINISH_WALKING:
-            # Nav2 owns endpoint accuracy. Only physical settling is used here.
-            target = (0.0, 0.0, 0.0)
         elif plan is not None:
             target = self.motion_planner.planar_target(plan)
         else:
@@ -731,20 +719,6 @@ class BaseMovementExecutor(MovementExecutor):
                     f"Base did not settle after height adjustment; {verifier.detail}",
                 )
             return BaseMovementUpdate(BaseMovementOutcome.RUNNING, verifier.detail)
-
-        if self._operation is _BaseOperation.FINISH_WALKING:
-            if verifier.settled and outcome is not False:
-                return self._finish(
-                    BaseMovementOutcome.SUCCESS, "Stationary stand confirmed after walking",
-                )
-            if outcome is False:
-                return self._finish(
-                    BaseMovementOutcome.MOTION_FAILED,
-                    f"Base did not settle after walking; {verifier.detail}",
-                )
-            return BaseMovementUpdate(
-                BaseMovementOutcome.RUNNING, "Waiting for stationary base after walking",
-            )
 
         if self._target_strategy is _BaseTargetStrategy.FRESH_TAG_TARGET:
             if verifier.settled:

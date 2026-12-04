@@ -27,7 +27,6 @@ class Preparation:
         self.name = name
         self.active = False
         self.next = outcomes.RUNNING
-        self.finish_outcome = outcomes.RUNNING
         self.cancel_calls = 0
         self.stop_confirmed = True
         self.state = ArmStowState.STOWED
@@ -43,11 +42,6 @@ class Preparation:
 
     def prepare_for_navigation(self):
         self.events.append("height")
-        return self._update()
-
-    def finish_walking(self):
-        self.events.append("finish_walking")
-        self.next = self.finish_outcome
         return self._update()
 
     def poll(self):
@@ -174,7 +168,7 @@ def test_nav2_success_does_not_require_hold_or_pose_feedback(feedback):
     base.base_pose_source.sample = Mock(return_value=(
         None if feedback is None else BasePoseSample(0.0, 0.0, 0.0, 0.0)
     ))
-    base.finish_walking = Mock(side_effect=AssertionError("No hold after Nav2 success"))
+    base.stand = Mock(side_effect=AssertionError("No hold after Nav2 success"))
     result = ManualFuture()
     handle = FakeGoalHandle(result)
     send.set_result(handle)
@@ -186,7 +180,7 @@ def test_nav2_success_does_not_require_hold_or_pose_feedback(feedback):
     assert not executor.active and not base.active
     assert handle.cancel_calls == 0
     client.send_goal_async.assert_called_once()
-    base.finish_walking.assert_not_called()
+    base.stand.assert_not_called()
     base.base_pose_source.sample.assert_not_called()
 
 
@@ -261,7 +255,6 @@ def test_retry_permission_requires_confirmed_failure_stop(external_cancel):
     stopped = settle_cancel(executor, clock)
     assert stopped.retry_safe is (not external_cancel)
     assert not executor.active
-    assert "finish_walking" not in events
 
 
 def test_cancel_without_result_or_fresh_pose_keeps_ownership():
@@ -378,7 +371,6 @@ def test_navigation_monitor_stops_on_success_and_shutdown():
     executor.cancel()
     assert base.cancel_calls == 0
     assert executor.execution_idle
-    assert "finish_walking" not in events
     arm.state = ArmStowState.DEPLOYED
     timer.callback()
     assert handle.cancel_calls == 0
@@ -430,7 +422,6 @@ def test_success_stops_forwarding_navigation_velocity_without_sending_hold():
     assert executor.poll().outcome is Outcome.SUCCESS
     resources._forward_navigation_velocity(Twist())
     resources._velocity_publisher.publish.assert_called_once()
-    assert "finish_walking" not in events
     assert executor.execution_idle
 
 
@@ -494,7 +485,6 @@ def test_velocity_resuming_during_cancellation_restarts_stationary_confirmation(
     clock.now = 1.92
     assert executor.poll().outcome is Outcome.FAILURE
     assert not executor.active
-    assert "finish_walking" not in events
 
 
 def test_stowed_arm_guard_runs_until_result_is_consumed_without_bt_ticks():
@@ -506,7 +496,6 @@ def test_stowed_arm_guard_runs_until_result_is_consumed_without_bt_ticks():
     assert executor.cancelling
     assert "Stowed-arm feedback lost" in executor._cancel_detail
     assert base.cancel_calls == 0
-    assert "finish_walking" not in events
 
 
 def test_velocity_monitor_observes_driver_topic_and_is_destroyed_once():
