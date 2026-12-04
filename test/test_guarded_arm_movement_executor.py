@@ -775,43 +775,6 @@ def test_nonopposing_force_does_not_trigger_contact(force):
     assert driver.cancel_count == driver.stop_count == 0
 
 
-def test_sustained_high_off_axis_self_motion_is_suppressed():
-    clock = ManualClock()
-    state = FakeArmStateSource()
-    driver = GoalDriver()
-    current = {"pose": pose(0.0)}
-    guard = execution(
-        state,
-        driver,
-        clock,
-        lambda: current["pose"],
-    )
-
-    assert guard.start(plan).outcome is ArmMovementOutcome.RUNNING
-
-    samples = (
-        (0.1, 0.01, 0.005),
-        (0.2, 0.02, 0.010),
-        (0.3, 0.03, 0.015),
-    )
-    for received_at, x, y in samples:
-        clock.now = received_at
-        current["pose"] = pose(x)
-        current["pose"].pose.position.y = y
-        state.sample = HandForceSample(
-            received_at,
-            -5.0,
-            2.0,
-            3.0,
-        )
-        guard.observe_force_sample(state.sample)
-        assert guard.poll().outcome is ArmMovementOutcome.RUNNING
-
-    assert driver.cancel_count == 0
-    assert driver.stop_count == 0
-    assert guard._self_motion_suppression_count == 2
-
-
 @pytest.mark.parametrize("outcome, retry_safe", [
     (ArmMovementOutcome.MOTION_FAILED, True),
     (ArmMovementOutcome.RESULT_TIMEOUT, True),

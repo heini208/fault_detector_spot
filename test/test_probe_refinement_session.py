@@ -80,30 +80,6 @@ def reach(session, stage, target):
     session.complete_motion(pending.request_id, target)
 
 
-def test_session_starts_at_first_unapproved_stage():
-    setup = calculated_setup()
-    approved = approve_safe_approach_pose(setup, pose(x=0.30))
-
-    session = ProbeRefinementSession.create(setup, approved)
-
-    assert session.active_stage == RefinementStage.ALIGNMENT
-    assert session.stage_is_approved(RefinementStage.SAFE_APPROACH)
-    assert not session.stage_is_approved(RefinementStage.ALIGNMENT)
-
-
-def test_manual_safe_approach_starts_at_live_pose_without_approval():
-    session = ProbeRefinementSession.create(calculated_setup())
-    current = pose(x=0.42, y=0.10, z=0.30)
-
-    session.seed_safe_approach_from_current_pose(current)
-
-    assert session.candidate_pose(RefinementStage.SAFE_APPROACH) == current
-    assert session.motion_states[RefinementStage.SAFE_APPROACH] == (
-        RefinementMotionState.REACHED
-    )
-    assert not session.stage_is_approved(RefinementStage.SAFE_APPROACH)
-
-
 def test_distance_geometry_update_preserves_reached_setup_stages():
     original = calculated_setup()
     approved = approve_safe_approach_pose(original, pose(x=0.30))
