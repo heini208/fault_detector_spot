@@ -363,42 +363,6 @@ class InspectionControls(UIControlHelper):
         self.clear_reference_pixel_button.clicked.connect(
             self.handle_clear_reference_pixel
         )
-        self.reference_surface_frame_value_label = (
-            self._fixed_readout_label("—", 210)
-        )
-        self.reference_surface_x_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_surface_y_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_surface_z_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_depth_pixel_value_label = (
-            self._fixed_readout_label("—", 145)
-        )
-        self.reference_projection_status_label = (
-            self._fixed_readout_label("No point", 155)
-        )
-        self.reference_normal_x_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_normal_y_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_normal_z_value_label = self._fixed_readout_label(
-            "—", 80
-        )
-        self.reference_normal_samples_value_label = (
-            self._fixed_readout_label("—", 70)
-        )
-        self.reference_normal_rmse_value_label = (
-            self._fixed_readout_label("—", 90)
-        )
-        self.reference_normal_status_label = (
-            self._fixed_readout_label("No point", 155)
-        )
 
         self.reference_approach_mode_dropdown = QComboBox()
         self.reference_approach_mode_dropdown.addItem(
@@ -1339,7 +1303,7 @@ class InspectionControls(UIControlHelper):
     def _handle_reference_image_point_cleared(self):
         self.reference_pixel_value_label.setText("—")
         self.clear_reference_pixel_button.setEnabled(False)
-        self._clear_selected_surface_point()
+        self._clear_selected_approach_direction()
 
     def _handle_approach_mode_changed(self, _index=None):
         if self._probe_setup_state is None:
@@ -1424,26 +1388,6 @@ class InspectionControls(UIControlHelper):
         self._refresh_refinement_dialog()
         return True
 
-    def _clear_selected_surface_point(self):
-        self._clear_selected_surface_normal()
-        self.reference_surface_frame_value_label.setText("—")
-        self.reference_surface_frame_value_label.setToolTip("")
-        self.reference_surface_x_value_label.setText("—")
-        self.reference_surface_y_value_label.setText("—")
-        self.reference_surface_z_value_label.setText("—")
-        self.reference_depth_pixel_value_label.setText("—")
-        self.reference_depth_pixel_value_label.setToolTip("")
-        self._set_projection_status("No point")
-
-    def _clear_selected_surface_normal(self):
-        self._clear_selected_approach_direction()
-        self.reference_normal_x_value_label.setText("—")
-        self.reference_normal_y_value_label.setText("—")
-        self.reference_normal_z_value_label.setText("—")
-        self.reference_normal_samples_value_label.setText("—")
-        self.reference_normal_rmse_value_label.setText("—")
-        self._set_normal_status("No point")
-
     def _clear_selected_approach_direction(self):
         self._clear_selected_surface_target()
         self.reference_approach_source_value_label.setText("—")
@@ -1482,25 +1426,6 @@ class InspectionControls(UIControlHelper):
     def _set_approach_status(self, status, detail=""):
         self.reference_approach_status_label.setText(status)
         self.reference_approach_status_label.setToolTip(detail)
-
-    def _set_normal_status(self, status, detail=""):
-        self.reference_normal_status_label.setText(status)
-        self.reference_normal_status_label.setToolTip(detail)
-
-    def _set_projection_status(self, status, detail=""):
-        self.reference_projection_status_label.setText(status)
-        self.reference_projection_status_label.setToolTip(detail)
-
-    def _set_projection_unavailable(self, status, detail):
-        self._clear_selected_surface_normal()
-        self.reference_surface_frame_value_label.setText("—")
-        self.reference_surface_frame_value_label.setToolTip("")
-        self.reference_surface_x_value_label.setText("—")
-        self.reference_surface_y_value_label.setText("—")
-        self.reference_surface_z_value_label.setText("—")
-        self.reference_depth_pixel_value_label.setText("—")
-        self.reference_depth_pixel_value_label.setToolTip("")
-        self._set_projection_status(status, detail)
 
     def _display_probe_setup(self, status):
         if self._probe_setup is None:
@@ -2378,7 +2303,7 @@ class InspectionControls(UIControlHelper):
         self._synchronize_refinement_presentation(view.refinement)
 
         if not state.has_reference_pixel:
-            self._clear_selected_surface_point()
+            self._clear_selected_approach_direction()
             return
         self.reference_pixel_value_label.setText(
             f"u={state.reference_pixel_u}, "
@@ -2387,88 +2312,8 @@ class InspectionControls(UIControlHelper):
         self.clear_reference_pixel_button.setEnabled(True)
 
         if view.projected_point is None:
-            self._set_projection_unavailable(
-                "Unavailable",
-                state.validation_error or state.detail,
-            )
+            self._clear_selected_approach_direction()
             return
-        point = view.projected_point
-        self.reference_surface_frame_value_label.setText(
-            point.frame_id
-        )
-        self.reference_surface_frame_value_label.setToolTip(
-            point.frame_id
-        )
-        self.reference_surface_x_value_label.setText(
-            self._format_readout_value(
-                point.point_camera.x,
-                3,
-            )
-        )
-        self.reference_surface_y_value_label.setText(
-            self._format_readout_value(
-                point.point_camera.y,
-                3,
-            )
-        )
-        self.reference_surface_z_value_label.setText(
-            self._format_readout_value(
-                point.point_camera.z,
-                3,
-            )
-        )
-        mapped = point.mapped_pixel
-        sampled = point.sampled_pixel
-        self.reference_depth_pixel_value_label.setText(
-            f"{sampled.u},{sampled.v}"
-            if sampled == mapped
-            else (
-                f"{mapped.u},{mapped.v} to "
-                f"{sampled.u},{sampled.v}"
-            )
-        )
-        self._set_projection_status("Ready")
-
-        if view.surface_normal is None:
-            self.reference_normal_x_value_label.setText("N/A")
-            self.reference_normal_y_value_label.setText("N/A")
-            self.reference_normal_z_value_label.setText("N/A")
-            self.reference_normal_samples_value_label.setText("N/A")
-            self.reference_normal_rmse_value_label.setText("N/A")
-            self._set_normal_status(
-                "Unavailable",
-                state.surface_normal_error,
-            )
-        else:
-            normal = view.surface_normal
-            self.reference_normal_x_value_label.setText(
-                self._format_readout_value(
-                    normal.normal_camera.x,
-                    3,
-                )
-            )
-            self.reference_normal_y_value_label.setText(
-                self._format_readout_value(
-                    normal.normal_camera.y,
-                    3,
-                )
-            )
-            self.reference_normal_z_value_label.setText(
-                self._format_readout_value(
-                    normal.normal_camera.z,
-                    3,
-                )
-            )
-            self.reference_normal_samples_value_label.setText(
-                str(normal.sample_count)
-            )
-            self.reference_normal_rmse_value_label.setText(
-                self._format_readout_value(
-                    normal.plane_rmse_m,
-                    4,
-                )
-            )
-            self._set_normal_status("Ready")
 
         if view.approach_direction is None:
             self._set_approach_status(
