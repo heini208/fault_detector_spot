@@ -51,13 +51,9 @@ from fault_detector_spot.inspection.setup.probe_refinement_session import (
 )
 from fault_detector_spot.inspection.setup.reference_probe_setup import (
     initialize_reference_probe_setup,
-    rotate_vector,
 )
 from fault_detector_spot.inspection.setup import (
     reference_view_surface_target,
-)
-from fault_detector_spot.inspection.setup.reference_view_surface_target import (
-    quaternion_to_rpy,
 )
 from probe_execution_fixtures import pose, yaw_quaternion
 from inspection_test_support import FakeSensorAttachmentController
