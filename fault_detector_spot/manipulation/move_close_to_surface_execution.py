@@ -1,9 +1,8 @@
 """Close-surface workflow execution below the behavior tree."""
 
 from copy import deepcopy
-from fault_detector_spot.shared.persistence.basic_settings import parameter_override
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from enum import Enum
 import math
 import time
@@ -88,25 +87,6 @@ class MoveCloseToSurfaceConfig(MeasureSensorTipDistanceConfig):
     approach_alignment_margin_rad: float = math.radians(1.0)
     approach_body_position_tolerance_m: float = 0.020
     minimum_step_progress_ratio: float = 0.25
-
-    @classmethod
-    def from_node(cls, node):
-        defaults = cls()
-        values = {}
-        for field in fields(cls):
-            name = f"close_surface.{field.name}"
-            default = getattr(defaults, field.name)
-            if not node.has_parameter(name):
-                node.declare_parameter(name, default)
-            value = parameter_override(name, node.get_parameter(name).value)
-            values[field.name] = (
-                value if type(default) in (bool, int)
-                or field.name in ("observation_reference_u", "observation_reference_v")
-                else float(value)
-            )
-        config = cls(**values)
-        config.validate()
-        return config
 
     def validate(self) -> None:
         super().validate()
