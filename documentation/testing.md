@@ -435,6 +435,17 @@ baseline and physical samples are scripted. This is not a MoveIt planning check.
 | `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[within-tolerance]` | A 4 mm position error and .009 rad orientation error satisfy the saved 5 mm/.01 rad limits. Acquisition starts and finishes; reopened metadata identifies the point and reports a nonzero magnetic sample count. |
 | `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[wrong-position]` | A persistent 12 mm error fails precision verification; no head enable request or measurement file is produced. |
 | `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[wrong-orientation]` | Position is correct but a persistent .02 rad orientation error exceeds the saved .01 rad limit. Verification fails; no head enable request or measurement file is produced. |
+| `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[retry-within-tolerance]` | Acquisition fails after an accepted arrival. Confirmed stop, checkpoint recovery and renewed final precision movement permit a successful retry; failed and complete recordings remain distinct. |
+| `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[retry-wrong-position]` | Recovery succeeds with an 8 mm error relative to the saved target, but renewed precision verification fails. There is no second head enable request; only the failed first recording exists. |
+| `test/workflows/inspection_execution/test_precision_measurement_admission.py::test_saved_precision_arrival_gates_measurement[retry-wrong-orientation]` | Recovery succeeds with a .018 rad error relative to the saved target, but renewed precision verification fails. There is no second head enable request; only the failed first recording exists. |
+
+Retry cases initially arrive 4 mm/.009 rad from the saved target. The rejected
+retry poses satisfy even the saved tolerances relative to that achieved checkpoint,
+so tightening checkpoint recovery alone would not protect the measurement target.
+Precision-enabled custom points now replay the final saved object-relative motion
+before recording again, resolving against the current tag. Ordinary and surface
+point retries retain their existing policy. Recovery history retains one reached
+checkpoint per forward leg, including after a successful replay.
 
 The saved orientation limit now reaches precision-enabled aligned/custom paths
 and the surface observation return target. This can tighten or loosen the former
@@ -454,9 +465,10 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
   test/workflows/inspection_execution/test_precision_measurement_admission.py
 ```
 
-All three cases passed. Temporary fault probes
+All six cases passed. Temporary fault probes
 that bypassed pose verification or restored the generic orientation limit failed
-the acquisition assertions; neither mutation is retained.
+the acquisition assertions. Substituting the achieved checkpoint as the retry
+target or duplicating its history entry also failed; no mutations are retained.
 
 ### Native planning evidence — RQ2
 
@@ -512,7 +524,7 @@ nodes remain part of the full run; the focused additions do not replace them.
 ### Final verification record
 
 The final implementation, including the precision follow-up, is commit
-`3a752f6`; the report-only commit that follows does not change code. Completed
+`18c4dd2`; the report-only commit that follows does not change code. Completed
 checkpoints:
 
 | Commit | Change |
@@ -524,6 +536,9 @@ checkpoints:
 | `97e852c` | Native OMPL/FCL clear, head-blocked and restored planning check. |
 | `ef36639` | Honor the saved orientation tolerance through precision command transport. |
 | `3a752f6` | Three precision-arrival cases connected to recording admission. |
+| `1f877ed` | Replace two source-format ownership checks with an assertion in the existing startup test. |
+| `08b8770` | Recheck the saved precision target before acquisition retry; reuse the workflow fixture. |
+| `18c4dd2` | Give the shared execution test double its normal precision default. |
 
 Reproduce the final run from the package root:
 
@@ -532,28 +547,29 @@ source ../../install/local_setup.bash
 FAULT_DETECTOR_RUN_NATIVE_MOVEIT=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
   -p no:rerunfailures -q test \
   --ignore="test/generated tests/test_preview_executor_responsiveness.py" \
-  --junitxml=/tmp/precision-admission-offline.xml
+  --junitxml=/tmp/precision-retry-offline.xml
 python3 ci/run_pure_tests.py -q
 ```
 
-Full offline result on 2026-12-04: **5,377 passed in 175.02 seconds**, with zero
-failures, errors or skips and 9,467 NumPy matrix warnings. This is **18 more cases**
-than `23fee1d` (5,359) and **19 more** than `03bc7f2` (5,358). All exact node IDs
+Full offline result on 2026-12-04: **5,378 passed in 173.96 seconds**, with zero
+failures, errors or skips and 9,467 warnings, mostly about NumPy matrices. This is
+**19 more cases** than `23fee1d` (5,359) and **20 more** than `03bc7f2` (5,358). All exact node IDs
 listed above were matched to passing JUnit results, including the native case.
-Pure result: **601 passed in 4.60 seconds**.
+Pure result: **601 passed in 4.68 seconds**.
 The separate ROS preview-responsiveness integration test is excluded by the
 command above; this report does not claim that it ran. Native planning is
 explicitly enabled, so its result is not an implicit skip.
 
-The precision follow-up adds **three cases, 174 test-source lines and two
-production lines** relative to the reviewed `69111d2` revision (5,374 passing
-offline cases). Existing test cases were extended rather than multiplied for
-the saved-tolerance transport regression.
+Relative to the reviewed `2f39d4f` revision, retry coverage and ownership cleanup
+remove **12 net test-source lines** and add **nine production lines**. Three
+workflow parameter cases replace two brittle source-inspection cases, using
+existing fixtures. Together, the two precision follow-ups add **162 net
+test-source lines and 11 production lines** relative to `69111d2`.
 
-Compared with `23fee1d`, this completion adds **853 net test-source lines**
-(including the native C++/CMake helper) and **23 net production lines**. Compared
+Compared with `23fee1d`, this completion adds **841 net test-source lines**
+(including the native C++/CMake helper) and **32 net production lines**. Compared
 with the organized-suite baseline `03bc7f2`, the full verification plan adds
-**1,089 net test-source lines**; that includes the earlier 236-line teaching test.
+**1,077 net test-source lines**; that includes the earlier 236-line teaching test.
 This work fills cross-owner and native-planner gaps; it does not reduce the
 remaining regression suite or claim that every existing test is minimal.
 
@@ -561,7 +577,7 @@ The native run uses installed `spot_moveit_config` commit
 `75c167591187a293555cde3c73e26295e6c80ac2` with MoveIt 2.5.10, OMPL 1.7.0 and
 FCL 0.7.0. Initial model hashes are retained in
 `/tmp/thesis-verification-evidence.json`. The follow-up manifest and output are
-`/tmp/precision-admission-evidence.json`, `/tmp/precision-admission-offline.log`
+`/tmp/precision-retry-evidence.json`, `/tmp/precision-retry-offline.log`
 and the JUnit file named above.
 
 These software results verify the named behavior under controlled inputs. Pair
