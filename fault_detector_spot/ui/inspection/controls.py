@@ -51,8 +51,6 @@ from fault_detector_spot.inspection.setup.reference_camera_registry import (
 )
 from fault_detector_spot.inspection.setup.reference_view_approach_direction import (
     APPROACH_MODE_AUTOMATIC,
-    APPROACH_MODE_SURFACE_FIT,
-    APPROACH_MODE_TAG_X,
 )
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     quaternion_to_rpy,
@@ -347,20 +345,6 @@ class InspectionControls(UIControlHelper):
             self.handle_clear_reference_pixel
         )
 
-        self.reference_approach_mode_dropdown = QComboBox()
-        self.reference_approach_mode_dropdown.addItem(
-            "Automatic surface fit",
-            APPROACH_MODE_AUTOMATIC,
-        )
-        self.reference_approach_mode_dropdown.addItem(
-            "Surface fit only",
-            APPROACH_MODE_SURFACE_FIT,
-        )
-        self.reference_approach_mode_dropdown.addItem(
-            "Tag +X (calibrated mount only)",
-            APPROACH_MODE_TAG_X,
-        )
-
         self.reference_target_distance_field = QLineEdit("0.03")
         self.reference_target_distance_field.setFixedWidth(90)
         self.reference_target_distance_field.setValidator(
@@ -569,9 +553,6 @@ class InspectionControls(UIControlHelper):
         )
         self.reference_view_widget.image_point_cleared.connect(
             self._handle_reference_point_cleared
-        )
-        self.reference_approach_mode_dropdown.currentIndexChanged.connect(
-            self._handle_approach_mode_changed
         )
         self.reference_target_distance_field.editingFinished.connect(
             self._handle_target_distance_changed
@@ -1141,9 +1122,7 @@ class InspectionControls(UIControlHelper):
     def _geometry_intent(self, operation):
         intent = ProbeSetupIntent()
         intent.operation = operation
-        intent.approach_mode = (
-            self.reference_approach_mode_dropdown.currentData()
-        )
+        intent.approach_mode = APPROACH_MODE_AUTOMATIC
         intent.target_surface_distance_m = self._distance_value(
             self.reference_target_distance_field,
             "Target surface distance",
@@ -1185,11 +1164,6 @@ class InspectionControls(UIControlHelper):
         self.reference_pixel_value_label.setText("—")
         self.clear_reference_pixel_button.setEnabled(False)
         self._clear_selected_surface_target()
-
-    def _handle_approach_mode_changed(self, _index=None):
-        if self._probe_setup_state is None:
-            return
-        self._request_geometry_update()
 
     def _handle_target_distance_changed(self):
         presentation = self._refinement_presentation

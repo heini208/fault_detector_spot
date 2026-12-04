@@ -27,6 +27,7 @@ def test_reference_contact_target_submits_geometry_at_minimum_clearance(controls
 
     intent = controls.ui.requests[-1]
     assert intent.operation == ProbeSetupIntent.OPERATION_UPDATE_GEOMETRY
+    assert intent.approach_mode == "automatic"
     assert intent.target_surface_distance_m == 0.0
     assert intent.aligned_preapproach_distance_m == pytest.approx(0.05)
 
