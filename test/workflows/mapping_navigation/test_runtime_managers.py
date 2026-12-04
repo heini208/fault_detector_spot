@@ -445,16 +445,6 @@ def test_launch_failure_does_not_claim_a_process(runtime, monkeypatch):
     assert not manager.nav2_runtime.is_running()
 
 
-def test_mode_switch_failure_preserves_previous_mode(runtime):
-    manager, launches, stops = runtime
-    manager.start_mapping("plant")
-    manager._call_service.return_value = False
-    with pytest.raises(RuntimeError, match="Could not switch"):
-        manager.set_mode_localization()
-    assert manager.get_running_mode() == manager.MODE_MAPPING
-    assert not manager.nav2_runtime.is_running()
-
-
 @pytest.mark.parametrize("failed_runtime", ["rtab", "nav2", "rviz"])
 def test_system_close_attempts_each_process_once_and_keeps_failed_owner(runtime, monkeypatch, failed_runtime):
     manager, launches, stops = runtime
@@ -566,7 +556,7 @@ def test_idle_map_selection_does_not_launch_processes(runtime):
     assert manager.get_running_mode() == manager.MODE_NONE
 
 
-def test_runtime_status_reports_unexpected_exit_and_partial_localization(runtime):
+def test_runtime_status_reports_unexpected_exit_and_partial_localization(runtime, tmp_path):
     from diagnostic_msgs.msg import DiagnosticStatus
 
     manager, _, _ = runtime
@@ -575,7 +565,10 @@ def test_runtime_status_reports_unexpected_exit_and_partial_localization(runtime
     status = manager._status_pub.publish.call_args.args[0]
     assert status.level == DiagnosticStatus.OK
     assert {item.key: item.value for item in status.values}["mode"] == "mapping"
-    manager.set_mode_localization()
+    (tmp_path / "plant.db").touch()
+    manager.start_localization("plant")
+    assert manager.is_localization_running()
+    manager.nav2_runtime.process.alive = False
     manager._publish_runtime_status()
     status = manager._status_pub.publish.call_args.args[0]
     assert status.level == DiagnosticStatus.ERROR

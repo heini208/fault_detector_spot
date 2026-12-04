@@ -405,15 +405,6 @@ class RtabmapRuntimeManager(RuntimeManager):
         self.set_visualization(rviz)
         return self.bb.slam_launch_process
 
-    def set_mode_localization(self):
-        with self._process_lock:
-            if not self._call_service("/rtabmap/set_mode_localization"):
-                raise RuntimeError(
-                    "Could not switch RTAB-Map to localization mode"
-                )
-            self.bb.slam_runtime_mode = self.MODE_LOCALIZATION
-            self._safety.tracker.begin_localization(self.bb.active_map_name, self.process)
-
     def set_mode_mapping(self):
         with self._process_lock:
             if self.is_mapping_running():
