@@ -20,16 +20,21 @@ From the package root, with the ROS workspace environment sourced:
 # Thesis verification: workflows plus geometry, persistence and safety contracts.
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
 
+# Remaining regression and infrastructure tests.
+QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
+  "test/generated tests" \
+  --ignore="test/generated tests/test_preview_executor_responsiveness.py"
+
 # Pure contracts; the runner rejects ROS and Qt imports.
 python3 ci/run_pure_tests.py -q
 
 # Offline contracts and interactions with controlled external boundaries.
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test \
-  --ignore=test/test_preview_executor_responsiveness.py
+  --ignore="test/generated tests/test_preview_executor_responsiveness.py"
 
 # Separate local ROS integration: private domain, local nodes, no robot commands.
 ROS_LOCALHOST_ONLY=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
-  -p no:rerunfailures -q test/test_preview_executor_responsiveness.py
+  -p no:rerunfailures -q "test/generated tests/test_preview_executor_responsiveness.py"
 ```
 
 The [`test/workflows/` evidence index](../test/workflows/README.md) is the
@@ -43,9 +48,11 @@ state, command or saved-data assertions. The links below provide a short reading
 route through the broader evidence directory. The files are moved, not copied;
 the full `test` command still discovers them once.
 
-Infrastructure, protocol, cache and architecture checks outside the directory
-remain part of the full check. Shared fixtures and test data remain under
-`test/`. The verification tests use controlled hardware, process, transport and
+Infrastructure, protocol, cache and architecture checks are grouped in
+[`test/generated tests/`](../test/generated%20tests/README.md) and remain part
+of the full check. Shared fixtures and test data remain under `test/`; the parent
+`conftest.py` preserves imports of helpers from either group. The verification
+tests use controlled hardware, process, transport and
 clock boundaries; they are not one end-to-end robot run. Saved-point motion
 sequencing and acquisition persistence still have separate tests, and planning
 integration tests inject planner responses rather than run the native solver.

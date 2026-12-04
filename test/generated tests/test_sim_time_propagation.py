@@ -47,7 +47,7 @@ def test_mapping_launch_applies_use_sim_time_to_all_nested_nodes():
     from pathlib import Path
 
     path = (
-        Path(__file__).parents[1]
+        Path(__file__).parents[2]
         / "launch"
         / "lidar_rtab_mapping_launch.py"
     )

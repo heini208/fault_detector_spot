@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-ROOT = Path(__file__).parents[1] / "fault_detector_spot"
+ROOT = Path(__file__).parents[2] / "fault_detector_spot"
 
 
 def source(relative):

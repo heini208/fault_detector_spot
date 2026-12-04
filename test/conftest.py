@@ -5,6 +5,7 @@ collecting pure domain tests does not import the execution stack.
 """
 
 import os
+from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
@@ -22,6 +23,11 @@ def _clear_startup_settings():
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
     """Protect collection and session fixtures from user runtime files."""
+    # Workflow-only runs also import helpers from the remaining test modules.
+    generated_tests = str(Path(__file__).parent / 'generated tests')
+    sys.path.insert(0, generated_tests)
+    config.add_cleanup(lambda: sys.path.remove(generated_tests))
+
     runtime_directory = TemporaryDirectory(prefix='fault-detector-tests-')
     original_ros_home = os.environ.get('ROS_HOME')
     os.environ['ROS_HOME'] = runtime_directory.name

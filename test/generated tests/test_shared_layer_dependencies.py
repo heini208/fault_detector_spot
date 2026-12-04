@@ -6,7 +6,7 @@ from pathlib import Path
 
 def test_shared_layer_has_no_upward_imports():
     """Reject shared modules that import higher-level application domains."""
-    shared = Path(__file__).parents[1] / 'fault_detector_spot/shared'
+    shared = Path(__file__).parents[2] / 'fault_detector_spot/shared'
     forbidden = tuple(
         f'fault_detector_spot.{domain}'
         for domain in (

@@ -12,7 +12,7 @@ import pytest
 from fault_detector_spot.application.behaviour_tree.behaviours.robot_command_resources import RobotCommandResources
 
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 
 
 @pytest.mark.parametrize("application_owned", [False, True])

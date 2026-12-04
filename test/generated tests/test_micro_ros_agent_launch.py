@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 
 
 def test_primary_launch_manages_configurable_micro_ros_agent():

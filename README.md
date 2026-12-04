@@ -222,8 +222,8 @@ workflow, geometry, persistence and safety tests by behavior:
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
 ```
 
-The full offline suite below also includes infrastructure, protocol, cache and
-architecture checks outside the verification directory.
+The full offline suite below also includes the infrastructure, protocol, cache
+and architecture checks in [`test/generated tests/`](test/generated%20tests/README.md).
 
 `test/conftest.py` assigns a temporary `ROS_HOME` before collection and a fresh
 runtime directory for each test, including its subprocesses. Tests use the
@@ -235,7 +235,7 @@ After sourcing the required dependencies, run the offline suite with:
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 -m pytest -q test \
-  --ignore=test/test_preview_executor_responsiveness.py
+  --ignore="test/generated tests/test_preview_executor_responsiveness.py"
 ```
 
 The excluded preview integration test creates ROS nodes and is run separately

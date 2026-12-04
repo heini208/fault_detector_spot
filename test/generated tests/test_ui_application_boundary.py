@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-UI_ROOT = Path(__file__).parents[1] / "fault_detector_spot" / "ui"
+UI_ROOT = Path(__file__).parents[2] / "fault_detector_spot" / "ui"
 OPERATIONAL_UI_FILES = (
     UI_ROOT / "fault_detector_ui.py",
     UI_ROOT / "manipulation" / "controls.py",

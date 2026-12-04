@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).parents[2]
 
 
 def test_ready_arm_has_dedicated_linear_speed():

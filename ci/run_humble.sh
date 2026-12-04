@@ -35,6 +35,6 @@ cd "$results"
 cd "$source_root"
 # This is the full offline suite. The preview executor test creates actual nodes.
 "$python" -m pytest -p no:rerunfailures -q test \
-    --ignore=test/test_preview_executor_responsiveness.py \
+    --ignore="test/generated tests/test_preview_executor_responsiveness.py" \
     -o "cache_dir=$results/pytest-cache" --basetemp="$results/pytest-tmp" \
     --junitxml="$results/results.xml" |& tee "$results/tests.log"

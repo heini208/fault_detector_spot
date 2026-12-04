@@ -8,7 +8,7 @@ import textwrap
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_runtime_settings_are_isolated_during_pytest(tmp_path):

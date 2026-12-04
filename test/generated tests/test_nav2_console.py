@@ -160,7 +160,7 @@ def test_launch_hook_installs_once_and_removes_at_shutdown(monkeypatch, tmp_path
 
 def test_main_launch_installs_throttle_before_starting_application_nodes(monkeypatch, tmp_path):
     monkeypatch.setenv("ROS_LOG_DIR", str(tmp_path))
-    root = Path(__file__).parents[1]
+    root = Path(__file__).parents[2]
     spec = importlib.util.spec_from_file_location(
         "fault_detector_nav2_console_launch", root / "launch/fault_detector_launch.py",
     )

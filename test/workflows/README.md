@@ -48,10 +48,11 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
   test/workflows/point_teaching/geometry
 ```
 
-Shared fixtures and test data remain in `test/`; imports use the new package
-paths. The full offline suite also includes infrastructure, protocol, cache and
-architecture checks outside this directory. The pure-test runner retains its
-separate dependency restrictions even when its files live here.
+Shared fixtures and test data remain in `test/`. The full offline suite also
+includes the infrastructure, protocol, cache and architecture checks in
+[`generated tests`](../generated%20tests/README.md). The parent `conftest.py`
+keeps helpers from those modules importable during workflow-only runs. The
+pure-test runner retains its separate dependency restrictions across both groups.
 
 This organization preserves existing cases and assertions. Hardware, transport,
 processes and time use controlled boundaries. Planning tests inject responses;

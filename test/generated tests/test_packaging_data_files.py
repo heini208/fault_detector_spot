@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("stale_kind", ["dangling_symlink", "copied_file"])

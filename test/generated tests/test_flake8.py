@@ -21,7 +21,7 @@ import pytest
 @pytest.mark.flake8
 @pytest.mark.linter
 def test_production_static_errors():
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     rc, errors = main_with_errors(argv=[
         '--config', str(root / 'setup.cfg'),
         str(root / 'fault_detector_spot'), str(root / 'launch'),
