@@ -69,8 +69,10 @@ execution, acquisition and reopened measurement files for success, one acquisiti
 retry, confirmed skip and unconfirmed stop. Its exact node IDs and expected file
 outcomes are in the [evidence table](../../documentation/testing.md#three-point-playback-and-measurement-evidence).
 Synthetic sample values prove visit attribution, not repeatability. Stopped sources
-and old requests are fenced; old-timestamp packets received during a new active
-visit are not rejected, which remains a gap.
+and old requests are fenced. Physical head packets captured before the current
+source activation cannot satisfy readiness or enter its measurement files. This
+requires synchronized ROS timestamps; the verification guide states the clock
+and auxiliary-stream limits.
 
 Hardware, transport, processes and time use controlled boundaries. Process-session
 startup, native MoveIt planning and real physical execution are not verified by

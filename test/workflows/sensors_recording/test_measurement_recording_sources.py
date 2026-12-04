@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from rclpy.time import Time
 from sensor_msgs.msg import Temperature
+from std_msgs.msg import Float64
 
 from fault_detector_spot.inspection.measurement import (
     MeasurementCompletionState,
@@ -31,7 +32,8 @@ from fault_detector_spot.inspection.model.sensor_models import (
 
 class _Node:
     def __init__(self, nanoseconds=7_000_000_011):
-        self.clock = SimpleNamespace(now=lambda: Time(nanoseconds=nanoseconds))
+        self.nanoseconds = nanoseconds
+        self.clock = SimpleNamespace(now=lambda: Time(nanoseconds=self.nanoseconds))
         self.subscription = None
         self.subscription_callback = None
         self.timer = None
@@ -130,6 +132,53 @@ def test_ros_topic_source_subscribes_only_while_recording(tmp_path):
     assert first_samples == [("temperature", 7_000_000_011)]
     assert finalized.sample_counts == {"temperature": 2}
     assert node.destroyed == [node.subscription]
+
+
+@pytest.mark.parametrize("stamp_offset,receipt_offset,accepted", [
+    pytest.param(-1, 10, False, id="before-activation"),
+    pytest.param(0, 10, True, id="activation-boundary"),
+    pytest.param(5, 10, True, id="inside-window"),
+    pytest.param(10, 10, True, id="receipt-boundary"),
+    pytest.param(11, 10, False, id="future"),
+    pytest.param(0, -1, False, id="active-clock-rewind"),
+    pytest.param("zero", 10, False, id="unsynchronized"),
+    pytest.param("missing", 10, False, id="headerless"),
+    pytest.param("invalid", 10, False, id="negative-stamp"),
+])
+def test_physical_samples_require_current_capture_time_not_storage_identity(
+    tmp_path, stamp_offset, receipt_offset, accepted,
+):
+    node = _Node(nanoseconds=10_000_000_000)
+    message_type = "std_msgs/msg/Float64" if stamp_offset == "missing" else "sensor_msgs/msg/Temperature"
+    channel = SensorChannel("field", "/sensors/bmm150_probe/field", message_type)
+    # Storage identity can be ahead of ROS time after repeated starts or a rewind.
+    recording = _recording(channel, started_at_ns=node.nanoseconds + 100)
+    repository = MeasurementRepository(tmp_path)
+    repository.create(recording)
+    first_samples = []
+    source = RosTopicRecordingSource(
+        node=node, repository=repository, recording=recording, channel=channel,
+        require_current_sample=True, on_first_sample=lambda *_args: first_samples.append(True),
+    )
+    source.start()
+    message = Temperature(temperature=4.5)
+    if isinstance(stamp_offset, int):
+        message.header.stamp = Time(nanoseconds=node.nanoseconds + stamp_offset).to_msg()
+    elif stamp_offset == "missing":
+        message = Float64(data=4.5)
+    elif stamp_offset == "invalid":
+        message.header.stamp.sec = -1
+    node.nanoseconds += receipt_offset
+    node.subscription_callback(message)
+    source.stop()
+    saved = repository.finalize(recording, MeasurementCompletionState.COMPLETE, recording.started_at_ns)
+
+    assert first_samples == ([True] if accepted else [])
+    assert saved.sample_counts == {"field": int(accepted)}
+    rows = repository.get_channel_path(saved, "field").read_text().splitlines()
+    assert len(rows) == int(accepted)
+    if rows:
+        assert json.loads(rows[0])["source_time_ns"] == 10_000_000_000 + stamp_offset
 
 
 @pytest.mark.parametrize("externally_sampled", [False, True])

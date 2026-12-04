@@ -24,7 +24,7 @@ from fault_detector_spot.application.behaviour_tree.behaviours.command_subscribe
 from fault_detector_spot.application.behaviour_tree.command_status_ledger import CommandStatusLedger
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.commanding.semantic_command import InspectionSelection, SemanticCommand
-from fault_detector_spot.application.coordinators.sensor_acquisition_coordinator import SensorAcquisitionCoordinator
+from fault_detector_spot.application.coordinators.sensor_acquisition_coordinator import SensorAcquisitionCoordinator, SensorAcquisitionStatus
 from fault_detector_spot.application.recording.recorded_step import RecordedStep
 from fault_detector_spot.application.ros.command_request_adapter import command_request_from_message
 from fault_detector_spot.application.ros.command_transport import RosCommandTransport
@@ -140,9 +140,9 @@ class InspectionBus(FakeNode):
     def get_parameter(self, name):
         return SimpleNamespace(value=self.parameters[name])
 
-    def sample(self, value):
+    def sample(self, value, *, stamp_ns=None):
         message = MagneticField()
-        message.header.stamp = Time(nanoseconds=self.now_ns - 1_000_000).to_msg()
+        message.header.stamp = Time(nanoseconds=self.now_ns - 1_000_000 if stamp_ns is None else stamp_ns).to_msg()
         message.magnetic_field.x = float(value)
         self.subscriptions[TOPIC](message)
 
@@ -262,6 +262,10 @@ def test_three_point_playback_preserves_measurement_identity_and_stop_gates(
                 if request.enabled and success:
                     assert position[0] == 0.05, "Acquisition requires the final measurement pose"
                     value = round(position[1] * 10)
+                    if value != 1:
+                        # A packet captured at A can arrive through the live subscription at B/C.
+                        bus.sample(1, stamp_ns=samples[1] - 1_000_000)
+                        assert acquisition.snapshot().status is SensorAcquisitionStatus.STARTING
                     bus.sample(value)
                     samples[value] = bus.now_ns
             for timer in bus.timers:
@@ -332,7 +336,8 @@ def test_three_point_playback_preserves_measurement_identity_and_stop_gates(
                 assert record.started_at_ns <= sample["source_time_ns"] < record.finished_at_ns
         assert [(r.probe_point_id, r.completion_state.value) for r in records] == expected_records
         assert len({r.started_at_ns for r in records}) == len(records)
+        assert acquisition.recording_stopped
     finally:
         api.close()
-        acquisition.close()
+        acquisition.close(stop_unconfirmed=True)
         transport.close()

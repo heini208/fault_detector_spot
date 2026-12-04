@@ -365,15 +365,30 @@ ROS delivery and time are scripted.
 
 These are shared evidence for workflows 11, 12 and 13. Synthetic sample values
 identify the producing visit; they establish attribution, not sensor repeatability.
-Stopped recording sources and an old request are fenced. **Old-timestamp packets
-received during a new active visit are not rejected**; rejecting such stale data
-remains a gap. A separate injected-input probe reproduced this: B was marked
-complete with two samples after a packet timestamped before B started arrived
-before its fresh sample. The expected one-sample assertion failed. Production
-code is unchanged. A freshness rule needs a defined sensor/recorder clock
-contract and acquisition cutoff; the recording start timestamp is adjusted for
-unique file identity and is not always a valid cutoff. Process-session startup, native MoveIt planning and real
-physical execution are not verified by these cases.
+Stopped recording sources and old requests are fenced. The initial check exposed
+an old-packet defect: B could finish with both an A-stamped sample and its fresh
+sample. Physical head channels now require a positive source timestamp between
+actual source activation and receipt. Late A packets injected during B/C do not
+satisfy readiness and do not enter their files; fresh packets complete normally.
+
+This policy uses the existing `/sensors/<active_sensor_id>/` physical-channel
+classification. The current head firmware synchronizes epoch time with the
+micro-ROS agent; physical sensor publishers must share the recorder's ROS clock.
+Missing, zero, pre-activation and future stamps are rejected with deduplicated
+diagnostics. Auxiliary streams keep their existing timestamp behavior. The
+cutoff is captured separately from the unique recording ID timestamp, so a valid
+new capture is accepted even when storage identity has advanced beyond ROS time.
+A rewind below activation closes the acceptance window until time catches up;
+this does not identify arbitrary clock epochs or guarantee freshness under clock
+resets. Process-session startup and real physical execution remain separate.
+
+Boundary checks are
+`test/workflows/sensors_recording/test_measurement_recording_sources.py::test_physical_samples_require_current_capture_time_not_storage_identity`
+and
+`test/workflows/sensors_recording/test_sensor_acquisition_coordinator.py::test_failed_attempt_is_finalized_and_retry_creates_separate_recording[rewound-clock]`.
+The focused acquisition/execution run passed 176 cases. Temporary mutations that
+disabled the timestamp gate or used the unique recording ID as the cutoff both
+failed the relevant assertions.
 
 Reproduce the four cases with:
 
@@ -383,22 +398,19 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
 ```
 
 Three-point run source: base commit
-`23fee1d3dd7a989638acfe1b60cac1365d4a4082` plus this uncommitted test and
-documentation update. The full offline command above passed **5,363 tests**,
+`33f5b39` (before the freshness fix). The full offline command above passed **5,363 tests**,
 with no failures or skips, in **166.09 seconds** on 2026-12-04; it reported
-9,467 NumPy matrix warnings. Against that commit's recorded 5,359-test baseline,
-this adds **four cases and 338 test lines**, including boundary helpers. Existing
-tests and production code are unchanged.
+9,467 NumPy matrix warnings. Against the prior `23fee1d` baseline of 5,359 tests,
+that step added **four cases and 338 test lines**, including boundary helpers.
+The later freshness change updates production and the related source fixtures.
 
 Four temporary fault probes each made the new check fail: wrong point identity,
 early acquisition stop, false idle confirmation and accepting data after source
 stop. These mutations and the old-packet input probe are not retained tests.
 Local run artifacts are `/tmp/inspection-measurement-offline.log`,
 `/tmp/inspection-measurement-offline.xml` and
-`/tmp/inspection-measurement-evidence.json`. The temporary probe can be reproduced
-in this workspace after sourcing ROS with
-`QT_QPA_PLATFORM=offscreen python3 /tmp/inspection_measurement_fault_probe.py old_packet_during_b`;
-it is expected to fail until the freshness gap is resolved.
+`/tmp/inspection-measurement-evidence.json`. The formerly failing stale-packet input is now retained directly in the A/B/C
+scenario, so reproducing the current protection needs no temporary script.
 
 ## Keeping the suite small and readable
 

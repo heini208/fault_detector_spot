@@ -62,6 +62,7 @@ class RosTopicRecordingSource:
         message_converter=message_to_ordereddict,
         callback_group=None,
         externally_subscribed: bool = False,
+        require_current_sample: bool = False,
     ):
         """Configure a source without subscribing until :meth:`start`."""
         if channel.source_kind != SensorChannelSource.ROS_TOPIC:
@@ -81,6 +82,8 @@ class RosTopicRecordingSource:
         self._message_converter = message_converter
         self._callback_group = callback_group
         self._externally_subscribed = externally_subscribed
+        self._require_current_sample = require_current_sample
+        self._capture_start_ns = None
         self._subscription = None
         self._active = False
         self._first_sample_received = False
@@ -107,6 +110,13 @@ class RosTopicRecordingSource:
                 raise RuntimeError("Measurement recording is not open")
             self._first_sample_received = False
             self._last_error_text = None
+            # Physical heads publish synchronized ROS epoch stamps. The actual
+            # activation time is independent of the unique storage timestamp,
+            # which may advance by 1 ns or remain ahead after a clock rewind.
+            self._capture_start_ns = (
+                int(self._node.get_clock().now().nanoseconds)
+                if self._require_current_sample else None
+            )
             self._active = True
             if self._externally_subscribed:
                 return
@@ -152,9 +162,17 @@ class RosTopicRecordingSource:
                 receive_time_ns = int(
                     self._node.get_clock().now().nanoseconds
                 )
+                source_time_ns = message_source_time_ns(message)
+                if self._capture_start_ns is not None:
+                    if source_time_ns is None or source_time_ns == 0:
+                        raise ValueError("Physical sensor sample requires a nonzero synchronized ROS timestamp")
+                    # A rewind below activation also closes this window until
+                    # the clock catches up. This is not an epoch-reset protocol.
+                    if not self._capture_start_ns <= source_time_ns <= receive_time_ns:
+                        raise ValueError("Physical sensor sample timestamp is outside the current acquisition window")
                 sample = {
                     "receive_time_ns": receive_time_ns,
-                    "source_time_ns": message_source_time_ns(message),
+                    "source_time_ns": source_time_ns,
                     "data": dict(self._message_converter(message)),
                 }
                 self._repository.append_sample(

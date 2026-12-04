@@ -369,7 +369,10 @@ class SensorAcquisitionCoordinator:
             )
             if channel.source_kind is SensorChannelSource.ROS_TOPIC:
                 self._ensure_subscription(channel)
-                source = RosTopicRecordingSource(**options, externally_subscribed=True)
+                source = RosTopicRecordingSource(
+                    **options, externally_subscribed=True,
+                    require_current_sample=channel.channel_id in session.physical_channels,
+                )
             else:
                 source = SpotGeometryRecordingSource(
                     **options,

@@ -95,6 +95,12 @@ def request():
     )
 
 
+def magnetic_sample(timestamp_ns=START_NS):
+    sample = MagneticField()
+    sample.header.stamp.sec, sample.header.stamp.nanosec = divmod(timestamp_ns, 1_000_000_000)
+    return sample
+
+
 def complete(future, success=True):
     future.set_result(SetSensorAcquisition.Response(success=success, detail="ok"))
 
@@ -123,8 +129,8 @@ def test_recording_requires_head_readiness_and_confirmed_stop(tmp_path, first):
     assert coordinator.start(request()).status is SensorAcquisitionStatus.STARTING
     topic_callback(node, "/odom")(Odometry())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
-    sample = MagneticField()
-    sample.header.stamp = Time(sec=12, nanosec=345)
+    sample = magnetic_sample()
+    node.get_clock.return_value.now.return_value.nanoseconds = START_NS + 10
     sample.magnetic_field.x = 1.25
     receive = topic_callback(node)
     if first == "acknowledgement":
@@ -155,8 +161,8 @@ def test_recording_requires_head_readiness_and_confirmed_stop(tmp_path, first):
     assert saved.sample_counts == {"magnetic_field": 1, "odometry": 1}
     sample_path = repository.get_channel_path(saved, "magnetic_field")
     row, = [json.loads(line) for line in sample_path.read_text().splitlines()]
-    assert row["receive_time_ns"] == START_NS
-    assert row["source_time_ns"] == 12_000_000_345
+    assert row["receive_time_ns"] == START_NS + 10
+    assert row["source_time_ns"] == START_NS
     assert row["data"]["magnetic_field"] == {"x": 1.25, "y": 0.0, "z": 0.0}
     states = [call.args[0].state for call in publisher.publish.call_args_list]
     assert StateMessage.STATE_RECORDING in states
@@ -216,7 +222,7 @@ def test_latch_alone_preserves_cancelled_metadata_when_head_ack_overtakes_abort_
     coordinator, repository, node, _, started, stopped = make_coordinator(tmp_path)
     coordinator.start(request())
     complete(started)
-    topic_callback(node)(MagneticField())
+    topic_callback(node)(magnetic_sample())
     if ordinary_stop_started:
         coordinator.stop()
     coordinator.latch_software_stop()
@@ -233,7 +239,7 @@ def test_sample_write_failure_is_preserved_through_source_and_stop(tmp_path, mon
     coordinator.start(request())
     complete(started)
     receive = topic_callback(node)
-    receive(MagneticField())
+    receive(magnetic_sample())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     active = coordinator._session.recording
     stream = repository._open_recordings[active.identity].channel_files["magnetic_field"]
@@ -243,8 +249,8 @@ def test_sample_write_failure_is_preserved_through_source_and_stop(tmp_path, mon
 
     with monkeypatch.context() as patch:
         patch.setattr(stream, "write", fail_write)
-        receive(MagneticField())
-    receive(MagneticField())
+        receive(magnetic_sample())
+    receive(magnetic_sample())
     coordinator.stop()
     complete(stopped)
 
@@ -257,13 +263,14 @@ def test_sample_write_failure_is_preserved_through_source_and_stop(tmp_path, mon
     assert coordinator._session is None
 
 
-def test_failed_attempt_is_finalized_and_retry_creates_separate_recording(tmp_path):
+@pytest.mark.parametrize("clock_delta", [0, -1_000_000_000], ids=["same-clock", "rewound-clock"])
+def test_failed_attempt_is_finalized_and_retry_creates_separate_recording(tmp_path, clock_delta):
     coordinator, repository, node, client, started, stopped = make_coordinator(tmp_path)
     assert coordinator.recording_stopped
     coordinator.start(request())
     complete(started)
     first_sample = coordinator._session.sources[0]._on_first_sample
-    topic_callback(node)(MagneticField())
+    topic_callback(node)(magnetic_sample())
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     assert not coordinator.recording_stopped
     coordinator.abort_recording()
@@ -275,17 +282,20 @@ def test_failed_attempt_is_finalized_and_retry_creates_separate_recording(tmp_pa
     assert failed.completion_state is MeasurementCompletionState.FAILED
     next_started, next_stopped = Future(), Future()
     client.call_async.side_effect = [next_started, next_stopped]
+    node.get_clock.return_value.now.return_value.nanoseconds = START_NS + clock_delta
     coordinator.start(request())
     complete(next_started)
     first_sample("magnetic_field", START_NS)  # Late callback from the failed attempt.
+    topic_callback(node)(magnetic_sample(START_NS if clock_delta else START_NS - 1))
     assert coordinator.snapshot().status is SensorAcquisitionStatus.STARTING
-    topic_callback(node)(MagneticField())
+    topic_callback(node)(magnetic_sample(START_NS + clock_delta))
     assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
     assert coordinator._session.recording.started_at_ns == START_NS + 1
     coordinator.stop()
     complete(next_stopped)
     assert coordinator.recording_stopped
     assert stored(repository, START_NS + 1).completion_state is MeasurementCompletionState.COMPLETE
+    assert stored(repository, START_NS + 1).sample_counts["magnetic_field"] == 1
     assert stored(repository).completion_state is MeasurementCompletionState.FAILED
 
 
@@ -307,7 +317,7 @@ def test_software_stop_retains_interrupted_measurement_and_requests_shutdown_onc
     coordinator.start(request())
     if phase != "starting":
         complete(started)
-        topic_callback(node)(MagneticField())
+        topic_callback(node)(magnetic_sample())
     if phase == "stopping":
         coordinator.stop()
     elif phase == "failed":
@@ -396,13 +406,13 @@ def test_recordings_reuse_resources_and_ignore_late_callbacks(tmp_path, monkeypa
         complete(started)
         receive = topic_callback(node)
         if attempt:  # Also exercise a stop before the first physical sample.
-            receive(MagneticField())
+            receive(magnetic_sample())
             assert coordinator.snapshot().status is SensorAcquisitionStatus.RECORDING
         coordinator.stop()
         complete(stopped)
         timer.cancel.assert_called()
         # ROS may already have queued these callbacks when finalization finishes.
-        receive(MagneticField())
+        receive(magnetic_sample())
         tick()
         assert coordinator.snapshot().status is SensorAcquisitionStatus.IDLE
         assert stored(repository, START_NS + attempt).sample_counts['magnetic_field'] == int(attempt > 0)
