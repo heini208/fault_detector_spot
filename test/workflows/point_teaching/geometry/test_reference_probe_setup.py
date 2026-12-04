@@ -15,10 +15,7 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
     approve_surface_alignment_pose,
     derive_aligned_preapproach_pose,
     initialize_reference_probe_setup,
-    invalidate_probe_setup_approvals,
     probe_pose_to_hand_pose,
-    refine_probe_pose,
-    rotate_vector,
 )
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
     ReferenceSurfaceTarget,
@@ -165,59 +162,3 @@ def test_probe_pose_is_converted_to_required_hand_pose():
     assert math.isclose(desired_hand.position.x, 0.90)
     assert math.isclose(desired_hand.position.y, 2.0)
     assert math.isclose(desired_hand.position.z, 3.0)
-
-
-def test_refinement_translation_uses_fixed_surface_axes():
-    current = pose(x=0.4, y=0.2, z=0.5)
-
-    refined = refine_probe_pose(
-        current,
-        yaw_quaternion(90.0),
-        local_translation=Vector3Data(x=0.0, y=0.01, z=0.02),
-    )
-
-    assert refined.position.x == pytest.approx(0.39)
-    assert refined.position.y == pytest.approx(0.20)
-    assert refined.position.z == pytest.approx(0.52)
-
-
-def test_refinement_rotation_keeps_the_sensor_tip_position_fixed():
-    refined = refine_probe_pose(
-        pose(),
-        QuaternionData.identity(),
-        pitch_rad=math.radians(-5.0),
-        yaw_rad=math.radians(3.0),
-    )
-
-    assert refined.orientation != QuaternionData.identity()
-    assert refined.position == Vector3Data.zero()
-    assert math.isclose(
-        math.sqrt(
-            refined.orientation.x ** 2
-            + refined.orientation.y ** 2
-            + refined.orientation.z ** 2
-            + refined.orientation.w ** 2
-        ),
-        1.0,
-        abs_tol=1e-9,
-    )
-
-
-def test_refinement_invalidates_stage_and_dependent_approvals():
-    setup = initialize_reference_probe_setup(target())
-    setup = approve_safe_approach_pose(setup, pose(x=0.30))
-    setup = approve_surface_alignment_pose(setup, pose(x=0.15))
-    setup = approve_probe_pose(setup, pose(x=0.03))
-
-    alignment_changed = invalidate_probe_setup_approvals(
-        setup,
-        "alignment",
-    )
-    probe_changed = invalidate_probe_setup_approvals(setup, "probe")
-
-    assert alignment_changed.safe_approach_approved
-    assert not alignment_changed.surface_alignment_approved
-    assert not alignment_changed.probe_pose_approved
-    assert probe_changed.safe_approach_approved
-    assert probe_changed.surface_alignment_approved
-    assert not probe_changed.probe_pose_approved

@@ -1,6 +1,5 @@
 """Transient probe-point setup poses and frame conversion helpers."""
 
-import math
 from dataclasses import dataclass
 
 from fault_detector_spot.inspection.geometry.pose import (
@@ -14,12 +13,10 @@ from fault_detector_spot.inspection.geometry.pose import (
 )
 from fault_detector_spot.shared.geometry.rotation import (
     multiply_quaternions,
-    quaternion_from_euler,
     rotate_vector,
 )
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
-    QuaternionData,
     Vector3Data,
 )
 from fault_detector_spot.inspection.sensing.surface_distance_validation import (
@@ -163,83 +160,6 @@ def derive_aligned_preapproach_pose(
     return result
 
 
-def refine_probe_pose(
-    current_probe_pose_object: PoseData,
-    surface_orientation_object: QuaternionData,
-    local_translation: Vector3Data = None,
-    pitch_rad: float = 0.0,
-    yaw_rad: float = 0.0,
-) -> PoseData:
-    """Translate in supplied axes and rotate about the sensor tip."""
-    current_probe_pose_object.validate()
-    surface_orientation_object.validate()
-    translation = local_translation or Vector3Data.zero()
-    translation.validate()
-    for label, value in (("Pitch", pitch_rad), ("Yaw", yaw_rad)):
-        if not math.isfinite(value):
-            raise ValueError(f"{label} refinement must be finite")
-
-    translation_object = rotate_vector(
-        surface_orientation_object,
-        translation,
-    )
-    local_rotation = _pitch_yaw_quaternion(pitch_rad, yaw_rad)
-    result = PoseData(
-        position=add_vectors(
-            current_probe_pose_object.position,
-            translation_object,
-        ),
-        orientation=multiply_quaternions(
-            current_probe_pose_object.orientation,
-            local_rotation,
-        ),
-    )
-    result.validate()
-    return result
-
-
-def invalidate_probe_setup_approvals(
-    setup: ReferenceProbeSetup,
-    stage: str,
-) -> ReferenceProbeSetup:
-    """Invalidate only geometry changed by one refinement stage."""
-    _validate_setup(setup)
-    if stage == "approach":
-        safe_approved = False
-        alignment_approved = setup.surface_alignment_approved
-        probe_approved = setup.probe_pose_approved
-    elif stage == "alignment":
-        safe_approved = setup.safe_approach_approved
-        alignment_approved = False
-        probe_approved = False
-    elif stage == "probe":
-        safe_approved = setup.safe_approach_approved
-        alignment_approved = setup.surface_alignment_approved
-        probe_approved = False
-    else:
-        raise ValueError(f"Unknown probe refinement stage: {stage}")
-    return ReferenceProbeSetup(
-        surface_target=setup.surface_target,
-        safe_approach_pose_object=setup.safe_approach_pose_object,
-        aligned_preapproach_pose_object=(
-            setup.aligned_preapproach_pose_object
-        ),
-        probe_pose_object=setup.probe_pose_object,
-        safe_approach_approved=safe_approved,
-        surface_alignment_approved=alignment_approved,
-        probe_pose_approved=probe_approved,
-    )
-
-
-def _pitch_yaw_quaternion(
-    pitch_rad: float,
-    yaw_rad: float,
-) -> QuaternionData:
-    pitch = quaternion_from_euler("y", pitch_rad)
-    yaw = quaternion_from_euler("z", yaw_rad)
-    return multiply_quaternions(yaw, pitch)
-
-
 def _distance_delta(surface_target: ReferenceSurfaceTarget) -> float:
     _validate_surface_target(surface_target)
     return _validated_distance_delta(
@@ -289,11 +209,9 @@ __all__ = [
     "compose_poses",
     "derive_aligned_preapproach_pose",
     "initialize_reference_probe_setup",
-    "invalidate_probe_setup_approvals",
     "inverse_pose",
     "multiply_quaternions",
     "probe_pose_to_hand_pose",
-    "refine_probe_pose",
     "relative_pose",
     "rotate_vector",
     "scale_vector",
