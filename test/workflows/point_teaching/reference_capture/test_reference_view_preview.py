@@ -4,7 +4,7 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from fault_detector_msgs.msg import ProbeSetupState
+from fault_detector_msgs.msg import ProbeSetupIntent, ProbeSetupState
 from PyQt5.QtWidgets import QLabel
 from sensor_msgs.msg import Image
 
@@ -95,7 +95,7 @@ def test_state_requests_preview_from_application_service(application):
 
 
 @pytest.mark.parametrize("offset", [(0, 0), (103, 57)])
-def test_preview_preserves_authoritative_source_pixel(application, offset):
+def test_preview_preserves_authoritative_source_pixel_until_camera_changes(application, offset):
     controls = FinalizingInspectionControls(FakeUI())
     state = setup_state()
     state.reference_pixel_u += offset[0]
@@ -106,10 +106,21 @@ def test_preview_preserves_authoritative_source_pixel(application, offset):
 
     assert controls.apply_reference_preview(response) is True
 
-    widget = controls.reference_view_widgets[0]
+    widget = controls.reference_view_widget
     assert widget.selected_image_point.u == 2 + offset[0]
     assert widget.selected_image_point.v == 1 + offset[1]
-    assert controls._reference_slot_view_ids[0] == "slot1_hand"
+    assert controls._reference_view_id == "slot1_hand"
+
+    controls.ui.requests.clear()
+    dropdown = controls.reference_camera_dropdown
+    dropdown.setCurrentIndex(dropdown.findData(""))
+
+    assert widget.selected_image_point is None
+    assert controls._reference_view_id == ""
+    assert not controls.clear_reference_pixel_button.isEnabled()
+    assert [intent.operation for intent in controls.ui.requests] == [
+        ProbeSetupIntent.OPERATION_CLEAR_REFERENCE_PIXEL,
+    ]
 
 
 def test_stale_preview_is_ignored(application):
@@ -117,4 +128,4 @@ def test_stale_preview_is_ignored(application):
     controls.apply_setup_state(setup_state())
 
     assert controls.apply_reference_preview(preview("old_view")) is False
-    assert controls._reference_slot_view_ids == ["", "", ""]
+    assert controls._reference_view_id == ""

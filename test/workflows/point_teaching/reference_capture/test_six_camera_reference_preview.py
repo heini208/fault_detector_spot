@@ -96,15 +96,17 @@ def make_preview(view_id, camera_id, slot_index):
 
 
 @pytest.mark.parametrize("replace_existing", [False, True])
-def test_capture_request_is_independent_of_display_dropdowns(application, replace_existing):
+@pytest.mark.parametrize("camera_id", ["", "hand", "back", "right"])
+def test_capture_request_is_independent_of_display_camera(
+    application, replace_existing, camera_id,
+):
     ui = FakeUI()
     controls = FinalizingInspectionControls(ui)
     controls._probe_setup_state = make_state()
     controls.replace_reference_view_checkbox.setChecked(replace_existing)
 
-    for index, camera_id in enumerate(("hand", "back", "right")):
-        dropdown = controls.reference_camera_dropdowns[index]
-        dropdown.setCurrentIndex(dropdown.findData(camera_id))
+    dropdown = controls.reference_camera_dropdown
+    dropdown.setCurrentIndex(dropdown.findData(camera_id))
 
     assert controls.handle_capture_reference_view() is True
     assert ui.capture_calls == [replace_existing]
@@ -116,14 +118,14 @@ def test_dropdown_fetches_saved_camera_from_any_capture_slot(application):
     controls.apply_setup_state(make_state())
     ui.probe_setup_client.preview_requests.clear()
 
-    dropdown = controls.reference_camera_dropdowns[0]
+    dropdown = controls.reference_camera_dropdown
     dropdown.setCurrentIndex(dropdown.findData("right"))
 
     assert ui.probe_setup_client.preview_requests == ["slot4_right"]
 
     response = make_preview("slot4_right", "right", 3)
     assert controls.apply_reference_preview(response) is True
-    assert controls._reference_slot_view_ids[0] == "slot4_right"
+    assert controls._reference_view_id == "slot4_right"
 
 
 def test_preview_is_routed_by_camera_not_persisted_slot(application):
@@ -132,10 +134,10 @@ def test_preview_is_routed_by_camera_not_persisted_slot(application):
     controls.apply_setup_state(make_state())
     ui.probe_setup_client.preview_requests.clear()
 
-    dropdown = controls.reference_camera_dropdowns[0]
+    dropdown = controls.reference_camera_dropdown
     dropdown.setCurrentIndex(dropdown.findData("back"))
     dropdown.setCurrentIndex(dropdown.findData("hand"))
 
     response = make_preview("slot6_hand", "hand", 5)
     assert controls.apply_reference_preview(response) is True
-    assert controls._reference_slot_view_ids[0] == "slot6_hand"
+    assert controls._reference_view_id == "slot6_hand"

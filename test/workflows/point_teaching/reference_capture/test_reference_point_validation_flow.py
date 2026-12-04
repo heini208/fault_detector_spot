@@ -57,7 +57,7 @@ def prepared_controls(valid_depth=True, valid_setup=True):
         tuple(state.reference_view_ids),
     )
     controls._probe_setup_state = state
-    controls._reference_slot_view_ids[0] = "slot6_hand"
+    controls._reference_view_id = "slot6_hand"
 
     class Point:
         u = 40

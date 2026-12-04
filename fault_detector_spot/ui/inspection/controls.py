@@ -83,9 +83,9 @@ class InspectionControls(UIControlHelper):
 
     def __init__(self, parent_ui):
         self._probe_setup_state = None
-        self._reference_slot_view_ids = ["", "", ""]
+        self._reference_view_id = ""
         self._preview_signature = None
-        self._active_reference_slot = None
+        self._reference_selection_active = False
         self._probe_setup = None
         self._refinement_presentation = None
         self._distance_failure_requires_retraction = False
@@ -337,13 +337,7 @@ class InspectionControls(UIControlHelper):
         )
 
     def _create_reference_widgets(self):
-        self.reference_view_widgets = [
-            ReferenceViewWidget(),
-            ReferenceViewWidget(),
-            ReferenceViewWidget(),
-        ]
-        self.reference_view_widget = self.reference_view_widgets[0]
-        self.reference_camera_dropdowns = []
+        self.reference_view_widget = ReferenceViewWidget()
         self.replace_reference_view_checkbox = QCheckBox(
             "Replace existing"
         )
@@ -577,15 +571,12 @@ class InspectionControls(UIControlHelper):
         self.save_probe_point_status_label.setWordWrap(True)
 
         self._set_probe_setup_buttons_enabled(False)
-        for slot_index, widget in enumerate(self.reference_view_widgets):
-            widget.image_point_changed.connect(
-                lambda u, v, slot=slot_index:
-                self._handle_reference_slot_point_changed(slot, u, v)
-            )
-            widget.image_point_cleared.connect(
-                lambda slot=slot_index:
-                self._handle_reference_slot_point_cleared(slot)
-            )
+        self.reference_view_widget.image_point_changed.connect(
+            self._handle_reference_point_changed
+        )
+        self.reference_view_widget.image_point_cleared.connect(
+            self._handle_reference_point_cleared
+        )
         self.reference_approach_mode_dropdown.currentIndexChanged.connect(
             self._handle_approach_mode_changed
         )
@@ -635,7 +626,7 @@ class InspectionControls(UIControlHelper):
             field.textChanged.connect(
                 self._update_save_probe_point_state
             )
-        self._create_reference_camera_dropdowns()
+        self._create_reference_camera_dropdown()
         self.refinement_dialog = ProbeRefinementDialog(
             self, request_close=self.request_close_refinement_workflow,
         )
@@ -929,21 +920,16 @@ class InspectionControls(UIControlHelper):
             if not same_routine:
                 self.base_position_dialog.hide()
 
-    def _create_reference_camera_dropdowns(self):
-        for slot_index, content in enumerate(self.reference_view_widgets):
-            dropdown = QComboBox()
-            dropdown.addItem("None", "")
-            for camera in REFERENCE_CAMERAS:
-                dropdown.addItem(camera.display_name, camera.camera_id)
-            default_id = "hand" if slot_index == 0 else ""
-            dropdown.setCurrentIndex(dropdown.findData(default_id))
-            dropdown.currentIndexChanged.connect(
-                lambda _index, slot=slot_index:
-                self._handle_reference_camera_selection_changed(slot)
-            )
-            self.reference_camera_dropdowns.append(dropdown)
-            if not default_id:
-                content.clear_preview("No camera selected")
+    def _create_reference_camera_dropdown(self):
+        dropdown = QComboBox()
+        dropdown.addItem("None", "")
+        for camera in REFERENCE_CAMERAS:
+            dropdown.addItem(camera.display_name, camera.camera_id)
+        dropdown.setCurrentIndex(dropdown.findData("hand"))
+        dropdown.currentIndexChanged.connect(
+            self._handle_reference_camera_selection_changed
+        )
+        self.reference_camera_dropdown = dropdown
 
     def _make_refinement_controls(self, stage):
         container = QWidget()
@@ -1110,17 +1096,9 @@ class InspectionControls(UIControlHelper):
         }
         return labels[action]
 
-    def _handle_reference_slot_point_changed(self, slot_index, u, v):
-        view_id = self._reference_slot_view_ids[slot_index]
-        for candidate_index, widget in enumerate(
-            self.reference_view_widgets
-        ):
-            if candidate_index == slot_index:
-                continue
-            widget.blockSignals(True)
-            widget.clear_selection()
-            widget.blockSignals(False)
-        self._active_reference_slot = slot_index
+    def _handle_reference_point_changed(self, u, v):
+        view_id = self._reference_view_id
+        self._reference_selection_active = True
         if not view_id:
             self._show_setup_error(
                 "Select Reference Point",
@@ -1142,26 +1120,26 @@ class InspectionControls(UIControlHelper):
         intent.pixel_v = int(v)
         self._submit_probe_setup(intent)
 
-    def _handle_reference_slot_point_cleared(self, slot_index):
-        if self._active_reference_slot == slot_index:
+    def _handle_reference_point_cleared(self):
+        if self._reference_selection_active:
             self._handle_reference_image_point_cleared()
-            self._active_reference_slot = None
+            self._reference_selection_active = False
             intent = ProbeSetupIntent()
             intent.operation = (
                 ProbeSetupIntent.OPERATION_CLEAR_REFERENCE_PIXEL
             )
             self._submit_probe_setup(intent)
 
-    def _clear_all_reference_selections(self):
-        for widget in self.reference_view_widgets:
-            widget.blockSignals(True)
-            widget.clear_selection()
-            widget.blockSignals(False)
-        self._active_reference_slot = None
+    def _clear_reference_selection(self):
+        widget = self.reference_view_widget
+        widget.blockSignals(True)
+        widget.clear_selection()
+        widget.blockSignals(False)
+        self._reference_selection_active = False
         self._handle_reference_image_point_cleared()
 
     def handle_clear_reference_pixel(self):
-        self._clear_all_reference_selections()
+        self._clear_reference_selection()
         intent = ProbeSetupIntent()
         intent.operation = ProbeSetupIntent.OPERATION_CLEAR_REFERENCE_PIXEL
         return self._submit_probe_setup(intent)
@@ -1202,17 +1180,12 @@ class InspectionControls(UIControlHelper):
         return self._submit_probe_setup(intent)
 
     def _clear_reference_previews(self, message):
-        self._reference_slot_view_ids = ["", "", ""]
-        self._active_reference_slot = None
-        for slot_index, widget in enumerate(self.reference_view_widgets):
-            camera_id = (
-                self.reference_camera_dropdowns[slot_index].currentData()
-                if slot_index < len(self.reference_camera_dropdowns)
-                else ""
-            )
-            widget.clear_preview(
-                message if camera_id else "No camera selected"
-            )
+        self._reference_view_id = ""
+        self._reference_selection_active = False
+        self.reference_view_widget.clear_preview(
+            message if self.reference_camera_dropdown.currentData()
+            else "No camera selected"
+        )
         self._handle_reference_image_point_cleared()
 
     def _handle_reference_image_point_changed(self, u, v):
@@ -2021,7 +1994,7 @@ class InspectionControls(UIControlHelper):
                 "Expected a ProbeSetupState message"
             )
         view = probe_setup_state_to_view(state)
-        previous_views = tuple(self._reference_slot_view_ids)
+        previous_view_id = self._reference_view_id
         self._probe_setup_state = state
         self.routine_navigation_controls.apply_setup_state(state)
         self._apply_object_and_routine_lists(state)
@@ -2041,7 +2014,7 @@ class InspectionControls(UIControlHelper):
         ):
             self._preview_signature = signature
             self._request_reference_previews(state)
-        elif previous_views != tuple(self._reference_slot_view_ids):
+        elif previous_view_id != self._reference_view_id:
             self._restore_authoritative_selection()
         self._set_status_text(state.detail)
         return True
@@ -2180,13 +2153,9 @@ class InspectionControls(UIControlHelper):
         state = self._probe_setup_state
         if state is None or not state.has_reference_pixel:
             return
-        try:
-            slot_index = self._reference_slot_view_ids.index(
-                state.selected_reference_view_id
-            )
-        except ValueError:
+        if self._reference_view_id != state.selected_reference_view_id:
             return
-        widget = self.reference_view_widgets[slot_index]
+        widget = self.reference_view_widget
         widget.blockSignals(True)
         widget.set_selected_image_point(
             ImagePoint(
@@ -2195,7 +2164,7 @@ class InspectionControls(UIControlHelper):
             )
         )
         widget.blockSignals(False)
-        self._active_reference_slot = slot_index
+        self._reference_selection_active = True
 
     def _load_selected_object(self, _index=None):
         object_id = self.saved_object_dropdown.currentData()

@@ -340,7 +340,7 @@ class FinalizingInspectionControls(InspectionControls):
         return (
             bool(state.has_reference_pixel)
             and state.selected_reference_view_id
-            == self._reference_slot_view_ids[0]
+            == self._reference_view_id
             and int(state.reference_pixel_u) == int(point.u)
             and int(state.reference_pixel_v) == int(point.v)
         )
@@ -452,23 +452,14 @@ class FinalizingInspectionControls(InspectionControls):
         self._reference_preview_cache = {}
 
     def _selected_reference_camera_id(self):
-        if not self.reference_camera_dropdowns:
-            return ""
-        return str(self.reference_camera_dropdowns[0].currentData() or "")
+        return str(self.reference_camera_dropdown.currentData() or "")
 
     def _set_reference_camera_defaults(self):
-        if not self.reference_camera_dropdowns:
-            return
-        dropdown = self.reference_camera_dropdowns[0]
+        dropdown = self.reference_camera_dropdown
         dropdown.blockSignals(True)
         default_id = "hand" if dropdown.findData("hand") >= 0 else ""
         dropdown.setCurrentIndex(dropdown.findData(default_id))
         dropdown.blockSignals(False)
-        for slot_index in range(1, len(self.reference_camera_dropdowns)):
-            hidden_dropdown = self.reference_camera_dropdowns[slot_index]
-            hidden_dropdown.blockSignals(True)
-            hidden_dropdown.setCurrentIndex(hidden_dropdown.findData(""))
-            hidden_dropdown.blockSignals(False)
 
     def handle_capture_reference_view(self):
         """Request the server-owned complete six-camera capture."""
@@ -524,29 +515,26 @@ class FinalizingInspectionControls(InspectionControls):
             source_region=region,
         )
         widget.blockSignals(False)
-        self._reference_slot_view_ids[0] = response.reference_view_id
+        self._reference_view_id = response.reference_view_id
         self.reference_view_status_label.setText(
             "Reference view: remote preview ready"
         )
         self._restore_authoritative_selection()
 
-    def _handle_reference_camera_selection_changed(self, slot_index):
-        if slot_index != 0 or not self.reference_camera_dropdowns:
-            return
-
+    def _handle_reference_camera_selection_changed(self, _index=None):
         state = self._probe_setup_state
         had_reference_pixel = bool(
             state is not None and state.has_reference_pixel
         )
 
         camera_id = self._selected_reference_camera_id()
-        self._reference_slot_view_ids[0] = ""
+        self._reference_view_id = ""
         widget = self.reference_view_widget
         widget.blockSignals(True)
         widget.clear_selection()
         widget.blockSignals(False)
 
-        self._active_reference_slot = None
+        self._reference_selection_active = False
         self._handle_reference_image_point_cleared()
 
         if had_reference_pixel:
@@ -597,7 +585,6 @@ class FinalizingInspectionControls(InspectionControls):
         self._clear_reference_previews(
             "Loading reference preview"
         )
-        self._reference_slot_view_ids = ["", "", ""]
         if not state.selected_routine_id:
             self.reference_view_status_label.setText(
                 "Reference view: no routine selected"

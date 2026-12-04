@@ -4,6 +4,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from fault_detector_msgs.msg import ProbeSetupIntent
 from PyQt5.QtCore import QEvent, QPointF, Qt
 from PyQt5.QtGui import QImage, QMouseEvent
@@ -32,16 +33,18 @@ class FakeUI:
         return False
 
 
+@pytest.mark.parametrize("clear_source", ["button", "image"])
 def test_controls_report_and_clear_selected_pixel(
     application,
     tmp_path,
+    clear_source,
 ):
     """The setup UI mirrors the widget's transient selected coordinate."""
     controls = FinalizingInspectionControls(FakeUI(tmp_path))
     widget = controls.reference_view_widget
     widget.resize(400, 240)
     widget.set_qimage(QImage(400, 200, QImage.Format_RGB888))
-    controls._reference_slot_view_ids[0] = "slot1_hand"
+    controls._reference_view_id = "slot1_hand"
     widget.show()
     application.processEvents()
     image_rect = widget.displayed_image_rect
@@ -72,10 +75,14 @@ def test_controls_report_and_clear_selected_pixel(
     )
     assert controls.ui.requests[-1].reference_view_id == "slot1_hand"
 
-    controls.clear_reference_pixel_button.click()
+    if clear_source == "button":
+        controls.clear_reference_pixel_button.click()
+    else:
+        widget.clear_selection()
 
     assert widget.selected_image_point is None
     assert controls.clear_reference_pixel_button.isEnabled() is False
     assert controls.ui.requests[-1].operation == (
         ProbeSetupIntent.OPERATION_CLEAR_REFERENCE_PIXEL
     )
+    assert len(controls.ui.requests) == 2

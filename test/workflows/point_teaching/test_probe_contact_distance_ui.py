@@ -66,11 +66,11 @@ def test_reference_selection_rejects_invalid_clearance_without_raising(
 ):
     warnings = []
     monkeypatch.setattr(controls, "show_warning", lambda *args: warnings.append(args))
-    controls._reference_slot_view_ids[0] = "hand-view"
+    controls._reference_view_id = "hand-view"
     controls.reference_target_distance_field.setText("0.000")
     controls.reference_preapproach_distance_field.setText("0.049")
 
-    controls._handle_reference_slot_point_changed(0, 20, 30)
+    controls._handle_reference_point_changed(20, 30)
 
     assert not controls.ui.requests
     assert "at least 0.05 m" in warnings[-1][1]

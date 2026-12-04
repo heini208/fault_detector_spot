@@ -182,12 +182,7 @@ class ProbeRefinementDialog(QDialog):
         if self._workflow_controls_attached:
             return
 
-        for widget in self.controls.reference_view_widgets[1:]:
-            widget.hide()
-        for dropdown in self.controls.reference_camera_dropdowns[1:]:
-            dropdown.hide()
-
-        camera_dropdown = self.controls.reference_camera_dropdowns[0]
+        camera_dropdown = self.controls.reference_camera_dropdown
         self.reference_camera_row.addWidget(camera_dropdown, 1)
         self.reference_view_layout.addWidget(
             self.controls.reference_view_widget,
@@ -927,7 +922,7 @@ class ProbeRefinementDialog(QDialog):
             return
 
         point = self.controls.reference_view_widget.selected_image_point
-        view_id = self.controls._reference_slot_view_ids[0]
+        view_id = self.controls._reference_view_id
         state = self.controls._probe_setup_state
 
         if point is None or not view_id:

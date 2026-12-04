@@ -135,7 +135,7 @@ def test_preloads_front_and_hand_then_caches_other_cameras_on_demand(controls, c
     assert [request.reference_view_id for request, _ in service.requests] == [
         "slot6_hand", "slot1_frontleft", "slot2_frontright"]
     service.requests[0][1].set_result(preview())
-    dropdown = controls.reference_camera_dropdowns[0]
+    dropdown = controls.reference_camera_dropdown
     dropdown.setCurrentIndex(dropdown.findData(camera))
     request, future = service.requests[-1]
     assert request.reference_view_id == view
@@ -150,7 +150,7 @@ def test_preloads_front_and_hand_then_caches_other_cameras_on_demand(controls, c
 
 @pytest.mark.parametrize("change", ["object", "routine", "reference_replacement"])
 def test_old_back_camera_reply_cannot_repopulate_a_changed_selection(controls, client, change):
-    dropdown = controls.reference_camera_dropdowns[0]
+    dropdown = controls.reference_camera_dropdown
     dropdown.setCurrentIndex(dropdown.findData("back"))
     old = client._preview_client.requests[-1][1]
     if change == "reference_replacement":

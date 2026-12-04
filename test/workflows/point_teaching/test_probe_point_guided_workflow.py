@@ -126,7 +126,7 @@ def test_reference_approval_starts_existing_refinement_operation(application):
     state.reference_pixel_u = 40
     state.reference_pixel_v = 50
     controls._probe_setup_state = state
-    controls._reference_slot_view_ids[0] = "slot6_hand"
+    controls._reference_view_id = "slot6_hand"
 
     class Point:
         u = 40
