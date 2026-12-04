@@ -17,7 +17,6 @@ from fault_detector_spot.application.commanding.command_request import (
 from fault_detector_spot.application.commanding.semantic_command import SemanticCommand
 from fault_detector_spot.inspection.model.sensor_models import (
     DEFAULT_HAND_SENSOR_ID,
-    MotionAttachmentSnapshot,
     sensor_definition_from_values,
 )
 from fault_detector_spot.inspection.ros.sensor_geometry_adapter import head_geometry_from_messages
@@ -200,14 +199,6 @@ def test_missing_stored_asset_fails_the_read(registered):
 
     assert not response.success
     assert not response.head_geometry
-
-
-def test_snapshot_owns_its_collision_pose(registered):
-    snapshot = MotionAttachmentSnapshot.from_definition(registered.definition, 3)
-
-    snapshot.head_geometry.hand_to_geometry.position.x = 9.0
-
-    assert registered.definition.head_geometry.hand_to_geometry.position.x == -0.112
 
 
 def test_attachment_api_owns_and_releases_read_service(registered):

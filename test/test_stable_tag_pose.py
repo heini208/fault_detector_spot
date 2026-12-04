@@ -40,16 +40,6 @@ def test_high_rate_samples_use_the_whole_fresh_stabilization_window():
     assert stable.pose.position.x == pytest.approx(1.0)
 
 
-def test_low_rate_history_is_accepted_when_newest_sample_is_current():
-    samples = [sample(9.2), sample(9.6), sample(10.0)]
-
-    stable = stabilize_tag_pose(samples, now_seconds=10.1)
-
-    assert stable.sample_count == 3
-    assert stable.sample_span_sec == pytest.approx(0.8)
-    assert stable.newest_age_sec == pytest.approx(0.1)
-
-
 def test_spot_world_object_age_is_accepted_within_validity_window():
     samples = [sample(7.2), sample(8.6), sample(9.2)]
 

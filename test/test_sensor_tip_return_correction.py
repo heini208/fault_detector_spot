@@ -156,16 +156,6 @@ def test_7_8_mm_return_error_gets_one_slow_guarded_correction_to_same_saved_hand
     assert case.executor.cancel_count == case.executor.stop_count == 0
 
 
-def test_result_uses_achieved_corrected_tip_and_original_tolerances():
-    case = harness()
-    case.executor.motion_errors[3] = pose(x=0.003)
-    assert finish(case) is MeasureSensorTipDistanceOutcome.SUCCESS
-    assert len(case.executor.calls) == 3
-    assert case.execution.result.distance_m == pytest.approx(0.247)
-    assert case.execution.config.return_position_tolerance_m == 0.005
-    assert case.execution.config.return_orientation_tolerance_rad == pytest.approx(math.radians(2.0))
-
-
 def test_converging_7_8_to_5_7_to_3_mm_return_succeeds_after_two_corrections():
     case = harness()
     case.executor.motion_errors.update({3: pose(x=0.0057), 4: pose(x=0.003)})

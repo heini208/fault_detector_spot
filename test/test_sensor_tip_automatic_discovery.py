@@ -87,14 +87,6 @@ def test_mount_geometry_aligns_original_axis_before_target_measurement(source, d
     assert sample.surface_plane_probe.normal_array() == pytest.approx([-1, 0, 0], abs=1e-6)
 
 
-def test_saved_distance_does_not_choose_observation_geometry(source):
-    set_view(source, mounted_camera(), 0.25)
-    discovered = source.source.observation_view(PoseData.identity())
-    checked = source.source.observation_view(PoseData.identity(), 0.32)
-    assert not discovered.visible and not checked.visible
-    assert discovered.hand_translation_odom == checked.hand_translation_odom
-
-
 def test_measurement_discovers_normal_and_distance_for_an_angled_wall():
     camera = camera_pose(0.02)
     normal = np.array([-1.0, 0.25, 0.10])

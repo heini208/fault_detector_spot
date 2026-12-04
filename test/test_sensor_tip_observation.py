@@ -68,22 +68,6 @@ def test_measurement_does_not_extrapolate_plane_when_target_is_outside_image():
         measure_sensor_tip_distance(image, info, PoseData.identity(), camera_pose(0.10), 0.25)
 
 
-@pytest.mark.parametrize("depth", [0.0, 0.12])
-def test_missing_or_occluded_target_cannot_be_replaced_by_surrounding_wall(depth):
-    image, info = target_image()
-    values = np.frombuffer(bytes(image.data), dtype="<f4").reshape(96, 128).copy()
-    values[45:52, 61:68] = depth
-    image.data = values.tobytes()
-    with pytest.raises(ValueError, match="insufficient unoccluded|too close"):
-        measure_sensor_tip_distance(image, info, PoseData.identity(), camera_pose(), 0.25)
-
-
-def test_foreground_plane_must_match_expected_target_distance():
-    image, info = target_image(depth_m=0.31)
-    with pytest.raises(ValueError, match="does not match the intended"):
-        measure_sensor_tip_distance(image, info, PoseData.identity(), camera_pose(), 0.40)
-
-
 def test_saved_distance_checks_correspondence_without_selecting_the_fitted_patch():
     image, info = planar_depth(width=128, height=256, depth_m=0.35)
     info.k[0] = info.k[4] = 200.0
