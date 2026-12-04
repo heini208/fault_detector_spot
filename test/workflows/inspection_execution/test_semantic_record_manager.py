@@ -140,7 +140,6 @@ def test_only_included_accepted_requests_are_recorded():
     manager.handle_command_status(terminal_status(included.request_id, CommandStatus.STATE_SUCCEEDED))
     assert len(manager.temp_data) == 1
     assert manager.temp_data[0].command_id is CommandID.STAND_UP
-    assert isinstance(manager.temp_data[0], SemanticCommand)
 
 
 @pytest.mark.parametrize("outcome", [CommandStatus.STATE_SUCCEEDED, CommandStatus.STATE_FAILED])

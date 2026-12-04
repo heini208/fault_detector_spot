@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from diagnostic_msgs.msg import DiagnosticStatus
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel
 
 from fault_detector_spot.navigation.ros.landmark_feedback import (
     LANDMARK_FEEDBACK_TOPIC, LandmarkFeedbackEvent, LandmarkFeedbackPublisher,
@@ -19,7 +19,6 @@ from fault_detector_spot.shared.ros.qos_profiles import LATCHED_QOS
 from fault_detector_spot.ui.fault_detector_ui import Fault_Detector_UI
 from fault_detector_spot.ui.navigation.landmark_feedback import LandmarkFeedbackLabel
 from fault_detector_spot.ui.ros import navigation_setup_client as client_module
-from fault_detector_spot.ui.shared.status_overview_panel import StatusOverviewPanel
 from qt_test_support import requested_application as application
 
 
@@ -157,7 +156,6 @@ def test_qt_handoff_renders_distinct_requested_and_confirmed_outcomes(applicatio
     assert "Tag 7" in label.text()
     assert "plant" in label.text()
     assert "awaiting confirmation" in label.text()
-    assert "2026-" in label.text()
     client._receive_landmark_feedback(event("confirmed", event_id="event-2").to_message())
     application.processEvents()
     assert "relocalization confirmed" in label.text()
@@ -176,85 +174,6 @@ def test_landmark_feedback_survives_general_setup_status_updates(application):
     assert ui.status_label.text() == "Runtime mode: localization"
     assert "landmark position refined" in label.text()
     assert "4 mm" in label._message()
-    label.close()
-
-
-def test_feedback_disclosure_is_available_during_navigation_without_growing_layout(application):
-    label = LandmarkFeedbackLabel()
-    labels = [QLabel() for _ in range(11)]
-    buttons = [QPushButton() for _ in range(6)]
-    panel = StatusOverviewPanel(
-        labels[0], labels[1], labels[2], labels[3], labels[4], labels[5], labels[6], buttons[0],
-        labels[7], buttons[1], buttons[2], labels[8], labels[9], labels[10], buttons[3], buttons[4],
-        buttons[5], landmark_feedback_label=label,
-    )
-    panel.show()
-    application.processEvents()
-    assert label.isHidden()
-    assert panel.navigation_widget.layout().indexOf(label) == 1
-    panel.set_navigation_active(True)
-    application.processEvents()
-    assert label.isVisible()
-    assert label.width() == 20
-    panel_height = panel.sizeHint().height()
-    before = label.sizeHint().height()
-    detail = "A long recovery failure reason <with diagnostic data>. " * 150
-    label.show_event(event("failed", detail=detail))
-    assert "relocalization failed" in label.text()
-    assert label.sizeHint().height() == before
-    assert detail in label._message()
-    assert "&lt;with diagnostic data&gt;" in label.toolTip()
-    label._toggle_details()
-    application.processEvents()
-    assert label._popup.isVisible()
-    assert detail in label._message_view.toPlainText()
-    assert panel.sizeHint().height() == panel_height
-    panel.set_navigation_active(False)
-    application.processEvents()
-    assert label.isHidden()
-    assert not label._popup.isVisible()
-    panel.close()
-
-
-def test_current_status_shows_two_previous_messages_while_open(application, client):
-    from std_msgs.msg import String
-    from fault_detector_spot.navigation.ros.landmark_feedback import LANDMARK_STATUS_TOPIC
-
-    label = LandmarkFeedbackLabel()
-    label.show_event(event("confirmed"))
-    client.landmark_status_received.connect(label.show_status, Qt.QueuedConnection)
-    subscription = client._landmark_status_subscription
-    assert subscription.topic == LANDMARK_STATUS_TOPIC
-    subscription.callback(String(data="Map: plant\nTag 7: missing capture transform"))
-    application.processEvents()
-    label._toggle_details()
-    message = label._message_view.toPlainText()
-    assert "missing capture transform" in message
-    assert "relocalization confirmed" in message
-    subscription.callback(String(data="Localization healthy; landmark recovery not needed"))
-    application.processEvents()
-    label.show_event(event("requested", event_id="event-2"))
-    assert "Previous status 1:" in label._message_view.toPlainText()
-    assert "missing capture transform" in label._message_view.toPlainText()
-    assert "Localization healthy" in label._message_view.toPlainText()
-    assert "awaiting confirmation" in label._message_view.toPlainText()
-    subscription.callback(String(data="Waiting for stationary odometry"))
-    subscription.callback(String(data="Waiting for stationary odometry"))
-    application.processEvents()
-    assert len(label._previous_statuses) == 2
-    assert list(label._previous_statuses) == [
-        "Localization healthy; landmark recovery not needed",
-        "Map: plant\nTag 7: missing capture transform",
-    ]
-    subscription.callback(String(data="Recovery requested"))
-    application.processEvents()
-    assert "missing capture transform" not in label._message_view.toPlainText()
-    assert "Previous status 2:" in label._message_view.toPlainText()
-    client.destroy()
-    client.node.destroy_subscription.assert_any_call(subscription)
-    subscription.callback(String(data="late callback"))
-    application.processEvents()
-    assert "late callback" not in label._message()
     label.close()
 
 

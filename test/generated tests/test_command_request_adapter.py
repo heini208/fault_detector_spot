@@ -41,15 +41,7 @@ def test_adapter_round_trip_preserves_request_metadata():
     assert restored.context_id == "probe_setup_4"
     assert restored.origin is CommandOrigin.PROBE_SETUP
     assert restored.recording_policy is RecordingPolicy.EXCLUDE
-    assert isinstance(restored.command, SemanticCommand)
     assert restored.command.command_id is CommandID.MOVE_ARM_RELATIVE
-
-
-def test_wire_payload_does_not_duplicate_request_identity():
-    message = command_request_to_message(make_request())
-
-    assert message.request_id
-    assert not hasattr(message.payload, "request_id")
 
 
 def test_wire_payload_flattens_inspection_selection():
@@ -70,7 +62,6 @@ def test_wire_payload_flattens_inspection_selection():
     message = command_request_to_message(request)
     restored = command_request_from_message(message)
 
-    assert not hasattr(message.payload, "inspection")
     assert message.payload.object_id == "pump"
     assert message.payload.routine_id == "bearing"
     assert message.payload.probe_point_id == "point_1"

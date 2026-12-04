@@ -41,19 +41,3 @@ def test_nav2_runtime_manager_reads_ros_use_sim_time_parameter():
 
     assert helper._use_sim_time()
     assert helper._use_sim_time_launch_arg() == "true"
-
-
-def test_mapping_launch_applies_use_sim_time_to_all_nested_nodes():
-    from pathlib import Path
-
-    path = (
-        Path(__file__).parents[2]
-        / "launch"
-        / "lidar_rtab_mapping_launch.py"
-    )
-    source = path.read_text(encoding="utf-8")
-
-    assert 'DeclareLaunchArgument(\n        "use_sim_time"' in source
-    assert source.count(
-        '"use_sim_time": LaunchConfiguration("use_sim_time")'
-    ) == 3

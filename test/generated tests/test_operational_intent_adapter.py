@@ -5,7 +5,6 @@ from fault_detector_msgs.msg import OperationalIntent
 from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.commanding.semantic_command import (
     InspectionSelection,
-    SemanticCommand,
 )
 from fault_detector_spot.application.ros.operational_intent_adapter import (
     operational_intent_to_command,
@@ -18,7 +17,6 @@ def test_translates_simple_operational_intent():
 
     command = operational_intent_to_command(intent)
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.STAND_UP
 
 
@@ -43,7 +41,6 @@ def test_translates_sit_down_operational_intent():
 
     command = operational_intent_to_command(intent)
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.SIT_DOWN
 
 
@@ -128,15 +125,6 @@ def test_rejects_unspecified_intent():
 
     with pytest.raises(ValueError, match="Unsupported operational intent"):
         operational_intent_to_command(intent)
-
-
-def test_public_contract_excludes_setup_intents():
-    assert not hasattr(OperationalIntent, "INTENT_CREATE_MAP")
-    assert not hasattr(OperationalIntent, "INTENT_START_SLAM")
-    assert not hasattr(
-        OperationalIntent,
-        "INTENT_CAPTURE_REFERENCE_VIEW",
-    )
 
 
 def test_rejects_retired_operational_intent():

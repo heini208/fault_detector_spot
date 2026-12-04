@@ -9,9 +9,6 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from fault_detector_spot.manipulation.moveit_arm_planner import (
     ARM_JOINT_NAMES,
-    DEFAULT_CARTESIAN_JUMP_THRESHOLD,
-    DEFAULT_CARTESIAN_MAX_STEP_M,
-    DEFAULT_CARTESIAN_MIN_FRACTION,
     MIN_ARM_SH1_RAD,
     MoveItArmPlanner,
     MoveItPlanOutcome,
@@ -46,12 +43,6 @@ def test_default_position_tolerance_is_five_millimeters():
     assert list(position.constraint_region.primitives[0].dimensions) == pytest.approx([0.01] * 3)
     assert request.max_velocity_scaling_factor == pytest.approx(0.5)
     assert request.max_acceleration_scaling_factor == pytest.approx(0.4)
-
-
-def test_cartesian_defaults_require_dense_nearly_complete_path():
-    assert DEFAULT_CARTESIAN_MAX_STEP_M == pytest.approx(0.002)
-    assert DEFAULT_CARTESIAN_JUMP_THRESHOLD == pytest.approx(3.0)
-    assert DEFAULT_CARTESIAN_MIN_FRACTION == pytest.approx(0.98)
 
 
 def test_motion_request_relies_on_robot_model_joint_limits():

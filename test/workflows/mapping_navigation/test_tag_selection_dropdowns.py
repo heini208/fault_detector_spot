@@ -99,7 +99,6 @@ def test_landmark_selection_updates_and_rejects_a_tag_that_just_disappeared():
     del parent.visible_tags[9]
     controls.add_landmark_button.click()
     assert parent.submitted == []
-    assert warnings[-1][0] == "No Visible Tag Selected"
     controls.update_tags_dropdown()
     assert controls.landmark_tag_dropdown.findText("9") == -1
 

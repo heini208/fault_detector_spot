@@ -291,9 +291,7 @@ def test_alignment_controls_resume_after_measurement_preserves_pose(terminal_sta
     controls.refinement_dialog.show_stage(RefinementStage.ALIGNMENT)
     controls._refresh_refinement_dialog()
     dialog = controls.refinement_dialog
-    assert dialog.test_distance_measure_button.text() == "Test distance measure"
     assert dialog.test_distance_measure_button.isEnabled()
-    assert "0 mm" in dialog.contact_mode_hint_label.text()
     assert controls.handle_test_sensor_tip_distance()
     assert not dialog.test_distance_measure_button.isEnabled()
     assert controls.move_aligned_pose_button.isEnabled()

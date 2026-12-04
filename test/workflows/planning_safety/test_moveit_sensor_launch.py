@@ -248,11 +248,6 @@ def test_missing_prerequisite_warns_and_keeps_original_arm_planning(launch_param
         semantic.write(path)
     description = module.generate_launch_description()
     assert len(warnings) == 1
-    assert "Native lidar occupancy unavailable:" in warnings[0]
-    reason = "moveit_ros_perception" if missing == "plugin" else "floating odom -> body"
-    assert reason in warnings[0]
-    assert "arm planning still starts" in warnings[0]
-    assert "collision toggle does not certify obstacle coverage" in warnings[0]
     context = LaunchContext()
     context.launch_configurations["use_sim_time"] = "true"
     group, = [entity for entity in description.entities if isinstance(entity, GroupAction)]

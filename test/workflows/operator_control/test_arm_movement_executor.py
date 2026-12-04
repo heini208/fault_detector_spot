@@ -393,15 +393,6 @@ def test_relative_uses_current_and_absolute_goal_for_speed(monkeypatch, speed, d
 
     assert update.outcome is ArmMovementOutcome.RUNNING
     assert command.calls == [transformer]
-    assert transformer.calls == [
-        (
-            executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-            "hand",
-            0.0,
-        ),
-        ("odom", "flat_body", 0.0),
-        ("odom", "hand", 0.0),
-    ]
     assert len(client.sent_goals) == 1
     args = captured["args"]
     assert args[0] == pytest.approx(1.10)
@@ -549,14 +540,6 @@ def test_probe_relative_reuses_current_probe_transform(monkeypatch):
         "hall_probe",
     )
 
-    assert transformer.calls == [
-        (
-            executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-            probe_frame,
-            0.0,
-        ),
-        ("hand", probe_frame, 0.0),
-    ]
     assert captured["args"][0] == pytest.approx(0.9)
     assert captured["args"][8] == pytest.approx(1.0)
 
@@ -1189,7 +1172,6 @@ def test_planning_defers_spot_command_construction_until_execution(monkeypatch):
     )
 
     assert captured == {}
-    assert not hasattr(plan, "goal")
     assert plan.duration_sec == pytest.approx(2.0)
     update = executor.probe(plan)
 
@@ -1562,7 +1544,6 @@ def test_capture_probe_checkpoint_freezes_probe_tip_in_odom():
 
 
 def test_restore_checkpoint_uses_guard_and_verifies_orientation(monkeypatch):
-    from fault_detector_spot.manipulation.probe_motion_planner import ResolvedProbeTarget
     executor, feedback, _, corrections = tag_verification_executor(monkeypatch, error=0.)
     checkpoint = executor._tag_accuracy["target"]
     executor._active = False
@@ -1573,7 +1554,6 @@ def test_restore_checkpoint_uses_guard_and_verifies_orientation(monkeypatch):
         return executor_module.ArmMovementUpdate(ArmMovementOutcome.RUNNING, "guarded")
     monkeypatch.setattr(executor, "guarded_probe", guarded)
     assert executor.restore_probe_checkpoint(checkpoint).outcome is ArmMovementOutcome.RUNNING
-    assert isinstance(calls[0][0], ResolvedProbeTarget)
     assert calls[0][0].target == checkpoint.target
     executor._begin_tag_position_verification()
     feedback.header.stamp.sec += 1

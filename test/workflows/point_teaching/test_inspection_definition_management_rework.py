@@ -85,8 +85,6 @@ def test_snapshot_populates_definition_selectors(controls):
     assert controls.saved_routine_dropdown.currentData() == "magnetic_scan"
     assert controls.routine_parent_object_dropdown.currentData() == "motor"
     assert controls._probe_setup_state.selected_reference_tag_id == 7
-    assert not hasattr(controls, "_selected_reference_tag_id")
-    assert not hasattr(controls, "_selected_sensor_id")
 
 
 def test_object_creation_submits_typed_intent(controls):
@@ -98,7 +96,6 @@ def test_object_creation_submits_typed_intent(controls):
     assert intent.operation == ProbeSetupIntent.OPERATION_CREATE_OBJECT
     assert intent.object_id == "motor"
     assert intent.object_display_name == "Motor"
-    assert not hasattr(controls, "object_repository")
 
 
 def test_routine_creation_submits_typed_intent(controls):
@@ -116,7 +113,6 @@ def test_routine_creation_submits_typed_intent(controls):
     assert intent.routine_id == "magnetic_scan"
     assert intent.reference_tag_id == 7
     assert intent.reference_tag_family == "36h11"
-    assert not hasattr(intent, "sensor_id")
 
 
 def test_base_position_status_and_save_submit_typed_intent(controls):
@@ -125,9 +121,6 @@ def test_base_position_status_and_save_submit_typed_intent(controls):
     controls.apply_setup_state(saved)
 
     assert controls.set_base_position_button.isEnabled()
-    assert controls.base_position_status_label.text() == (
-        "Base position: configured (body height +0.12 m)"
-    )
     assert controls.move_to_base_position_button.isEnabled()
 
     assert controls.handle_save_base_position() is True

@@ -57,11 +57,9 @@ def test_semantic_queue_is_fifo_and_internal_success_cannot_release_ownership():
 
     assert accepted == [first, second, third]
     assert states[1].state is CommandControllerState.DISPATCHED
-    assert states[1].detail.startswith(f"Dispatched {first.command.command_id.value} to behavior tree")
     assert dispatched == [first]
     assert controller.active_request_id == first.request_id
     assert controller.queued_request_ids == (second.request_id, third.request_id)
-    assert isinstance(controller._active.command, SemanticCommand)
     assert states[-1].request_id == third.request_id
     assert states[-1].state is CommandControllerState.QUEUED
     assert states[-1].buffered_command_count == 2

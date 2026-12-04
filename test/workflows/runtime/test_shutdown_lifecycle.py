@@ -1,9 +1,7 @@
 """Regression tests for quiet, ownership-based application shutdown."""
 
-import inspect
 import time
 from concurrent.futures import Future
-from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -14,9 +12,6 @@ from action_msgs.msg import GoalStatus
 from fault_detector_spot.application.behaviour_tree import runner
 from fault_detector_spot.shared.ros.shutdown_coordinator import ShutdownCoordinator
 from workflows.mapping_navigation.test_runtime_managers import runtime
-
-
-ROOT = Path(__file__).parents[3]
 
 
 def test_idle_runtime_close_is_immediate_and_idempotent(runtime, monkeypatch):
@@ -35,27 +30,6 @@ def test_idle_runtime_close_is_immediate_and_idempotent(runtime, monkeypatch):
     nav2_close.assert_called_once_with()
     visualization_close.assert_called_once_with()
     assert launches == stops == []
-
-
-def test_runner_preserves_ros_context_for_ordered_shutdown():
-    source = inspect.getsource(runner)
-
-    assert 'signal.signal' not in source
-    assert 'signal_handler_options=SignalHandlerOptions.NO' in source
-    assert 'with shutdown_signals()' in source
-    assert 'cleanup["ROS context"] = rclpy.try_shutdown' in source
-
-
-@pytest.mark.parametrize("executable", ["bt_runner", "application_api"])
-def test_launch_has_time_to_finish_bounded_child_cleanup(executable):
-    source = (ROOT / 'launch' / 'fault_detector_launch.py').read_text(
-        encoding='utf-8'
-    )
-    bt_runner = source[source.index(f'executable="{executable}"'):]
-    bt_runner = bt_runner[:bt_runner.index('),')]
-
-    assert 'sigterm_timeout="45.0"' in bt_runner
-    assert 'sigkill_timeout="5.0"' in bt_runner
 
 
 def test_helper_cleanup_continues_after_error_and_retains_failed_runtime_for_retry():

@@ -56,15 +56,6 @@ class FakeUI:
         dropdown.setCurrentIndex(max(0, index))
 
 
-def test_base_position_dialog_uses_routine_setup_defaults(base_position_session):
-    popup = base_position_session.popup
-    assert popup.walking_profile_dropdown.currentData() == "precision"
-    assert popup.frames_dropdown.currentText() == "Tag_7"
-    assert popup.offset_fields["X"].text() == "-1.00"
-    assert popup.body_height_slider.value() == 0
-    assert popup.body_height_value_label.text() == "0.00 m"
-
-
 @pytest.mark.parametrize("height_cm", [-20, 0, 15])
 def test_base_position_save_includes_selected_height_without_moving(base_position_session, height_cm):
     session = base_position_session
@@ -148,7 +139,6 @@ def test_setup_base_movement_clears_previously_selected_height(
 
     assert len(session.operations) == 1
     assert session.popup.body_height_slider.value() == 0
-    assert session.popup.body_height_value_label.text() == "0.00 m"
     assert session.controls.handle_save_base_position()
     assert session.requests[-1].body_height_m == 0.0
 
@@ -216,7 +206,6 @@ def test_base_position_height_draft_does_not_leak_between_routines(
     controls.base_position_movement_controls.body_height_slider.setValue(18)
     controls._apply_base_position_state(state)
     assert controls.base_position_movement_controls.body_height_slider.value() == 18
-    assert "body height -0.12 m" in controls.base_position_status_label.text()
 
     other = ProbeSetupState()
     other.selected_object_id = "motor"

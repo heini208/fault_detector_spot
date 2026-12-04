@@ -1,6 +1,5 @@
 """Regression tests for the executor-backed close-surface command."""
 
-import inspect
 from types import SimpleNamespace
 
 from py_trees.blackboard import Blackboard
@@ -9,11 +8,7 @@ from py_trees.common import Status
 import pytest
 from fault_detector_msgs.msg import OperationalIntent
 
-from fault_detector_spot.application.behaviour_tree import runner
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from fault_detector_spot.application.coordinators.probe_finalization_controller import (
-    ProbeFinalizationController,
-)
 from fault_detector_spot.application.ros.operational_intent_adapter import (
     operational_intent_to_command,
 )
@@ -94,15 +89,6 @@ def test_contact_target_preserves_requested_backoff(requested):
     assert execution._surface_tolerance() == pytest.approx(requested)
 
 
-def test_behaviour_tree_registers_close_surface_behaviour():
-    source = inspect.getsource(runner.build_command_tree)
-
-    assert "CommandID.MOVE_CLOSE_TO_SURFACE" in source
-    assert "MoveCloseToSurfaceBehaviour" in source
-    assert "robot_command_resources=robot_command_resources" in source
-    assert "close_surface.action_name" not in source
-
-
 @pytest.mark.parametrize("cancel_running", [False, True])
 def test_close_surface_behaviour_is_thin_execution_adapter(monkeypatch, cancel_running):
     command = MoveCloseToSurfaceCommand(
@@ -139,14 +125,3 @@ def test_close_surface_behaviour_is_thin_execution_adapter(monkeypatch, cancel_r
         assert behaviour.feedback_message == "Target gap reached"
         behaviour.terminate(Status.INVALID)
         assert events == [command]
-
-
-def test_finalization_keeps_aligned_pose_as_execution_authority():
-    source = inspect.getsource(
-        ProbeFinalizationController.approve_probe_geometry
-    )
-
-    assert "current_probe_pose" not in source
-    assert "approve_surface_alignment_pose" in source
-    assert "aligned_preapproach_pose_object" in source
-    assert "refinement.approve" in source

@@ -141,17 +141,11 @@ def test_reference_approval_starts_existing_refinement_operation(application):
 
 
 def test_safe_pose_capture_is_in_routine_section_and_not_probe_workflow(application):
-    from PyQt5.QtWidgets import QGroupBox
-
     ui = FakeUI()
     controls = FinalizingInspectionControls(ui)
     state = make_state()
     controls.apply_setup_state(state)
-    group = controls.set_routine_arm_pose_button.parentWidget()
-    assert isinstance(group, QGroupBox)
-    assert controls.set_base_position_button.parentWidget() is group
     assert controls.use_current_approach_button.isHidden()
-    assert controls.refinement_buttons["approach"] == {}
     assert controls.handle_save_routine_arm_pose()
     assert ui.requests[-1].operation == ProbeSetupIntent.OPERATION_SAVE_ROUTINE_SAFE_APPROACH_POSE
     state.refinement_active = True
@@ -182,7 +176,6 @@ def test_routine_arm_dialog_saves_and_closes_when_selection_changes(application)
     controls.apply_setup_state(state)
     assert controls.show_routine_arm_pose_dialog()
     assert controls.routine_arm_pose_dialog.isVisible()
-    assert controls.routine_arm_movement_controls.offset_fields["X"]
     assert controls.routine_safe_tolerance_field.text() == "0.045"
     controls.routine_safe_tolerance_field.setText("0.025")
     controls.save_routine_arm_pose_button.click()

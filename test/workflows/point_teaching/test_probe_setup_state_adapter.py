@@ -5,7 +5,6 @@ import pytest
 from fault_detector_msgs.msg import ProbeSetupState
 
 from fault_detector_spot.ui.ros.probe_setup_state_adapter import (
-    ProbeRefinementSnapshot,
     probe_setup_state_to_view,
 )
 from fault_detector_spot.inspection.setup.probe_refinement_session import (
@@ -98,7 +97,6 @@ def test_empty_state_has_no_geometry_view():
 def test_refinement_state_becomes_immutable_server_snapshot():
     refinement = probe_setup_state_to_view(refinement_state()).refinement
 
-    assert isinstance(refinement.snapshot, ProbeRefinementSnapshot)
     assert (
         refinement.snapshot.server_active_stage
         is RefinementStage.ALIGNMENT

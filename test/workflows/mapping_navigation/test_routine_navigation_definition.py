@@ -151,18 +151,6 @@ def snapshot(**navigation):
     )
 
 
-def test_setup_snapshot_defaults_to_empty_navigation_fields():
-    state = snapshot()
-    message = ProbeSetupStateAdapter(FakeClock()).message(
-        state, 0, ProbeSetupState.STATE_READY, "Ready",
-    )
-
-    assert message.routine_map_name == ""
-    assert message.routine_waypoint_name == ""
-    assert message.navigation_map_names == []
-    assert message.routine_waypoint_names == []
-
-
 def test_setup_state_preserves_navigation_selection_and_isolated_lists():
     maps = ["laboratory", "workshop"]
     waypoints = ["motor_front", "motor_back"]

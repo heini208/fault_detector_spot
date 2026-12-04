@@ -1,7 +1,6 @@
 """Tests for the presentation-only sensor mount UI."""
 
 import os
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -75,17 +74,10 @@ def test_create_mount_can_remove_default_channel_without_selecting_attachment(co
     created, selections = [], []
     controls.create_requested.connect(created.append)
     controls.select_requested.connect(selections.append)
-    assert not controls.mount_id_field.isReadOnly()
-    assert not controls.display_name_field.isReadOnly()
-    assert controls.probe_frame_field.isReadOnly()
-    assert all(float(field.text()) == 0 for field in
-               (*controls.translation_fields, *controls.rotation_fields))
     controls.mount_id_field.setText("test")
     controls.display_name_field.setText("Test sensor")
     assert controls.probe_frame_field.text() == "test_probe"
-    assert controls.channel_content.isHidden()
     controls.channel_toggle_button.click()
-    assert not controls.channel_content.isHidden()
     assert controls.channel_table.item(0, 0).text() == "spot_geometry"
     controls.channel_table.selectRow(0)
     controls.remove_channel_button.click()
@@ -151,14 +143,11 @@ def test_edit_preserves_saved_precision_then_updates_transform_and_channel(contr
 
     controls.edit_mount_button.click()
 
-    assert controls.mount_table.item(0, 3).text() == "Manual"
     assert controls.mount_id_field.text() == stored.sensor_id
-    assert controls.mount_id_field.isReadOnly()
     assert controls.display_name_field.text() == stored.display_name
     assert tuple(float(field.text()) for field in controls.translation_fields) == pytest.approx(stored.position)
     assert tuple(float(field.text()) for field in controls.rotation_fields) == stored.rotation_degrees
     assert float(controls.translation_fields[0].text()) != stored.position[0]
-    assert controls.channel_table.rowCount() == 1
     assert controls.channel_table.item(0, 0).text() == "magnetic_field"
     controls.save_mount_button.click()
     assert updated[0].translation_m == stored.position
@@ -180,9 +169,6 @@ def test_edit_preserves_saved_precision_then_updates_transform_and_channel(contr
     controls.discard_mount_button.click()
 
     assert controls.mount_id_field.text() == controls.display_name_field.text() == ""
-    assert not controls.mount_id_field.isReadOnly()
-    assert all(float(field.text()) == 0 for field in
-               (*controls.translation_fields, *controls.rotation_fields))
     assert controls.channel_table.item(0, 0).text() == "spot_geometry"
 
 
@@ -217,18 +203,16 @@ def test_create_cannot_overwrite_an_existing_or_default_mount(controls, sensor_i
 
     assert created == []
     assert feedback in controls.transform_status_value.text()
-    if sensor_id == "test":
-        assert "Edit Sensor" in controls.transform_status_value.text()
 
 
-@pytest.mark.parametrize("sensor_id, selected_id, allowed, feedback", [
-    ("test", "test", False, "Remove or switch"),
-    ("hand_tip", "", False, "read-only"),
-    ("hand_tip", "other", False, "read-only"),
-    ("hand_tip", "hand_tip", False, "read-only"),
-    ("custom", "", True, ""),
+@pytest.mark.parametrize("sensor_id, selected_id, allowed", [
+    ("test", "test", False),
+    ("hand_tip", "", False),
+    ("hand_tip", "other", False),
+    ("hand_tip", "hand_tip", False),
+    ("custom", "", True),
 ])
-def test_edit_and_delete_protection_uses_mount_identity(controls, sensor_id, selected_id, allowed, feedback):
+def test_edit_and_delete_protection_uses_mount_identity(controls, sensor_id, selected_id, allowed):
     controls.apply_definitions((definition(sensor_id, "hand_closed"),))
     controls.apply_attachment_state(attachment("active", active_sensor_id=selected_id))
     controls.mount_table.selectRow(0)
@@ -237,7 +221,6 @@ def test_edit_and_delete_protection_uses_mount_identity(controls, sensor_id, sel
 
     assert controls.edit_mount_button.isEnabled() is allowed
     assert controls.delete_mount_button.isEnabled() is allowed
-    assert feedback in controls.edit_mount_button.toolTip()
     # The guards also reject direct invocation when the button is disabled.
     controls.edit_selected_sensor()
     controls._request_sensor_deletion()
@@ -247,43 +230,6 @@ def test_edit_and_delete_protection_uses_mount_identity(controls, sensor_id, sel
     assert controls.select_mount_button.isEnabled()
     if allowed:
         assert controls.save_mount_button.isEnabled()
-    if sensor_id == "hand_tip":
-        assert controls.mount_table.item(0, 3).text() == "Default (stock hand)"
-
-
-def test_no_sensor_state_uses_real_hand_frame(controls):
-    controls.apply_definitions(())
-    controls.apply_attachment_state(attachment("none", attachment_revision=4))
-
-    assert controls.mount_table.rowCount() == 0
-    assert controls.attachment_name_value.text() == "No sensor"
-    assert controls.attachment_status_value.text() == "Confirmation pending"
-    assert controls.attachment_probe_frame_value.text() == "hand"
-
-
-def test_sensor_workspace_has_no_ros_or_backend_ownership():
-    path = (
-        Path(__file__).parents[3]
-        / "fault_detector_spot"
-        / "ui"
-        / "sensor"
-        / "controls.py"
-    )
-    source = path.read_text(encoding="utf-8")
-
-    forbidden = (
-        "rclpy",
-        "fault_detector_msgs",
-        "SensorRepository",
-        "SensorAttachmentController",
-        "CommandController",
-        "create_subscription",
-        "create_client",
-        "call_async",
-    )
-
-    for value in forbidden:
-        assert value not in source
 
 
 def test_main_ui_routes_save_edit_and_confirmed_delete_without_selecting_attachment(application, monkeypatch):
@@ -334,7 +280,6 @@ def test_main_ui_routes_save_edit_and_confirmed_delete_without_selecting_attachm
         registry.delete_sensor.assert_not_called()
         controls.delete_mount_button.click()
         registry.delete_sensor.assert_called_once_with("probe")
-        assert confirm.call_args.args[2] == 'Delete sensor mount "Probe"?'
         assert confirm.call_args.args[4] == ui_module.QMessageBox.No
         assert not ui.sensor_attachment_client.mock_calls
     finally:

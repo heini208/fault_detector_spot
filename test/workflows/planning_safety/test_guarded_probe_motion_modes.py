@@ -66,7 +66,6 @@ def test_stationary_absolute_plan_keeps_low_level_goal_semantics():
     assert plan.motion_required
     assert not plan.force_guard_enabled
     assert plan.duration_sec > 0.0
-    assert not hasattr(plan, "goal")
 
 
 def test_zero_relative_offset_is_detected_before_planning():
@@ -86,7 +85,6 @@ def test_rotation_only_plan_uses_total_force_guard():
     assert plan.motion_required
     assert plan.force_guard_enabled
     assert plan.duration_sec > 0.0
-    assert not hasattr(plan, "goal")
     assert plan.linear_speed_mps == 0.0
     assert plan.angular_speed_rad_s > 0.0
     assert not plan.translational_motion

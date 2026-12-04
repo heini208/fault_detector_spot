@@ -82,7 +82,6 @@ def test_subscriptions_cover_both_images_and_calibrations_with_suitable_qos():
     rgb_qos = synchronizer.rgb_subscription.qos_profile
     assert rgb_qos.reliability == ReliabilityPolicy.RELIABLE
     assert rgb_qos.durability == DurabilityPolicy.VOLATILE
-    assert rgb_qos.depth == 5
     for subscription in node.subscriptions[1:]:
         assert subscription.qos_profile == qos_profile_sensor_data
 

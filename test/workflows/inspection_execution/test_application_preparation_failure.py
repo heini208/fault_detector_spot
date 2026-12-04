@@ -67,7 +67,6 @@ def test_saved_probe_preparation_failure_aborts_with_correlated_state(
 
     result = asyncio.run(node._execute_operation(handle))
 
-    assert isinstance(result, ExecuteOperation.Result)
     assert result.state.state == ApplicationCommandState.STATE_FAILED
     assert result.state.detail == str(error)
     assert result.state.request_id

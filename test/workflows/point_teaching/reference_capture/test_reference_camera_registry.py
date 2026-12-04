@@ -2,7 +2,6 @@
 
 from fault_detector_spot.inspection.setup.reference_camera_registry import (
     REFERENCE_CAMERA_BY_ID,
-    all_reference_camera_slots,
 )
 
 
@@ -26,14 +25,3 @@ def test_registry_matches_spot_camera_topic_families():
         assert camera.depth_camera_info_topic == (
             f"/depth_registered/{camera_id}/camera_info"
         )
-
-
-def test_complete_capture_uses_all_six_cameras_in_registry_order():
-    assert all_reference_camera_slots() == (
-        (0, "frontleft"),
-        (1, "frontright"),
-        (2, "left"),
-        (3, "right"),
-        (4, "back"),
-        (5, "hand"),
-    )

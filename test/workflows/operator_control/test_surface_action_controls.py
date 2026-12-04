@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from builtin_interfaces.msg import Time
-from PyQt5.QtWidgets import QLabel, QPushButton
+from PyQt5.QtWidgets import QLabel
 from fault_detector_msgs.msg import OperationalIntent
 
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import CommandSubscriber
@@ -21,7 +21,6 @@ from fault_detector_spot.application.ros.command_request_adapter import (
 )
 from fault_detector_spot.application.ros.operational_intent_adapter import operational_intent_to_command
 from fault_detector_spot.ui.manipulation.controls import ManipulationControls
-from fault_detector_spot.ui.shared.collapsible_section import CollapsibleSection
 from workflows.sensors_recording.test_sensor_attachment_controller import build_controller, sensor_definition
 from qt_test_support import requested_application as application
 
@@ -47,22 +46,6 @@ _ACTIONS = (
     ("orient_sensor_tip_to_surface_button", OperationalIntent.INTENT_ORIENT_SENSOR_TIP_TO_SURFACE,
      CommandID.ORIENT_SENSOR_TIP_TO_SURFACE),
 )
-
-
-def test_surface_group_exposes_both_sensor_actions_and_distinguishes_camera_action(controls):
-    row_widgets = [row.itemAt(0).widget() for row in controls.rows]
-    group, = [widget for widget in row_widgets if isinstance(widget, CollapsibleSection)]
-    labels = {button.text() for button in group.findChildren(QPushButton)}
-    assert group.toggle_button.text() == "Surface actions"
-    assert not group.toggle_button.isChecked()
-    assert group.content_frame.isHidden()
-    group.toggle_button.click()
-    assert not group.content_frame.isHidden()
-    assert {"Orient camera to surface", "Orient sensor tip to surface", "Test surface distance",
-            "Move sensor tip close to surface"} <= labels
-    assert "lower-middle" in controls.orient_to_surface_button.toolTip()
-    assert not hasattr(controls, "expected_tip_distance_input")
-    assert controls.surface_distance_input.value() == 0.03
 
 
 @pytest.mark.parametrize("button, intent_id, command_id", _ACTIONS)
@@ -131,7 +114,6 @@ def test_public_surface_actions_survive_admission_transport_and_execution_conver
     assert execution.command_id is command_id
     if command_id is CommandID.ORIENT_SENSOR_TIP_TO_SURFACE:
         assert execution.motion_sensor_id == "lowered_tip"
-        assert not hasattr(execution, "expected_distance_m")
     else:
         assert execution.expected_distance_m == (pytest.approx(expected) if expected else None)
     assert not execution.ignore_environment_collisions

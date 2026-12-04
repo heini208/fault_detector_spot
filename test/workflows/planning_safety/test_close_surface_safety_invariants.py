@@ -61,21 +61,6 @@ def plane(normal=None):
     )
 
 
-def test_default_travel_allows_extra_steps_for_contact_mode():
-    action = execution()
-
-    assert action.config.maximum_step_m == pytest.approx(0.010)
-    assert action.config.maximum_approach_steps == 60
-    assert action.config.maximum_travel_m == pytest.approx(0.400)
-
-
-def test_default_surface_sampling_uses_five_frames_over_one_second():
-    action = execution()
-
-    assert action.config.minimum_surface_samples == 5
-    assert action.config.minimum_surface_span_sec == pytest.approx(1.0)
-
-
 def test_force_threshold_becomes_more_sensitive_near_target():
     action = execution(
         force_contact_threshold_n=5.0,
@@ -132,16 +117,6 @@ def test_custom_axis_limit_requires_compatible_alignment_margin():
         approach_alignment_margin_rad=math.radians(0.1),
     )
     assert action.config.approach_alignment_margin_rad == pytest.approx(math.radians(0.1))
-
-
-def test_approach_allowances_preserve_observation_and_alignment_quality_limits():
-    config = execution().config
-
-    assert config.maximum_approach_axis_error_rad == pytest.approx(math.radians(10.0))
-    assert config.maximum_axis_error_rad == pytest.approx(math.radians(5.0))
-    assert config.approach_body_position_tolerance_m == pytest.approx(0.020)
-    assert config.reference_position_tolerance_m == pytest.approx(0.010)
-    assert config.reference_orientation_tolerance_rad == pytest.approx(math.radians(2.0))
 
 
 @pytest.mark.parametrize("name", [

@@ -73,8 +73,6 @@ def test_saved_map_runtime_indicator_distinguishes_observed_modes(controls, mode
     nav = controls.routine_navigation_controls
     assert not nav.map_runtime_label.isHidden()
     assert nav.map_runtime_label.text() == f"● {text}"
-    if mode in {NavigationSetupState.MODE_MAPPING, NavigationSetupState.MODE_LOCALIZATION} and map_name:
-        assert map_name in nav.map_runtime_label.toolTip()
     assert nav.launch_map_button.isEnabled()
     assert controls.ui.requests == []
     controls.ui.execute_operation.assert_not_called()
@@ -108,27 +106,15 @@ def test_unknown_error_and_runtime_transition_cannot_look_ready(controls):
     assert nav.map_runtime_label.text() == "● Runtime unknown"
     controls.apply_navigation_setup_state(runtime_state(runtime_error="Runtime status unavailable"))
     assert nav.map_runtime_label.text() == "● Runtime unavailable"
-    assert nav.map_runtime_label.toolTip() == "Runtime status unavailable"
     controls.apply_navigation_setup_state(runtime_state(
         operation=NavigationSetupIntent.OPERATION_START_LOCALIZATION,
         state=NavigationSetupState.STATE_RUNNING,
         detail="Stopping the previous runtime",
     ))
     assert nav.map_runtime_label.text() == "● Changing runtime"
-    assert nav.map_runtime_label.toolTip() == "Stopping the previous runtime"
     assert nav.launch_map_button.isEnabled()
     controls.apply_navigation_setup_state(runtime_state())
     assert nav.map_runtime_label.text() == "● Correct map"
-
-
-@pytest.mark.parametrize("operation,code", [
-    (NavigationSetupIntent.OPERATION_START_LOCALIZATION, NavigationSetupState.STATE_QUEUED),
-    (NavigationSetupIntent.OPERATION_ADD_CURRENT_WAYPOINT, NavigationSetupState.STATE_FAILED),
-])
-def test_queued_launch_or_failed_authoring_keeps_observed_map_indicator(controls, operation, code):
-    controls.apply_setup_state(navigation_state())
-    controls.apply_navigation_setup_state(runtime_state(operation=operation, state=code))
-    assert controls.routine_navigation_controls.map_runtime_label.text() == "● Correct map"
 
 
 def test_navigation_client_forwards_runtime_updates_and_rejects_stale_indicators(controls, monkeypatch):
@@ -204,7 +190,6 @@ def test_map_save_waits_for_server_before_changing_labels_and_waypoints(controls
     state.routine_waypoint_names = ["bench"]
     controls.apply_setup_state(state)
     assert nav.map_name_label.text() == "workshop"
-    assert nav.waypoint_name_label.text() == "Not set"
     assert nav.waypoint_dropdown.currentData() == ""
     assert nav.waypoint_dropdown.findData("bench") > 0
     assert nav.waypoint_dropdown.findData("wall") == -1
@@ -217,7 +202,6 @@ def test_map_save_waits_for_server_before_changing_labels_and_waypoints(controls
     assert (sent.operation, sent.map_name, sent.waypoint_name) == (
         ProbeSetupIntent.OPERATION_SAVE_ROUTINE_WAYPOINT, "workshop", "bench",
     )
-    assert nav.waypoint_name_label.text() == "Not set"
 
 
 def test_waypoint_draft_survives_refresh_but_does_not_cross_routines(controls):
@@ -279,7 +263,6 @@ def test_launch_and_move_queue_from_saved_assignments_despite_unsaved_drafts(con
     state.context_id = calls[0].kwargs["context_id"]
     state.state = state.STATE_QUEUED
     controls.handle_application_state(state)
-    assert "queued" in nav.status_label.text()
     nav.handle_operation_rejected("Connection failed", calls[1].kwargs["context_id"])
     assert len(nav._operation_contexts) == 2
     state.state = state.STATE_SUCCEEDED

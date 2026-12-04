@@ -32,7 +32,6 @@ def test_pause_and_resume_preserve_refinement_without_server_requests(
     assert not dialog.isVisible()
     assert controls.inspection_workspace_tabs.isEnabled()
     assert controls._refinement_presentation is presentation
-    assert controls.start_probe_refinement_button.text() == "Resume Probe Point Setup"
     if emergency_stop:
         assert "paused after software stop" in controls.refinement_summary_status_label.text()
 

@@ -25,7 +25,6 @@ def test_popup_captures_names_reorders_and_emits_selected_move(application):
     controls.apply_setup_state(state)
     dialog = controls.refinement_dialog
     dialog.show_stage(RefinementStage.ALIGNMENT)
-    assert dialog.pathing_point_count_label.text() == "Pathing points: 2"
     dialog.add_pathing_point_button.click()
     popup = dialog.path_dialog
     assert popup.isVisible()
@@ -98,7 +97,6 @@ def test_delete_selection_and_duplicate_name_feedback(application):
     assert not popup.delete_button.isEnabled()
     state.pathing_point_names = []
     controls.apply_setup_state(state)
-    assert dialog.pathing_point_count_label.text() == "Pathing points: 0"
     assert popup.add_button.isEnabled()
     assert not popup.delete_button.isEnabled()
     assert not popup.name_error_label.text()

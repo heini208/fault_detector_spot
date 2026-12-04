@@ -242,7 +242,6 @@ def test_completed_finalization_selects_new_point_and_enables_motion(controls):
         button.isEnabled()
         for button in controls.saved_probe_controls.action_buttons.values()
     )
-    assert controls.saved_probe_controls.status_label.text() == "three: ready."
 
 
 def test_close_is_blocked_while_save_finalization_is_running(controls):

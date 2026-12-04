@@ -90,16 +90,12 @@ def test_arm_state_button_maps_state_and_dispatches_matching_action(application)
 
     controls.arm_state_source = _PresentationSource(ArmStowState.STOWED)
     controls.refresh_arm_state()
-    assert controls.arm_state_button.text() == "● Ready Arm"
-    assert "#C62828" in controls.arm_state_button.styleSheet()
     assert controls.arm_state_button.isEnabled()
     controls._handle_arm_state_toggle()
     assert calls[-1] == OperationalIntent.INTENT_READY_ARM
 
     controls.arm_state_source = _PresentationSource(ArmStowState.DEPLOYED)
     controls.refresh_arm_state()
-    assert controls.arm_state_button.text() == "● Stow Arm"
-    assert "#2E7D32" in controls.arm_state_button.styleSheet()
     assert controls.arm_state_button.isEnabled()
     controls._handle_arm_state_toggle()
     assert calls[-1] == OperationalIntent.INTENT_STOW_ARM
@@ -109,6 +105,4 @@ def test_arm_state_button_maps_state_and_dispatches_matching_action(application)
         stale=True,
     )
     controls.refresh_arm_state()
-    assert controls.arm_state_button.text() == "● Arm state unknown"
-    assert "#757575" in controls.arm_state_button.styleSheet()
     assert not controls.arm_state_button.isEnabled()

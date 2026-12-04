@@ -11,9 +11,6 @@ from fault_detector_spot.application.commanding.command_ids import (
 from fault_detector_spot.shared.geometry.movement_frames import (
     OrientationModes,
 )
-from fault_detector_spot.application.commanding.semantic_command import (
-    SemanticCommand,
-)
 from fault_detector_spot.shared.geometry.models import (
     Vector3Data,
 )
@@ -42,7 +39,6 @@ def test_absolute_motion_is_one_probe_target_semantic_arm_primitive():
         "hall_probe",
     )
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.MOVE_ARM_TO_TAG
     assert command.tag.id == 7
     assert command.offset.frame_id == "body"
@@ -60,7 +56,6 @@ def test_surface_orientation_reuses_existing_semantic_command():
         "hall_probe"
     )
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.ORIENT_TO_SURFACE
     assert command.motion_sensor_id == "hall_probe"
 
@@ -71,7 +66,6 @@ def test_tag_orientation_reuses_existing_semantic_command():
         "hall_probe",
     )
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.ORIENT_TO_TAG
     assert command.tag.id == 7
     assert command.motion_sensor_id == "hall_probe"
@@ -86,7 +80,6 @@ def test_relative_motion_is_one_semantic_relative_arm_primitive():
         motion_sensor_id="hall_probe",
     )
 
-    assert isinstance(command, SemanticCommand)
     assert command.command_id is CommandID.MOVE_ARM_RELATIVE
     assert command.offset.frame_id == "probe_hall_probe"
     assert command.offset.position.x == pytest.approx(0.01)

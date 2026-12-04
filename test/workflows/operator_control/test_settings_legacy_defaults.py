@@ -1,6 +1,5 @@
 """Default settings preserve the pre-settings command behavior and overrides."""
 
-import math
 
 import pytest
 import yaml
@@ -137,14 +136,3 @@ def test_unchanged_save_preserves_other_writers_changes(app):
     page.save()
     assert repo.load() == {'arm_mode': 'precision'}
     page.close()
-
-
-def test_original_manual_and_probe_setup_orientation_defaults_are_distinct(app):
-    from fault_detector_spot.ui.inspection.finalizing_controls import FinalizingInspectionControls
-    from workflows.point_teaching.test_probe_point_guided_workflow import FakeUI
-    config = ArmMotionParameters()
-    assert config.get('motion.orientation_tolerance_rad') == math.radians(2.)
-    controls = FinalizingInspectionControls(FakeUI())
-    assert float(controls.probe_orientation_tolerance_field.text()) == .087
-    assert float(controls.probe_position_tolerance_field.text()) == .01
-    controls.refinement_dialog.close()

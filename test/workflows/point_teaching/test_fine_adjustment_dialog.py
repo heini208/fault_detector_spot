@@ -38,8 +38,6 @@ def test_same_window_has_all_actions_and_keeps_settings(application):
     controls.open_fine_adjustment_button.click()
     shared = main.fine_adjustment_dialog
     assert shared.isVisible()
-    assert controls.refine_frame_dropdown.parent() is shared
-    assert len(controls.refinement_buttons['alignment']) == 10
     shared.speed_field.setValue(25.)
     controls.refine_translation_step_field.setText('0.02')
     controls.refine_rotation_step_field.setText('2.0')

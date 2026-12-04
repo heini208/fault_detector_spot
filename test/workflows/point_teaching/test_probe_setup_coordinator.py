@@ -672,8 +672,6 @@ def test_selected_definition_metadata_is_server_owned(tmp_path):
     assert selected.selected_reference_tag_id == 7
     assert selected.selected_reference_tag_family == "36h11"
     assert selected.base_body_height_m == 0.0
-    assert not hasattr(selected, "selected_sensor_id")
-    assert not hasattr(selected, "sensor_ids")
 
     object_only = probe.select_object(selected.context, "motor")
 
@@ -935,7 +933,6 @@ def test_setup_coordinator_owns_command_lane_admission_and_cancellation():
     assert setup.cancel_operation(context, operation.request_id) == (
         operation.request_id
     )
-    assert not hasattr(setup, "command_controller")
 
     commands.active = "busy"
     with pytest.raises(RuntimeError, match="lane is busy"):

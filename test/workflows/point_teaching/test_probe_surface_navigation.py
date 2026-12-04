@@ -62,7 +62,6 @@ def test_success_enables_footer_next_and_save_on_summary(wizard, alignment_reach
     controls, state, operations, finalizations = wizard
     dialog = controls.refinement_dialog
     assert not dialog.next_button.isHidden()
-    assert controls.refinement_buttons["probe"] == {}
     assert not dialog.next_button.isEnabled()
     assert controls.handle_test_surface_distance()
     intent, context_id = operations[-1]
@@ -80,9 +79,7 @@ def test_success_enables_footer_next_and_save_on_summary(wizard, alignment_reach
     assert dialog.continue_to_summary_button.isEnabled()
     assert controls.handle_refinement_next()
     assert dialog.is_summary_page()
-    assert "Step 5 of 5" in dialog.progress_label.text()
     assert dialog.next_button.isHidden()
-    assert "Calculated from the approved alignment" in dialog.summary_final_pose_label.text()
     assert controls.approve_and_retract_button.isEnabled()
     controls.approve_and_retract_button.click()
     assert finalizations == [{

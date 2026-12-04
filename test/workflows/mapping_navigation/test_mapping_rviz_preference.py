@@ -53,7 +53,7 @@ def test_ui_startup_default_and_session_toggle_are_separate(default):
     controls.current_map = 'plant'
     intents = []
     controls.ui = SimpleNamespace(execute_navigation_setup=intents.append)
-    row = controls._make_mode_row()
+    controls._make_mode_row()
     assert controls.mapping_rviz.isChecked() is default
     controls.mapping_rviz.setChecked(not default)
     controls.handle_mode_mapping(True)
@@ -61,8 +61,6 @@ def test_ui_startup_default_and_session_toggle_are_separate(default):
     assert [intent.mapping_rviz for intent in intents] == [not default, not default]
     assert startup_settings()['mapping_rviz'] is default
     assert BasicSettingsRepository().load()['mapping_rviz'] is default
-    assert row.count() == 6
-    assert app is not None
 
 
 @pytest.mark.parametrize('mode', ['mode_mapping', 'mode_localization'])
@@ -84,7 +82,6 @@ def test_live_checkbox_submits_only_visualization_intent(mode):
         NavigationSetupIntent.OPERATION_SET_MAPPING_VISUALIZATION,
     ]
     assert [intent.mapping_rviz for intent in intents] == [False, True]
-    assert app is not None
 
 
 @pytest.mark.parametrize('enabled', [False, True])

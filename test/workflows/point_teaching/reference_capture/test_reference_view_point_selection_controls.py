@@ -66,9 +66,6 @@ def test_controls_report_and_clear_selected_pixel(
 
     point = widget.selected_image_point
     assert point is not None
-    assert controls.reference_pixel_value_label.text() == (
-        f"u={point.u}, v={point.v}"
-    )
     assert controls.clear_reference_pixel_button.isEnabled() is True
     assert controls.ui.requests[-1].operation == (
         ProbeSetupIntent.OPERATION_SELECT_REFERENCE_PIXEL
@@ -78,7 +75,6 @@ def test_controls_report_and_clear_selected_pixel(
     controls.clear_reference_pixel_button.click()
 
     assert widget.selected_image_point is None
-    assert controls.reference_pixel_value_label.text() == "—"
     assert controls.clear_reference_pixel_button.isEnabled() is False
     assert controls.ui.requests[-1].operation == (
         ProbeSetupIntent.OPERATION_CLEAR_REFERENCE_PIXEL

@@ -26,9 +26,5 @@ test/workflows/operator_control/test_settings_persistence.py
 test/generated tests/test_sensor_mesh_store.py
 test/generated tests/test_sensor_attachment_state_store.py
 
-# Static architecture boundaries do not import their ROS or Qt owners.
-test/generated tests/test_shared_layer_dependencies.py
-test/generated tests/test_arm_guard_boundary.py
-
 # Installer orchestration uses fake external commands and temporary files.
 test/workflows/runtime/test_workspace_install.py

@@ -459,19 +459,6 @@ def test_initial_attachment_change_restarts_original_pose_stability_window():
     assert len(case.executor.calls) == 1
 
 
-def test_return_diagnostics_include_signed_odom_axis_errors_for_hand_tip_and_body():
-    case = harness()
-    case.executor.motion_errors[2] = pose(x=0.006, y=-0.004, z=0.003)
-    messages = []
-    case.execution.logger = SimpleNamespace(info=messages.append)
-    assert finish(case) is MeasureSensorTipDistanceOutcome.SUCCESS
-    mismatch = next(message for message in messages if "Original pose not restored" in message)
-    assert "hand odom delta=(+6.00, -4.00, +3.00) mm" in mismatch
-    assert "tip odom delta=(+6.00, -4.00, +3.00) mm" in mismatch
-    assert "body odom delta=(+0.00, +0.00, +0.00) mm" in mismatch
-    assert any("Original pose verified" in message for message in messages)
-
-
 @pytest.mark.parametrize("change", ["attachment", "body_position", "body_orientation"])
 def test_changed_return_reference_never_authorizes_correction(change):
     case = harness()

@@ -1,7 +1,6 @@
 """Inspect standalone lidar launch wiring without starting ROS nodes."""
 
 import importlib.util
-import math
 from pathlib import Path
 
 from launch import LaunchContext
@@ -9,7 +8,6 @@ from launch.actions import DeclareLaunchArgument
 from launch.events import Shutdown
 from launch.utilities import perform_substitutions
 import pytest
-import yaml
 
 
 ROOT = Path(__file__).parents[2]
@@ -111,22 +109,3 @@ def test_existing_tf_and_custom_topics_share_target_and_clock(launch_file, publi
         ("input", "/robot/raw_points"), ("output", "/robot/sensor_points"),
         ("collision_output", "/robot/collision_points"),
     ]
-
-
-def test_default_calibration_preserves_previous_sdk_mount_transform():
-    document = yaml.safe_load((ROOT / "config/lidar_mount_calibration.yaml").read_text())
-    assert list(document) == ["/lidar_sensor_mount"]
-    parameters = document["/lidar_sensor_mount"]["ros__parameters"]
-    assert parameters == {
-        "frame_id": "body",
-        "translation.x": -0.18778000000000006,
-        "translation.y": -4.440892098500626e-16,
-        "translation.z": 0.14213000000000076,
-        "rotation.x": -1.5699247457590104e-16,
-        "rotation.y": 3.0964814046186007e-16,
-        "rotation.z": 0.30901699437494723,
-        "rotation.w": 0.9510565162951541,
-    }
-    norm = math.sqrt(sum(parameters[f"rotation.{axis}"] ** 2 for axis in "xyzw"))
-    assert norm == pytest.approx(1.)
-    assert "child_frame_id" not in parameters

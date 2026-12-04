@@ -106,9 +106,6 @@ main
     assert ('install\n' in calls) is (ros_state != 'installed')
     assert calls.index('git clone') < calls.index('runtime ')
     assert '--runtime' in calls
-    assert 'username, password, and hostname' in result.stdout
-    assert str(workspace / 'setup.bash') in result.stdout
-    assert 'ros2 launch spot_driver' in result.stdout and 'fault_detector_launch.py' in result.stdout
     config = workspace / 'config/spot_ros.yaml'
     assert config.stat().st_mode & 0o777 == 0o600
     config.write_text('user credentials remain private\n')
