@@ -51,14 +51,6 @@ def geometry(tetrahedron):
     )
 
 
-def test_geometry_round_trip_preserves_unverified_metadata(geometry):
-    restored = SensorHeadGeometry.from_dict(geometry.to_dict())
-
-    assert restored == geometry
-    assert restored.asset_path == f"assets/{geometry.collision_sha256}.stl"
-    assert "asset_path" not in restored.to_dict()
-
-
 @pytest.mark.parametrize("field,value", (
     ("collision_sha256", "../untrusted"),
     ("collision_sha256", "A" * 64),

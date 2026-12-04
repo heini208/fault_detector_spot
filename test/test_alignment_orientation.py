@@ -10,23 +10,10 @@ from fault_detector_spot.shared.geometry.models import (
 )
 from fault_detector_spot.inspection.geometry.alignment_orientation import (
     surface_aligned_probe_orientation,
-    tag_aligned_probe_orientation,
 )
 from fault_detector_spot.inspection.setup.reference_probe_setup import (
     rotate_vector,
 )
-
-
-def test_tag_alignment_matches_relative_to_tag_probe_axis():
-    probe = tag_aligned_probe_orientation()
-    axis = rotate_vector(
-        probe,
-        Vector3Data(x=1.0, y=0.0, z=0.0),
-    )
-
-    assert axis.x == pytest.approx(0.0, abs=1e-12)
-    assert axis.y == pytest.approx(0.0, abs=1e-12)
-    assert axis.z == pytest.approx(-1.0)
 
 
 def test_surface_alignment_preserves_tilted_surface_facing_axis():

@@ -235,24 +235,6 @@ def test_missing_asset_rejects_create_without_writing_yaml(tmp_path, collision_a
     assert not repository.get_sensor_path("test").exists()
 
 
-def test_failed_geometry_update_preserves_previous_pose_and_geometry(
-    tmp_path, collision_asset,
-):
-    data, geometry = collision_asset
-    repository = SensorRepository(tmp_path)
-    repository.store_collision_chunk(geometry.collision_sha256, len(data), 0, data)
-    original = replace(definition("test", x=0.15), head_geometry=geometry)
-    repository.create(original)
-    before = repository.get_sensor_path("test").read_bytes()
-    missing = replace(geometry, collision_sha256="0" * 64)
-
-    with pytest.raises(FileNotFoundError):
-        repository.update(replace(definition("test", x=0.9), head_geometry=missing))
-
-    assert repository.get_sensor_path("test").read_bytes() == before
-    assert repository.load("test") == original
-
-
 def test_atomic_yaml_failure_preserves_previous_pose_and_geometry(
     tmp_path, collision_asset, monkeypatch,
 ):

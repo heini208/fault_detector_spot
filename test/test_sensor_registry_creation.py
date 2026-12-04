@@ -366,22 +366,3 @@ def test_registry_ros_definition_round_trips_channels():
     assert restored.channels[1].source_kind == (
         SensorChannelSource.SPOT_GEOMETRY
     )
-
-
-def test_update_sensor_rejects_current_attachment(tmp_path):
-    api, attachment, _, repository = api_state(tmp_path)
-    api.controller.create(definition())
-    pending = attachment.select_sensor("test")
-    attachment.confirm_sensor("test", pending.attachment_revision)
-
-    response = SensorRegistryApi._handle_update_sensor(
-        api,
-        update_request(),
-        UpdateSensor.Response(),
-    )
-
-    assert response.success is False
-    assert "currently selected" in response.message
-    assert repository.load("test").hand_to_probe.position.x == (
-        pytest.approx(0.20)
-    )

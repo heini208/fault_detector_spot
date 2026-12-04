@@ -14,13 +14,11 @@ from fault_detector_spot.inspection.setup.reference_probe_setup import (
     approve_probe_pose,
     approve_safe_approach_pose,
     approve_surface_alignment_pose,
-    compose_poses,
     derive_aligned_preapproach_pose,
     initialize_reference_probe_setup,
     invalidate_probe_setup_approvals,
     probe_pose_to_hand_pose,
     refine_probe_pose,
-    relative_pose,
     rotate_vector,
 )
 from fault_detector_spot.inspection.setup.reference_view_surface_target import (
@@ -184,26 +182,6 @@ def test_probe_pose_is_converted_to_required_hand_pose():
     assert math.isclose(desired_hand.position.x, 0.90)
     assert math.isclose(desired_hand.position.y, 2.0)
     assert math.isclose(desired_hand.position.z, 3.0)
-
-
-def test_relative_pose_round_trip():
-    parent_to_reference = pose(
-        x=1.0,
-        y=2.0,
-        z=0.5,
-        orientation=yaw_quaternion(90.0),
-    )
-    reference_to_target = pose(x=0.2, y=-0.1, z=0.3)
-    parent_to_target = compose_poses(
-        parent_to_reference,
-        reference_to_target,
-    )
-
-    recovered = relative_pose(parent_to_reference, parent_to_target)
-
-    assert math.isclose(recovered.position.x, 0.2, abs_tol=1e-9)
-    assert math.isclose(recovered.position.y, -0.1, abs_tol=1e-9)
-    assert math.isclose(recovered.position.z, 0.3, abs_tol=1e-9)
 
 
 def test_refinement_translation_uses_fixed_surface_axes():

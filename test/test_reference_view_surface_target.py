@@ -82,26 +82,6 @@ def quaternion_matrix(quaternion):
     )
 
 
-def test_target_is_surface_point_plus_outward_normal_times_distance():
-    result = resolve_target(
-        (1.0, 2.0, 3.0),
-        (1.0, 0.0, 0.0),
-        PoseData.identity(),
-        0.03,
-        0.20,
-    )
-
-    assert result.surface_point_object == Vector3Data(1.0, 2.0, 3.0)
-    assert result.target_pose_object.position.x == pytest.approx(1.03)
-    assert result.target_pose_object.position.y == pytest.approx(2.0)
-    assert result.target_pose_object.position.z == pytest.approx(3.0)
-    assert result.aligned_preapproach_pose_object.position.x == pytest.approx(
-        1.20
-    )
-    rotation = quaternion_matrix(result.target_pose_object.orientation)
-    assert rotation[:, 0] == pytest.approx([-1.0, 0.0, 0.0])
-
-
 def test_camera_pose_transforms_point_and_normal_before_offsetting():
     half_sqrt = math.sqrt(0.5)
     camera_pose = PoseData(

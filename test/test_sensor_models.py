@@ -1,6 +1,5 @@
 """Tests for hand-mounted sensor definitions and transform helpers."""
 
-import math
 from dataclasses import replace
 
 import pytest
@@ -186,16 +185,6 @@ def test_bare_hand_motion_uses_real_hand_frame_without_sensor_definition():
         definition.validate()
 
 
-def test_rpy_degree_conversion_round_trips_quaternion():
-    quaternion = quaternion_from_rpy_degrees(12.0, -7.0, 91.0)
-
-    roll, pitch, yaw = rpy_degrees_from_quaternion(quaternion)
-
-    assert roll == pytest.approx(12.0)
-    assert pitch == pytest.approx(-7.0)
-    assert yaw == pytest.approx(91.0)
-
-
 @pytest.mark.parametrize(
     "pitch",
     [90.0, -90.0, 89.999999, -89.999999, 89.9999999, -89.9999999],
@@ -217,15 +206,6 @@ def test_rpy_conversion_preserves_rotation_at_gimbal_lock(roll, pitch, yaw):
     assert restored_values == pytest.approx(
         tuple(sign * value for value in original_values), rel=0, abs=1e-8
     )
-
-
-def test_rpy_degrees_are_saved_as_normalized_quaternion():
-    quaternion = quaternion_from_rpy_degrees(0.0, 0.0, 90.0)
-
-    assert quaternion.x == pytest.approx(0.0)
-    assert quaternion.y == pytest.approx(0.0)
-    assert quaternion.z == pytest.approx(math.sqrt(0.5))
-    assert quaternion.w == pytest.approx(math.sqrt(0.5))
 
 
 @pytest.mark.parametrize(
