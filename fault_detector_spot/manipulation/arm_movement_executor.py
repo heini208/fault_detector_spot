@@ -923,30 +923,6 @@ class ArmMovementExecutor(MovementExecutor):
             )
         return update
 
-    def probe_relative(
-        self,
-        offset: PoseStamped,
-        motion_sensor_id: str,
-        speed=None,
-        force_threshold_n=None,
-        ignore_environment_collisions: bool = False,
-    ) -> ArmMovementUpdate:
-        """Resolve a probe-relative target and execute it through the guard."""
-        if self.probe_motion_planner.pose_offset_is_noop(offset):
-            return ArmMovementUpdate(
-                ArmMovementOutcome.SUCCESS,
-                "Skipped zero arm movement",
-            )
-        return self.guarded_probe(
-            lambda: self.probe_motion_planner.resolve_probe_relative(
-                offset,
-                motion_sensor_id,
-            ),
-            speed=speed,
-            force_threshold_n=force_threshold_n,
-            ignore_environment_collisions=ignore_environment_collisions,
-        )
-
     def orient_to_surface(
         self,
         motion_sensor_id: str,

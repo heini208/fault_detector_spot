@@ -204,48 +204,6 @@ class ProbeMotionPlanner:
             command.offset.pose.orientation = target.orientation
         return command
 
-    def resolve_probe_relative(
-        self,
-        offset: PoseStamped,
-        motion_sensor_id: str,
-    ):
-        if not isinstance(offset, PoseStamped):
-            raise TypeError(
-                "Probe-relative offset must be a PoseStamped"
-            )
-
-        sensor_id = str(motion_sensor_id).strip()
-        if not sensor_id:
-            raise ValueError(
-                "Probe-relative movement requires attachment geometry"
-            )
-
-        probe_frame = sensor_probe_frame(sensor_id)
-        if offset.header.frame_id.strip() != probe_frame:
-            raise ValueError(
-                "Probe-relative offset must be expressed in the "
-                f"active probe frame '{probe_frame}'"
-            )
-
-        probe_to_execution = self.tf_listener.lookup_a_tform_b(
-            GRAV_ALIGNED_BODY_FRAME_NAME,
-            probe_frame,
-            timeout_sec=0.0,
-        )
-        target_probe = tf2_geometry_msgs.do_transform_pose_stamped(
-            offset,
-            probe_to_execution,
-        )
-        current_probe = self.pose_from_transform(
-            probe_to_execution,
-            GRAV_ALIGNED_BODY_FRAME_NAME,
-        )
-        return ResolvedProbeTarget(
-            target=target_probe,
-            sensor_id=sensor_id,
-            current_probe=current_probe,
-        )
-
     def resolved_target(
         self,
         target: PoseStamped,

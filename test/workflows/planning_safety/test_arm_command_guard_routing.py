@@ -28,7 +28,6 @@ ENTRIES = (
     "pose",
     "probe_pose",
     "tag_probe",
-    "probe_relative",
     "orient_to_surface",
     "orient_to_tag",
     "restore_probe_checkpoint",
@@ -63,7 +62,7 @@ def _invoke_entry(executor, entry):
         return getattr(executor, method)(command, **options)
     if method == "pose":
         return executor.pose(target, "odom", **options)
-    if method in {"probe_pose", "probe_relative", "guarded_probe"}:
+    if method in {"probe_pose", "guarded_probe"}:
         return getattr(executor, method)(target, "sensor", **options)
     if method == "orient_to_surface":
         return executor.orient_to_surface("sensor", **options)

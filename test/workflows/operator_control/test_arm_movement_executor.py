@@ -510,40 +510,6 @@ def test_tag_probe_forwards_speed_to_probe_motion(monkeypatch, speed_scale):
 
     assert executor._tag_accuracy["speed"].linear_speed_mps == pytest.approx(.05 * speed_scale)
 
-def test_probe_relative_reuses_current_probe_transform(monkeypatch):
-    probe_frame = "hall_probe_probe"
-    current_probe = transform(
-        executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-        probe_frame,
-        x=1.0,
-    )
-    hand_to_probe = transform(
-        "hand",
-        probe_frame,
-        x=0.2,
-    )
-    transformer = FakeTransformer({
-        (
-            executor_module.GRAV_ALIGNED_BODY_FRAME_NAME,
-            probe_frame,
-        ): current_probe,
-        ("hand", probe_frame): hand_to_probe,
-    })
-
-    offset = target_pose(probe_frame, x=0.10)
-
-    captured = capture_builder(monkeypatch)
-    executor, _ = executor_with_client(transformer)
-
-    executor.probe_relative(
-        offset,
-        "hall_probe",
-    )
-
-    assert captured["args"][0] == pytest.approx(0.9)
-    assert captured["args"][8] == pytest.approx(1.0)
-
-
 def test_tag_probe_rejects_unusable_tag_as_typed_failure():
     executor, client = executor_with_client(
         FakeTransformer(),
