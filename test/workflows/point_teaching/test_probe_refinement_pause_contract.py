@@ -37,6 +37,7 @@ def test_pause_and_resume_preserve_refinement_without_server_requests(
 
     assert controls.handle_start_probe_refinement()
     assert dialog.isVisible()
+    assert controls.refinement_summary_status_label.text() == ""
     assert dialog.workflow_stack.currentIndex() == stage_page
     assert controls._refinement_presentation is presentation
     assert not controls.inspection_workspace_tabs.isEnabled()

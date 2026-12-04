@@ -137,6 +137,7 @@ def test_start_failure_is_visible_and_retryable(application):
     state.detail = "No stable reference tag observation is available"
     controls.apply_setup_state(state)
     assert state.detail in controls.refinement_dialog.refinement_start_status_label.text()
+    assert controls.ui.status_label.text() == state.detail
     assert controls.refinement_dialog.workflow_stack.currentIndex() == controls.refinement_dialog.SAFE_APPROACH_PAGE
     assert not controls.move_calculated_approach_button.isEnabled()
     assert not controls.use_current_approach_button.isEnabled()

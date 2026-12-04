@@ -115,6 +115,7 @@ class InspectionControls(UIControlHelper):
         workspace.setSpacing(6)
         workspace.addLayout(self._make_saved_definitions_row())
         workspace.addWidget(self._make_workspace_tabs(), 1)
+        workspace.addWidget(self.refinement_summary_status_label)
         return [workspace]
 
     def _make_saved_definitions_row(self):
@@ -1330,6 +1331,7 @@ class InspectionControls(UIControlHelper):
         presentation = self._refinement_presentation
         if presentation is None:
             return False
+        self.refinement_summary_status_label.clear()
         self.inspection_workspace_tabs.setEnabled(False)
         self.start_probe_refinement_button.setText(
             "Start Probe Point Position Refinement Workflow"
@@ -2041,8 +2043,7 @@ class InspectionControls(UIControlHelper):
             self._request_reference_previews(state)
         elif previous_views != tuple(self._reference_slot_view_ids):
             self._restore_authoritative_selection()
-        if state.state != ProbeSetupState.STATE_FAILED:
-            self._set_status_text(state.detail)
+        self._set_status_text(state.detail)
         return True
 
     def _apply_object_and_routine_lists(self, state):

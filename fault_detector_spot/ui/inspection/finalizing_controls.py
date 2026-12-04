@@ -255,6 +255,7 @@ class FinalizingInspectionControls(InspectionControls):
                 "pose before adding a probe point.",
             )
             return False
+        self.refinement_summary_status_label.clear()
         self.refinement_dialog.open_mode_selection()
         return True
 
