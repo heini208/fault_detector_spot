@@ -1,6 +1,5 @@
 """Own authoritative physical inspection sensor attachment state."""
 
-from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -237,26 +236,6 @@ class SensorAttachmentController:
                 )
             return self._state, attachment
 
-    def require_confirmed_sensor(
-        self,
-        expected_sensor_id: str = "",
-    ) -> MotionAttachmentSnapshot:
-        """Return one confirmed physical sensor attachment."""
-        with self._lock:
-            attachment = self._motion_attachment_locked()
-            if not attachment.has_sensor:
-                raise RuntimeError(
-                    "A confirmed physical sensor attachment is required"
-                )
-            expected = expected_sensor_id.strip()
-            if expected and expected != attachment.sensor_id:
-                raise RuntimeError(
-                    "Expected sensor "
-                    f"'{expected}' but the confirmed attachment is "
-                    f"'{attachment.sensor_id}'"
-                )
-            return attachment
-
     def require_definition_mutation_allowed(
         self,
         sensor_id: str,
@@ -279,15 +258,6 @@ class SensorAttachmentController:
                     f"Sensor '{normalized}' is currently selected. Remove "
                     "or select another sensor before editing or deleting it."
                 )
-
-    @contextmanager
-    def reserve_motion_attachment(self):
-        """Freeze effective geometry across a multi-step motion workflow."""
-        reservation = self.acquire_motion_attachment()
-        try:
-            yield reservation.attachment
-        finally:
-            reservation.release()
 
     def acquire_motion_attachment(self) -> MotionAttachmentReservation:
         """Acquire geometry for a workflow spanning multiple API calls."""

@@ -184,8 +184,6 @@ def test_selected_sensor_geometry_requires_exact_confirmation(tmp_path):
     assert attachment.sensor_id == attachment.motion_sensor_id == "bmm150_01"
     assert attachment.probe_frame == "bmm150_01_probe"
     assert attachment.hand_to_probe_position == (0.2, 0.01, -0.02)
-    with pytest.raises(RuntimeError, match="Expected sensor"):
-        controller.require_confirmed_sensor("thermal_01")
 
 
 @pytest.fixture
@@ -512,18 +510,6 @@ def test_explicit_stale_motion_attachment_is_rejected(tmp_path):
 
     assert command_controller.active_request_id == ""
     assert command_controller.queued_request_ids == ()
-
-
-def test_sensor_change_is_rejected_during_attachment_reservation(confirmed_sensor):
-    controller, _, _, _ = confirmed_sensor
-
-    with controller.reserve_motion_attachment() as attachment:
-        assert attachment.sensor_id == "bmm150_01"
-        with pytest.raises(RuntimeError, match="workflow is active"):
-            controller.clear_sensor()
-
-    state = controller.clear_sensor()
-    assert state.status is SensorAttachmentStatus.NO_SENSOR
 
 
 def test_explicit_reservation_freezes_revision_and_releases_once(confirmed_sensor):

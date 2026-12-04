@@ -172,12 +172,13 @@ def test_unrelated_definition_update_waits_for_reservation_release(tmp_path, sto
     pending = attachment.select_sensor("active")
     attachment.confirm_sensor("active", pending.attachment_revision)
 
-    with attachment.reserve_motion_attachment():
-        if stop_pending:
-            commands.cancel_all("startup_reconciliation")
-        with pytest.raises(RuntimeError, match="workflow is active"):
-            registry.update(definition("other", x=0.42))
-        assert repository.load("other").hand_to_probe.position.x == pytest.approx(0.20)
+    reservation = attachment.acquire_motion_attachment()
+    if stop_pending:
+        commands.cancel_all("startup_reconciliation")
+    with pytest.raises(RuntimeError, match="workflow is active"):
+        registry.update(definition("other", x=0.42))
+    assert repository.load("other").hand_to_probe.position.x == pytest.approx(0.20)
+    reservation.release()
 
     registry.update(definition("other", x=0.42))
     assert repository.load("other").hand_to_probe.position.x == pytest.approx(0.42)
