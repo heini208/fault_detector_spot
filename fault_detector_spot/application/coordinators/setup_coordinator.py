@@ -23,8 +23,6 @@ from fault_detector_spot.application.controllers.command_controller import (
     CommandControllerStatus,
 )
 from fault_detector_spot.application.setup.setup_context import (
-    SetupContextEvent,
-    SetupContextLifecycle,
     SetupContextSnapshot,
     StaleSetupContext,
     new_context_id,
@@ -58,7 +56,6 @@ class SetupOperationStatus:
     continuation_safe: bool = False
 
 
-ContextListener = Callable[[SetupContextEvent], None]
 OperationListener = Callable[[SetupOperationStatus], None]
 
 
@@ -77,7 +74,6 @@ class SetupCoordinator:
         self._dispatching = {}  # request ID -> cancellation requested during submit
         self._closed = False
         self._listener_attached = True
-        self._context_listeners = []
         self._operation_listeners: Dict[str, list] = {}
         self._command_controller.add_status_listener(
             self._handle_command_status
@@ -146,10 +142,6 @@ class SetupCoordinator:
             if self._closed:
                 raise RuntimeError("Setup coordinator admission is closed")
             self._contexts[context.context_id] = context
-        self._emit_context(
-            context,
-            SetupContextLifecycle.OPENED,
-        )
         return context
 
     def advance_context(
@@ -167,21 +159,7 @@ class SetupCoordinator:
                 revision=context.revision + 1,
             )
             self._contexts[context.context_id] = updated
-        self._emit_context(
-            updated,
-            SetupContextLifecycle.UPDATED,
-        )
         return updated
-
-    def replace_context(
-        self,
-        context: SetupContextSnapshot,
-    ) -> SetupContextSnapshot:
-        self.close_context(context)
-        return self.open_context(
-            context.origin,
-            context.client_id,
-        )
 
     def close_context(
         self,
@@ -411,24 +389,6 @@ class SetupCoordinator:
             ))
             raise
 
-    def add_context_listener(
-        self,
-        listener: ContextListener,
-    ) -> None:
-        self._add_listener(
-            self._context_listeners,
-            listener,
-        )
-
-    def remove_context_listener(
-        self,
-        listener: ContextListener,
-    ) -> None:
-        self._remove_listener(
-            self._context_listeners,
-            listener,
-        )
-
     def add_operation_listener(
         self,
         context: SetupContextSnapshot,
@@ -444,25 +404,6 @@ class SetupCoordinator:
             )
             if listener not in listeners:
                 listeners.append(listener)
-
-    def remove_operation_listener(
-        self,
-        context: SetupContextSnapshot,
-        listener: OperationListener,
-    ) -> None:
-        with self._lock:
-            listeners = self._operation_listeners.get(
-                context.context_id
-            )
-            if listeners is None:
-                return
-            if listener in listeners:
-                listeners.remove(listener)
-            if not listeners:
-                self._operation_listeners.pop(
-                    context.context_id,
-                    None,
-                )
 
     def _handle_command_status(
         self,
@@ -533,11 +474,9 @@ class SetupCoordinator:
                     or any(item.context.context_id == context_id
                            for item in self._completing.values())):
                 return
-            context = self._contexts.pop(context_id, None)
+            self._contexts.pop(context_id, None)
             self._closing_contexts.discard(context_id)
             self._operation_listeners.pop(context_id, None)
-        if context is not None:
-            self._emit_context(context, SetupContextLifecycle.CLOSED)
         self._finish_close()
 
     def _finish_close(self):
@@ -546,27 +485,12 @@ class SetupCoordinator:
                 return
             detach_listener = self._listener_attached
             self._listener_attached = False
-            self._context_listeners.clear()
             self._operation_listeners.clear()
         # Command status delivery holds the command lock before taking ours.
         if detach_listener:
             self._command_controller.remove_status_listener(
                 self._handle_command_status,
             )
-
-    def _emit_context(
-        self,
-        context: SetupContextSnapshot,
-        lifecycle: SetupContextLifecycle,
-    ) -> None:
-        event = SetupContextEvent(
-            context=context,
-            lifecycle=lifecycle,
-        )
-        for listener in self._listener_snapshot(
-            self._context_listeners
-        ):
-            listener(event)
 
     def _require_current_locked(
         self,
@@ -589,22 +513,6 @@ class SetupCoordinator:
         return tuple(request_id for requests in (self._prepared, self._operations)
                      for request_id, operation in requests.items()
                      if operation.context.context_id == context_id)
-
-    def _add_listener(self, listeners, listener) -> None:
-        if not callable(listener):
-            raise TypeError("Listener must be callable")
-        with self._lock:
-            if listener not in listeners:
-                listeners.append(listener)
-
-    def _remove_listener(self, listeners, listener) -> None:
-        with self._lock:
-            if listener in listeners:
-                listeners.remove(listener)
-
-    def _listener_snapshot(self, listeners):
-        with self._lock:
-            return tuple(listeners)
 
     def close(self) -> None:
         """Close local admission while preserving unresolved execution ownership."""

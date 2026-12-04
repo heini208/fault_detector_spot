@@ -2,8 +2,6 @@
 
 from .setup_context import (
     SETUP_ORIGINS,
-    SetupContextEvent,
-    SetupContextLifecycle,
     SetupContextSnapshot,
     StaleSetupContext,
     new_context_id,
@@ -13,8 +11,6 @@ from .setup_context import (
 
 __all__ = [
     "SETUP_ORIGINS",
-    "SetupContextEvent",
-    "SetupContextLifecycle",
     "SetupContextSnapshot",
     "StaleSetupContext",
     "new_context_id",

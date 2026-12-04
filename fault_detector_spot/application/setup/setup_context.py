@@ -1,7 +1,6 @@
 """Immutable setup-context lifecycle contracts."""
 
 from dataclasses import dataclass
-from enum import Enum
 from uuid import UUID, uuid4
 
 from fault_detector_spot.application.commanding.command_request import (
@@ -76,30 +75,12 @@ class SetupContextSnapshot:
         object.__setattr__(self, "origin", origin)
 
 
-class SetupContextLifecycle(str, Enum):
-    """Lifecycle transition of one setup context."""
-
-    OPENED = "opened"
-    UPDATED = "updated"
-    CLOSED = "closed"
-
-
-@dataclass(frozen=True)
-class SetupContextEvent:
-    """Publish one immutable context lifecycle transition."""
-
-    context: SetupContextSnapshot
-    lifecycle: SetupContextLifecycle
-
-
 class StaleSetupContext(LookupError):
     """Raised when a context snapshot is closed or no longer current."""
 
 
 __all__ = [
     "SETUP_ORIGINS",
-    "SetupContextEvent",
-    "SetupContextLifecycle",
     "SetupContextSnapshot",
     "StaleSetupContext",
     "new_context_id",

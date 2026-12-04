@@ -19,7 +19,6 @@ from fault_detector_spot.application.controllers.command_controller import (
     CommandControllerStatus,
 )
 from fault_detector_spot.application.setup.setup_context import (
-    SetupContextLifecycle,
     StaleSetupContext,
 )
 from fault_detector_spot.application.coordinators.setup_coordinator import (
@@ -114,8 +113,6 @@ def test_navigation_and_probe_contexts_coexist_without_global_lock():
 
 def test_context_snapshots_are_immutable_and_revisioned():
     coordinator = SetupCoordinator(FakeCommandController())
-    events = []
-    coordinator.add_context_listener(events.append)
     initial = coordinator.open_context(
         CommandOrigin.PROBE_SETUP,
         "probe-ui",
@@ -130,10 +127,6 @@ def test_context_snapshots_are_immutable_and_revisioned():
     assert coordinator.resolve_context(
         initial.context_id, "probe-ui", CommandOrigin.PROBE_SETUP,
     ) == updated
-    assert [event.lifecycle for event in events] == [
-        SetupContextLifecycle.OPENED,
-        SetupContextLifecycle.UPDATED,
-    ]
     with pytest.raises(FrozenInstanceError):
         updated.revision = 2
 
@@ -361,21 +354,6 @@ def test_closing_context_preserves_terminal_callback_and_cancels_once():
     assert coordinator.is_context_closing(context)
     with pytest.raises(StaleSetupContext):
         coordinator.require_current(context)
-
-
-def test_replaced_context_rejects_operations_prepared_for_old_identity():
-    coordinator = SetupCoordinator(FakeCommandController())
-    original = coordinator.open_context(
-        CommandOrigin.NAVIGATION_SETUP,
-        "navigation-ui",
-    )
-    operation = coordinator.prepare_command(original, command())
-
-    replacement = coordinator.replace_context(original)
-
-    assert replacement.context_id != original.context_id
-    with pytest.raises(ValueError, match="not prepared"):
-        coordinator.submit(operation)
 
 
 def test_close_invalidates_contexts_and_detaches_status_listener():
