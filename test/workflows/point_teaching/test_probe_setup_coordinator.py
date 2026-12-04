@@ -1,7 +1,6 @@
 """Tests for server-owned probe authoring and persistence."""
 
 from dataclasses import replace
-import math
 
 import pytest
 
@@ -34,7 +33,6 @@ from fault_detector_spot.inspection.model.models import (
 )
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
-    QuaternionData,
     Vector3Data,
 )
 from fault_detector_spot.inspection.repository import (
@@ -126,14 +124,10 @@ class FakeCommandController:
 class FakeMotionStateSource:
     def __init__(self):
         self.pose = pose()
-        self.gravity_object_pose = pose()
         self.base_pose = pose()
 
     def current_probe_pose_object(self, _tag_id, _sensor_id):
         return self.pose
-
-    def gravity_aligned_object_pose(self, _tag_id):
-        return self.gravity_object_pose
 
     def current_base_pose_tag(self, _tag_id):
         return self.base_pose
@@ -224,26 +218,6 @@ class FakeGeometry:
                 target,
             ),
         )
-
-
-def roll_quaternion(degrees):
-    half_angle = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=math.sin(half_angle),
-        y=0.0,
-        z=0.0,
-        w=math.cos(half_angle),
-    )
-
-
-def pitch_quaternion(degrees):
-    half_angle = math.radians(degrees) * 0.5
-    return QuaternionData(
-        x=0.0,
-        y=math.sin(half_angle),
-        z=0.0,
-        w=math.cos(half_angle),
-    )
 
 
 def coordinator(tmp_path, active_sensor_id="hall_probe", command_controller=None):

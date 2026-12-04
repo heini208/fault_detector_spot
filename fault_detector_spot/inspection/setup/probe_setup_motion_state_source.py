@@ -8,7 +8,6 @@ import time
 
 from bosdyn.client.frame_helpers import (
     BODY_FRAME_NAME,
-    GRAV_ALIGNED_BODY_FRAME_NAME,
     ODOM_FRAME_NAME,
 )
 from fault_detector_msgs.msg import TagElementArray
@@ -184,19 +183,6 @@ class ProbeSetupMotionStateSource:
             lookup_time=Time.from_msg(tag.pose.header.stamp),
         )
         return compose_poses(execution_to_source, source_to_object)
-
-    def gravity_aligned_object_pose(self, reference_tag_id: int) -> PoseData:
-        """Return the tag-defined object pose in Spot's gravity frame."""
-        tag = self.reference_tag(reference_tag_id)
-        source_frame = tag.pose.header.frame_id.strip()
-        source_to_object = pose_to_pose_data(tag.pose.pose)
-        if source_frame == GRAV_ALIGNED_BODY_FRAME_NAME:
-            return source_to_object
-        gravity_to_source = self._lookup_pose(
-            GRAV_ALIGNED_BODY_FRAME_NAME,
-            source_frame,
-        )
-        return compose_poses(gravity_to_source, source_to_object)
 
     def current_probe_pose_object(
         self,
