@@ -53,9 +53,10 @@ Infrastructure, protocol, cache and architecture checks are grouped in
 of the full check. Shared fixtures and test data remain under `test/`; the parent
 `conftest.py` preserves imports of helpers from either group. The verification
 tests use controlled hardware, process, transport and
-clock boundaries; they are not one end-to-end robot run. Saved-point motion
-sequencing and acquisition persistence still have separate tests, and planning
-integration tests inject planner responses rather than run the native solver.
+clock boundaries; they are not one end-to-end robot run. The three-point
+inspection scenario connects playback, saved-point execution and acquisition
+files. Planning integration tests inject planner responses rather than run the
+native solver.
 
 The shared fixture isolates settings and runtime files under a temporary
 `ROS_HOME`. A passing offline run establishes software behavior under the test
@@ -230,7 +231,8 @@ Spot and check object-relative targeting using a fresh observation. Compare
 success, cancellation, lost reference and recording failure. Queue a second
 point and verify ordering and the association of feedback with the right point.
 
-Automated: [execution, recording and return sequence](../test/workflows/inspection_execution/test_saved_probe_execution.py),
+Automated: [three-point playback through measurement files](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py),
+[execution, recording and return sequence](../test/workflows/inspection_execution/test_saved_probe_execution.py),
 [live geometry](../test/workflows/inspection_execution/test_saved_probe_motion_live_geometry.py),
 [saved-point queue](../test/workflows/inspection_execution/test_saved_probe_queue.py).
 Detailed execution and failure matrices remain in [the execution tests](../test/workflows/inspection_execution/test_execute_probe_point.py).
@@ -244,7 +246,8 @@ Verify object, routine, point (or manual context), head and channel identity
 against the files. Distinguish acquisition timestamps from receipt timestamps,
 physical samples from geometry-only data, and gaps from empty channels.
 
-Automated: [recording controls](../test/workflows/sensors_recording/test_sensor_acquisition_controls.py),
+Automated: [three-point measurement identity and failed attempts](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py),
+[recording controls](../test/workflows/sensors_recording/test_sensor_acquisition_controls.py),
 [acquisition and durable results](../test/workflows/sensors_recording/test_sensor_acquisition_coordinator.py),
 [recording sources](../test/workflows/sensors_recording/test_measurement_recording_sources.py),
 [measurement storage](../test/workflows/sensors_recording/test_measurement_repository.py).
@@ -257,7 +260,8 @@ saved order and selected policy after reopening. Rejected actions must not be
 recorded as executed commands. On failure, verify the retry limit, recovery
 prerequisite and skipped group; cancellation must not start the next command.
 
-Automated: [record and play back](../test/workflows/inspection_execution/test_semantic_record_manager.py),
+Automated: [three-point playback, retry and stop gates](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py),
+[record and play back](../test/workflows/inspection_execution/test_semantic_record_manager.py),
 [recording persistence](../test/workflows/inspection_execution/test_recording_repository.py),
 [command lifecycle](../test/workflows/planning_safety/test_command_lifecycle_consumers.py),
 [recovery and skip](../test/workflows/inspection_execution/test_collision_recording_skip.py).
@@ -319,8 +323,8 @@ Surface points store an approved aligned approach and requested surface distance
 Their final approach uses live sensing; the calculated draft endpoint is not a
 promise of achieved placement. No map-to-odometry transform is injected because
 this target path uses the live object tag in the robot frame. Map behavior has
-separate checks in workflow 07. Three-point execution through measurement files
-and native MoveIt collision planning remain gaps in the combined evidence.
+separate checks in workflow 07. Native MoveIt collision planning remains outside
+this combined evidence.
 
 Reproduce the scenario from the package root:
 
@@ -330,8 +334,8 @@ QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
   test/workflows/point_teaching/test_teach_and_revisit.py::test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses
 ```
 
-Run source: base commit `03bc7f232bed828083afc67efa88259f381a31a7` plus this
-uncommitted test and documentation update. The full offline command above passed
+Teach-and-revisit run source: commit `23fee1d3dd7a989638acfe1b60cac1365d4a4082`.
+The full offline command above passed
 **5,359 tests**, with no failures or skips, in **166.23 seconds** on 2026-12-04.
 It reported 9,467 NumPy matrix warnings. Against the recorded baseline of 5,358
 passing tests, this adds **one case and 236 test lines**, including its fixture;
@@ -339,6 +343,59 @@ existing tests and production code are unchanged. Temporary fault probes also
 confirmed failures for a wrong approval frame, a missing refinement translation,
 a wrongly framed saved target, an ignored mount offset and an omitted dispatch.
 Those fault injections are not part of the retained suite.
+
+### Three-point playback and measurement evidence
+
+The following four cases passed targeted checks on 2026-12-04. Read the saved
+custom points A/B/C, the injected outcome at B, the command/status sequence, then
+the reopened metadata and JSONL files. The real playback, command transport and
+controller, subscriber/manager, `ExecuteProbePoint`, execution API, acquisition
+coordinator and repositories run together. Hardware outcomes, sensor-head replies,
+ROS delivery and time are scripted.
+
+| Scenario / question | Exact pytest node ID | Expected and observed result |
+| --- | --- | --- |
+| Success — RQ3 | [`test/workflows/inspection_execution/test_inspection_measurement_workflow.py::test_three_point_playback_preserves_measurement_identity_and_stop_gates[success]`](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py) | A, B and C each have one complete recording with the correct point, head/revision, sample value and source/receipt timestamps. |
+| Acquisition retry — RQ3/RQ4 | [`test/workflows/inspection_execution/test_inspection_measurement_workflow.py::test_three_point_playback_preserves_measurement_identity_and_stop_gates[acquisition-retry]`](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py) | B retains one failed attempt, retries acquisition once and writes a separate complete attempt; C also completes. Playback does not repeat the compound point command. |
+| Confirmed skip — RQ3/RQ4 | [`test/workflows/inspection_execution/test_inspection_measurement_workflow.py::test_three_point_playback_preserves_measurement_identity_and_stop_gates[confirmed-skip]`](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py) | B remains obstructed after one retry. Confirmed stop and recovery permit skipping B; only A and C have complete measurement files. |
+| Unconfirmed stop — RQ4 | [`test/workflows/inspection_execution/test_inspection_measurement_workflow.py::test_three_point_playback_preserves_measurement_identity_and_stop_gates[unconfirmed-stop]`](../test/workflows/inspection_execution/test_inspection_measurement_workflow.py) | B remains owned with unknown outcome, no recovery or C dispatch follows, and only A has a measurement file. |
+
+These are shared evidence for workflows 11, 12 and 13. Synthetic sample values
+identify the producing visit; they establish attribution, not sensor repeatability.
+Stopped recording sources and an old request are fenced. **Old-timestamp packets
+received during a new active visit are not rejected**; rejecting such stale data
+remains a gap. A separate injected-input probe reproduced this: B was marked
+complete with two samples after a packet timestamped before B started arrived
+before its fresh sample. The expected one-sample assertion failed. Production
+code is unchanged. A freshness rule needs a defined sensor/recorder clock
+contract and acquisition cutoff; the recording start timestamp is adjusted for
+unique file identity and is not always a valid cutoff. Process-session startup, native MoveIt planning and real
+physical execution are not verified by these cases.
+
+Reproduce the four cases with:
+
+```bash
+QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
+  test/workflows/inspection_execution/test_inspection_measurement_workflow.py
+```
+
+Three-point run source: base commit
+`23fee1d3dd7a989638acfe1b60cac1365d4a4082` plus this uncommitted test and
+documentation update. The full offline command above passed **5,363 tests**,
+with no failures or skips, in **166.09 seconds** on 2026-12-04; it reported
+9,467 NumPy matrix warnings. Against that commit's recorded 5,359-test baseline,
+this adds **four cases and 338 test lines**, including boundary helpers. Existing
+tests and production code are unchanged.
+
+Four temporary fault probes each made the new check fail: wrong point identity,
+early acquisition stop, false idle confirmation and accepting data after source
+stop. These mutations and the old-packet input probe are not retained tests.
+Local run artifacts are `/tmp/inspection-measurement-offline.log`,
+`/tmp/inspection-measurement-offline.xml` and
+`/tmp/inspection-measurement-evidence.json`. The temporary probe can be reproduced
+in this workspace after sourcing ROS with
+`QT_QPA_PLATFORM=offscreen python3 /tmp/inspection_measurement_fault_probe.py old_packet_during_b`;
+it is expected to fail until the freshness gap is resolved.
 
 ## Keeping the suite small and readable
 

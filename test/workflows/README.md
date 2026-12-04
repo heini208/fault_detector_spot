@@ -16,7 +16,7 @@ entry points, then inspect the supporting tests in the same group.
 | [point_teaching](point_teaching/) | Objects/routines, surface/custom point creation, path editing, refinement, approval, save/reload and setup recovery | 09, 10 |
 | [point_teaching/geometry](point_teaching/geometry/) | Independent coordinate, orientation and RGB-D expectations; live object identity and fresh/stable tag evidence | RQ1, supporting 06, 09–11 |
 | [point_teaching/reference_capture](point_teaching/reference_capture/) | Camera selection, capture timing, reference validation, stored images and correct UI pixel selection | 10 |
-| [inspection_execution](inspection_execution/) | Saved-point targeting, execution/return, recording playback, retry/skip, queues and saved command identity | 09, 11, 13 |
+| [inspection_execution](inspection_execution/) | Saved-point targeting, execution/return, playback through measurement files, retry/skip, queues and saved command identity | 09, 11, 12, 13 |
 | [planning_safety](planning_safety/) | Planner integration, sensor-head geometry, collision policy, force guarding, live surface sensing and confirmed stops | 01, 02, 03, 06, 11 |
 | [sensors_recording](sensors_recording/) | Mount configuration/confirmation, head feedback, acquisition, measurement identity, timestamps and actual files | 08, 12 |
 | [runtime](runtime/) | Installation, cross-workflow admission, command delivery/liveness, shutdown and retained diagnostics | 01, 15 |
@@ -31,10 +31,12 @@ Research questions cross these groups. In particular:
 - **RQ2:** start with [head-aware planning integration](planning_safety/test_moveit_sensor_head_planning.py),
   [guarded execution](planning_safety/test_guarded_arm_movement_executor.py)
   and [surface approach](planning_safety/test_probe_surface_approach.py).
-- **RQ3:** start with [acquisition and finalization](sensors_recording/test_sensor_acquisition_coordinator.py),
+- **RQ3:** start with [three-point playback through measurement files](inspection_execution/test_inspection_measurement_workflow.py),
+  [acquisition and finalization](sensors_recording/test_sensor_acquisition_coordinator.py),
   [recorded sources](sensors_recording/test_measurement_recording_sources.py)
   and [measurement files](sensors_recording/test_measurement_repository.py).
-- **RQ4:** start with [saved execution and recovery](inspection_execution/test_saved_probe_execution.py),
+- **RQ4:** start with [three-point retry, skip and unconfirmed stop](inspection_execution/test_inspection_measurement_workflow.py),
+  [saved execution and recovery](inspection_execution/test_saved_probe_execution.py),
   [retry and skip](inspection_execution/test_collision_recording_skip.py)
   and [stop ownership](planning_safety/test_latched_software_stop_owner.py).
 
@@ -61,7 +63,14 @@ orientation expectations. It includes a nontrivial sensor mount and two changed
 robot poses. Surface points restore the aligned approach and request a live
 surface distance; this check does not establish physical placement accuracy.
 
-Hardware, transport, processes and time use controlled boundaries. Planning
-tests inject responses; they do not exercise the native collision solver.
-Connecting execution/playback to actual measurement files remains pending.
-These limits apply regardless of which directory contains the tests.
+The three-point scenario connects real playback, command handling, saved-point
+execution, acquisition and reopened measurement files for success, one acquisition
+retry, confirmed skip and unconfirmed stop. Its exact node IDs and expected file
+outcomes are in the [evidence table](../../documentation/testing.md#three-point-playback-and-measurement-evidence).
+Synthetic sample values prove visit attribution, not repeatability. Stopped sources
+and old requests are fenced; old-timestamp packets received during a new active
+visit are not rejected, which remains a gap.
+
+Hardware, transport, processes and time use controlled boundaries. Process-session
+startup, native MoveIt planning and real physical execution are not verified by
+the three-point scenario. These limits apply regardless of test directory.
