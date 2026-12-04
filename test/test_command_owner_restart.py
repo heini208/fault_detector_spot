@@ -9,9 +9,9 @@ from py_trees.common import Status
 
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import CommandSubscriber
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from test_buffer_and_status_publisher import behavior
+from workflows.inspection_execution.test_buffer_and_status_publisher import behavior
 from test_command_request_correlation import semantic_request
-from workflows.test_command_owner_reconciliation import consumer, wire, read_status, stop_request, stop_publisher
+from workflows.runtime.test_command_owner_reconciliation import consumer, wire, read_status, stop_request, stop_publisher
 
 
 def query(owner, request_id="", expected=""):

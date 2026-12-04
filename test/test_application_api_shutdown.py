@@ -95,7 +95,7 @@ def test_callbacks_remain_available_until_local_actions_finish_without_robot_sto
 
 def test_idle_api_shutdown_closes_command_admission_without_requesting_robot_stop(monkeypatch):
     from fault_detector_spot.application.controllers.command_controller import CommandController
-    from test_command_controller import make_request
+    from workflows.inspection_execution.test_command_controller import make_request
     from fault_detector_spot.application.commanding.command_ids import CommandID
     import pytest
 
@@ -119,7 +119,7 @@ def test_active_shutdown_reports_immediately_without_cancel_and_releases_public_
     from time import monotonic
     from fault_detector_spot.application.controllers.command_controller import CommandController
     from fault_detector_spot.application.commanding.command_ids import CommandID
-    from test_command_controller import make_request
+    from workflows.inspection_execution.test_command_controller import make_request
 
     node, executor = make_node(monkeypatch, timeout=10.0)
     sent, persisted = [], []
@@ -414,7 +414,7 @@ def test_losing_startup_marker_race_retains_admission_block_even_if_reload_is_em
 def test_fresh_startup_session_ignores_historical_markers_without_stopping(monkeypatch):
     from fault_detector_spot.application.api import application_api_node as module
     from fault_detector_spot.application.commanding.command_ids import CommandID
-    from test_command_controller import make_request
+    from workflows.inspection_execution.test_command_controller import make_request
     import pytest
 
     store = Mock()

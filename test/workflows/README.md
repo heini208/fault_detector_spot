@@ -1,18 +1,61 @@
-# Thesis workflow tests
+# Thesis software verification
 
-Start here to review the main system behaviors. The
-[workflow verification guide](../../documentation/testing.md) maps these files
-to all 15 thesis feature groups and provides the corresponding manual checks.
+This directory contains the reviewed software evidence for the thesis: workflow
+scenarios and the geometry, persistence, completion and safety contracts that
+support their claims. UI checks live beside the behavior they expose. Each test
+has one location even when it supports several research questions.
+
+The [verification guide](../../documentation/testing.md) links the tests to all
+15 thesis feature groups and their manual checks. Start with its named workflow
+entry points, then inspect the supporting tests in the same group.
+
+| Directory | Evidence to inspect | Thesis workflow groups |
+| --- | --- | --- |
+| [operator_control](operator_control/) | Manual arm/base/gripper commands, posture, measured completion, input validation, feedback and settings | 01, 04, 05, 06, 14 |
+| [mapping_navigation](mapping_navigation/) | Map lifecycle, custom waypoints, landmark capture/recovery, localization quality, obstacle inputs and routine navigation | 07, 09 |
+| [point_teaching](point_teaching/) | Objects/routines, surface/custom point creation, path editing, refinement, approval, save/reload and setup recovery | 09, 10 |
+| [point_teaching/geometry](point_teaching/geometry/) | Independent coordinate, orientation and RGB-D expectations; live object identity and fresh/stable tag evidence | RQ1, supporting 06, 09–11 |
+| [point_teaching/reference_capture](point_teaching/reference_capture/) | Camera selection, capture timing, reference validation, stored images and correct UI pixel selection | 10 |
+| [inspection_execution](inspection_execution/) | Saved-point targeting, execution/return, recording playback, retry/skip, queues and saved command identity | 09, 11, 13 |
+| [planning_safety](planning_safety/) | Planner integration, sensor-head geometry, collision policy, force guarding, live surface sensing and confirmed stops | 01, 02, 03, 06, 11 |
+| [sensors_recording](sensors_recording/) | Mount configuration/confirmation, head feedback, acquisition, measurement identity, timestamps and actual files | 08, 12 |
+| [runtime](runtime/) | Installation, cross-workflow admission, command delivery/liveness, shutdown and retained diagnostics | 01, 15 |
+
+Research questions cross these groups. In particular:
+
+- **RQ1:** start with [known reference geometry](point_teaching/geometry/test_reference_candidate_surface_accuracy.py),
+  [approval and persistence](point_teaching/test_pre_approach_path.py),
+  [live saved targets](inspection_execution/test_saved_probe_motion_live_geometry.py)
+  and [waypoint capture](mapping_navigation/test_waypoint_save_request.py).
+- **RQ2:** start with [head-aware planning integration](planning_safety/test_moveit_sensor_head_planning.py),
+  [guarded execution](planning_safety/test_guarded_arm_movement_executor.py)
+  and [surface approach](planning_safety/test_probe_surface_approach.py).
+- **RQ3:** start with [acquisition and finalization](sensors_recording/test_sensor_acquisition_coordinator.py),
+  [recorded sources](sensors_recording/test_measurement_recording_sources.py)
+  and [measurement files](sensors_recording/test_measurement_repository.py).
+- **RQ4:** start with [saved execution and recovery](inspection_execution/test_saved_probe_execution.py),
+  [retry and skip](inspection_execution/test_collision_recording_skip.py)
+  and [stop ownership](planning_safety/test_latched_software_stop_owner.py).
 
 From the package root, after sourcing the ROS workspace:
 
 ```bash
+# All reviewed thesis software verification, including supporting contracts.
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
+
+# One group, or replace this path with an individual file or pytest node ID.
+QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q \
+  test/workflows/point_teaching/geometry
 ```
 
-These are existing scenarios moved from the parent directory, plus a selected
-execution sequence separated from its larger module. Each is collected once.
-Hardware, processes, transport and time use controlled boundaries; this folder
-is not a physical end-to-end demonstration. Supporting numerical, protocol and
-failure tests remain in `test/` and are included by the full offline command in
-the guide. Shared fixtures remain in the parent directory.
+Shared fixtures and test data remain in `test/`; imports use the new package
+paths. The full offline suite also includes infrastructure, protocol, cache and
+architecture checks outside this directory. The pure-test runner retains its
+separate dependency restrictions even when its files live here.
+
+This organization preserves existing cases and assertions. Hardware, transport,
+processes and time use controlled boundaries. Planning tests inject responses;
+they do not exercise the native collision solver. Teaching/persistence/live
+targeting and execution/playback/measurement files still have separate tests;
+the proposed connecting scenarios remain to be implemented. These limits apply
+regardless of which directory contains the tests.

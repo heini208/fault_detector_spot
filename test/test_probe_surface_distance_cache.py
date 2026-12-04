@@ -11,7 +11,7 @@ from fault_detector_spot.inspection.sensing.probe_surface_source import (
     HAND_DEPTH_HISTORY_MAX_SAMPLES,
     ProbeSurfaceSource,
 )
-from test_live_surface_distance import (
+from workflows.planning_safety.test_live_surface_distance import (
     distance_sample,
     planar_depth,
     probe_to_camera_pose,

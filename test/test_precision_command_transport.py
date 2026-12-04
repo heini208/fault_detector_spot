@@ -30,8 +30,8 @@ from fault_detector_spot.manipulation.commands.manipulator_to_tag_command import
 from fault_detector_spot.manipulation.commands.measure_sensor_tip_distance_command import MeasureSensorTipDistanceCommand
 from fault_detector_spot.manipulation.commands.move_close_to_surface_command import MoveCloseToSurfaceCommand
 from fault_detector_spot.shared.geometry.movement_frames import OrientationModes
-from test_pre_approach_path_transport import executable_path
-from test_sensor_attachment_controller import build_controller, sensor_definition
+from workflows.point_teaching.test_pre_approach_path_transport import executable_path
+from workflows.sensors_recording.test_sensor_attachment_controller import build_controller, sensor_definition
 
 
 def tag_command():

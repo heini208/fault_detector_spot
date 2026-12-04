@@ -7,7 +7,7 @@ from fault_detector_msgs.srv import GetCommandStatus
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import (
     CommandSubscriber,
 )
-from workflows.test_command_ros_transport import FakeNode
+from workflows.runtime.test_command_ros_transport import FakeNode
 
 
 class ConsumerNode(FakeNode):

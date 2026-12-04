@@ -1,28 +1,28 @@
 # Pure controllers and runtime-settings isolation.
 test/test_runtime_settings_isolation.py
 test/test_pure_import_boundaries.py
-test/test_command_controller.py
-test/test_setup_coordinator.py
+test/workflows/inspection_execution/test_command_controller.py
+test/workflows/runtime/test_setup_coordinator.py
 test/test_command_lifecycle_config.py
 test/test_command_state_order.py
 test/test_command_dispatch_readiness.py
-test/test_emergency_stop_priority.py
-test/test_software_stop_controller.py
+test/workflows/planning_safety/test_emergency_stop_priority.py
+test/workflows/planning_safety/test_software_stop_controller.py
 
 # Geometry, models, settings, and persistence.
-test/test_rotation_geometry.py
-test/test_sensor_geometry.py
-test/test_surface_plane_geometry.py
-test/test_active_sensor_probe_geometry.py
-test/test_inspection_models.py
+test/workflows/point_teaching/geometry/test_rotation_geometry.py
+test/workflows/planning_safety/test_sensor_geometry.py
+test/workflows/point_teaching/geometry/test_surface_plane_geometry.py
+test/workflows/point_teaching/geometry/test_active_sensor_probe_geometry.py
+test/workflows/point_teaching/test_inspection_models.py
 test/test_sensor_models.py
-test/test_inspection_repositories.py
-test/test_map_artifact_store.py
-test/test_sensor_repository.py
-test/test_recording_repository.py
+test/workflows/point_teaching/test_inspection_repositories.py
+test/workflows/mapping_navigation/test_map_artifact_store.py
+test/workflows/sensors_recording/test_sensor_repository.py
+test/workflows/inspection_execution/test_recording_repository.py
 test/test_persistence_failure_recovery.py
-test/test_measurement_repository.py
-test/test_settings_persistence.py
+test/workflows/sensors_recording/test_measurement_repository.py
+test/workflows/operator_control/test_settings_persistence.py
 test/test_sensor_mesh_store.py
 test/test_sensor_attachment_state_store.py
 
@@ -31,4 +31,4 @@ test/test_shared_layer_dependencies.py
 test/test_arm_guard_boundary.py
 
 # Installer orchestration uses fake external commands and temporary files.
-test/workflows/test_workspace_install.py
+test/workflows/runtime/test_workspace_install.py

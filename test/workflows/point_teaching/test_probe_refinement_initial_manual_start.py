@@ -1,0 +1,89 @@
+"""Regression tests for manual initial safe-approach refinement."""
+
+from threading import RLock
+from types import SimpleNamespace
+
+from fault_detector_spot.application.coordinators.probe_refinement_controller import (
+    ProbeRefinementController,
+)
+from fault_detector_spot.inspection.setup.probe_refinement_session import (
+    RefinementMotionState,
+    RefinementStage,
+)
+from fault_detector_spot.inspection.setup.reference_probe_setup import (
+    approve_safe_approach_pose,
+)
+
+
+from workflows.point_teaching.test_probe_refinement_session import calculated_setup, pose
+from inspection_test_support import FakeSensorAttachmentController
+
+
+class SetupCoordinatorStub:
+    def require_command_lane_idle(
+        self,
+        detail,
+        queued_detail="",
+    ):
+        return None
+
+
+class CurrentPoseRefinementController(ProbeRefinementController):
+    def __init__(self, current_pose):
+        super().__init__(
+            setup_coordinator=SetupCoordinatorStub(),
+            object_repository=None,
+            motion_state_source=None,
+            motion_command_factory=None,
+            state_lock=RLock(),
+            sensor_attachment_controller=FakeSensorAttachmentController(
+                "active_probe", attachment_revision=1,
+            ),
+        )
+        self._current_pose = current_pose
+
+    def current_probe_pose(self, draft, attachment=None):
+        return self._current_pose
+
+
+def draft_for(setup):
+    return SimpleNamespace(
+        geometry=SimpleNamespace(probe_setup=calculated_setup()),
+        setup=setup,
+        refinement=None,
+    )
+
+
+def test_new_safe_approach_requires_routine_configuration():
+    import pytest
+
+    draft = draft_for(calculated_setup())
+    controller = CurrentPoseRefinementController(pose(x=0.42))
+    with pytest.raises(ValueError, match="routine safe pre-approach"):
+        controller.begin(draft)
+    assert draft.refinement is None
+
+
+def test_existing_approved_safe_pose_is_not_replaced_by_current_pose():
+    calculated = calculated_setup()
+    approved_pose = pose(x=0.30)
+    setup = approve_safe_approach_pose(calculated, approved_pose)
+    current = pose(x=0.90)
+    draft = SimpleNamespace(
+        geometry=SimpleNamespace(probe_setup=calculated),
+        setup=setup,
+        refinement=None,
+    )
+    controller = CurrentPoseRefinementController(current)
+
+    controller.begin(draft)
+
+    refinement = draft.refinement
+    assert (
+        refinement.candidate_pose(RefinementStage.SAFE_APPROACH)
+        == approved_pose
+    )
+    assert refinement.motion_states[RefinementStage.SAFE_APPROACH] is (
+        RefinementMotionState.NOT_TESTED
+    )
+    assert refinement.stage_is_approved(RefinementStage.SAFE_APPROACH)

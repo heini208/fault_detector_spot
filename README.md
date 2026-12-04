@@ -214,14 +214,16 @@ dependencies and is not sufficient evidence for that claim.
 
 The [workflow verification guide](documentation/testing.md) maps the complete
 system to the thesis's 71 use cases, with automated test entry points, manual
-evidence and criteria for consolidating redundant tests. Start with the
-selected scenarios in [`test/workflows/`](test/workflows/):
+evidence and criteria for consolidating redundant tests. The
+[`test/workflows/` evidence index](test/workflows/README.md) groups the reviewed
+workflow, geometry, persistence and safety tests by behavior:
 
 ```bash
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
 ```
 
-The full offline suite below also includes supporting edge cases and regressions.
+The full offline suite below also includes infrastructure, protocol, cache and
+architecture checks outside the verification directory.
 
 `test/conftest.py` assigns a temporary `ROS_HOME` before collection and a fresh
 runtime directory for each test, including its subprocesses. Tests use the
@@ -1576,7 +1578,7 @@ guard and telemetry with fake ROS interfaces. Each delayed-storage case injected
 
 The delayed cases exceeded the declared budget before decoupling storage.
 Afterward, the maximum observed dispatch delay was 0.035 ms and observation age
-was 0.046 ms. The tests in `test/test_guard_diagnostic_timing.py` also hold storage
+was 0.046 ms. The tests in `test/workflows/planning_safety/test_guard_diagnostic_timing.py` also hold storage
 blocked until after force-stop or cancellation dispatch, saturate the queue,
 and inject diagnostic failures. No robot, ROS executor, or live node was started;
 hardware and deployed-load timing remain separate validation work.

@@ -12,10 +12,10 @@ from fault_detector_spot.manipulation.move_close_to_surface_execution import Mov
 from fault_detector_spot.shared.geometry.models import PoseData, Vector3Data
 from fault_detector_spot.shared.persistence import basic_settings
 from test_arm_motion_parameters import FakeNode
-from test_measure_sensor_tip_distance_execution import harness, finish
-import test_sensor_tip_observation as observation_fixtures
-from test_sensor_tip_observation_hint import set_image
-from test_sensor_tip_automatic_discovery import wall_image
+from workflows.planning_safety.test_measure_sensor_tip_distance_execution import harness, finish
+import workflows.planning_safety.test_sensor_tip_observation as observation_fixtures
+from workflows.planning_safety.test_sensor_tip_observation_hint import set_image
+from workflows.planning_safety.test_sensor_tip_automatic_discovery import wall_image
 
 
 source = observation_fixtures.source

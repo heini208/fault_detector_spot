@@ -11,7 +11,7 @@ from rclpy.serialization import deserialize_message, serialize_message
 from fault_detector_spot.inspection.model.sensor_geometry import MAX_MESH_CHUNK_BYTES
 
 from test_sensor_mesh_store import mesh
-from test_sensor_registry_creation import api_state, definition, queued_command
+from workflows.sensors_recording.test_sensor_registry_creation import api_state, definition, queued_command
 
 
 @pytest.fixture

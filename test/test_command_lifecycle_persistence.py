@@ -8,8 +8,8 @@ from fault_detector_spot.application.commanding.command_ids import CommandID
 from fault_detector_spot.application.controllers.command_controller import (
     CommandController, CommandControllerState as State,
 )
-from test_command_controller import execution_status, make_request
-from test_software_stop_controller import confirm_stop, reset_result
+from workflows.inspection_execution.test_command_controller import execution_status, make_request
+from workflows.planning_safety.test_software_stop_controller import confirm_stop, reset_result
 
 
 def test_session_is_dirty_before_dispatch_and_clean_only_after_terminal_idle():

@@ -17,7 +17,7 @@ verifies an entire feature or its physical performance.
 From the package root, with the ROS workspace environment sourced:
 
 ```bash
-# Selected thesis workflows: UI intent, interactions, saved data and recovery.
+# Thesis verification: workflows plus geometry, persistence and safety contracts.
 QT_QPA_PLATFORM=offscreen python3 -m pytest -p no:rerunfailures -q test/workflows
 
 # Pure contracts; the runner rejects ROS and Qt imports.
@@ -32,17 +32,23 @@ ROS_LOCALHOST_ONLY=1 QT_QPA_PLATFORM=offscreen python3 -m pytest \
   -p no:rerunfailures -q test/test_preview_executor_responsiveness.py
 ```
 
-[`test/workflows/`](../test/workflows/) is the starting point for human review.
-It collects the main workflow scenarios across all 15 feature groups below.
-Read the named scenario, its operator input or incoming event, and its visible
-state, command or saved-data assertions. The files are moved, not copied; the
-full `test` command still discovers them once.
+The [`test/workflows/` evidence index](../test/workflows/README.md) is the
+starting point for human review. Its subdirectories group all reviewed thesis
+verification tests by behavior, including the supporting geometry, persistence
+and safety contracts. UI tests stay with their workflows; research questions
+can draw evidence from several groups without duplicating tests.
 
-The remaining tests own detailed numerical boundaries, invalid-input matrices,
-transport races and focused regressions. They remain part of the full check.
-The workflow folder uses controlled hardware, process, transport and clock
-boundaries; it is not one end-to-end robot run. For example, saved-point motion
-sequencing and acquisition persistence have separate tests.
+Read the named scenario, its operator input or incoming event, and its visible
+state, command or saved-data assertions. The links below provide a short reading
+route through the broader evidence directory. The files are moved, not copied;
+the full `test` command still discovers them once.
+
+Infrastructure, protocol, cache and architecture checks outside the directory
+remain part of the full check. Shared fixtures and test data remain under
+`test/`. The verification tests use controlled hardware, process, transport and
+clock boundaries; they are not one end-to-end robot run. Saved-point motion
+sequencing and acquisition persistence still have separate tests, and planning
+integration tests inject planner responses rather than run the native solver.
 
 The shared fixture isolates settings and runtime files under a temporary
 `ROS_HOME`. A passing offline run establishes software behavior under the test
@@ -66,12 +72,12 @@ control must remain visible and reachable. Stop during queued and active work:
 no subsequent motion should start; clearing the latch alone must not move Spot.
 Recovery stow must reflect its actual availability and completion.
 
-Automated entry points: [stop UI and API](../test/workflows/test_software_stop_ui_api.py),
-[stop ownership](../test/test_latched_software_stop_owner.py),
-[battery feedback](../test/workflows/test_battery_status.py),
-[command transport](../test/workflows/test_command_ros_transport.py),
-[lost-owner handling](../test/workflows/test_command_transport_liveness.py),
-[stop reconciliation](../test/workflows/test_command_owner_reconciliation.py).
+Automated entry points: [stop UI and API](../test/workflows/planning_safety/test_software_stop_ui_api.py),
+[stop ownership](../test/workflows/planning_safety/test_latched_software_stop_owner.py),
+[battery feedback](../test/workflows/operator_control/test_battery_status.py),
+[command transport](../test/workflows/runtime/test_command_ros_transport.py),
+[lost-owner handling](../test/workflows/runtime/test_command_transport_liveness.py),
+[stop reconciliation](../test/workflows/runtime/test_command_owner_reconciliation.py).
 
 ### 02 Force guarding and contact handling — 3 use cases
 
@@ -80,8 +86,8 @@ diagnostic evidence. Check the displayed outcome against contact, confirmed
 stop and any retreat. Missing force feedback must produce a bounded failure.
 Keep intended contact separate from unexpected contact in experiment records.
 
-Automated: [force monitor](../test/workflows/test_guarded_probe_monitor.py),
-[guarded execution](../test/test_guarded_arm_movement_executor.py).
+Automated: [force monitor](../test/workflows/planning_safety/test_guarded_probe_monitor.py),
+[guarded execution](../test/workflows/planning_safety/test_guarded_arm_movement_executor.py).
 
 ### 03 Planning and collision handling — 4 use cases
 
@@ -91,11 +97,11 @@ A rejection must explain the failure without starting the rejected motion.
 The next command must return to the ordinary collision policy. Check that the
 physical head and displayed geometry agree after changing attachments.
 
-Automated: [planner](../test/test_moveit_arm_planner.py),
-[head geometry](../test/test_moveit_sensor_head.py),
-[head verification around planning](../test/workflows/test_moveit_sensor_head_planning.py),
-[collision policy and cancellation](../test/workflows/test_moveit_collision_planning.py),
-[fresh planning frames](../test/workflows/test_guarded_planning_frame_freshness.py).
+Automated: [planner](../test/workflows/planning_safety/test_moveit_arm_planner.py),
+[head geometry](../test/workflows/planning_safety/test_moveit_sensor_head.py),
+[head verification around planning](../test/workflows/planning_safety/test_moveit_sensor_head_planning.py),
+[collision policy and cancellation](../test/workflows/planning_safety/test_moveit_collision_planning.py),
+[fresh planning frames](../test/workflows/planning_safety/test_guarded_planning_frame_freshness.py).
 
 ### 04 Manual arm and gripper control — 4 use cases
 
@@ -105,10 +111,10 @@ Try invalid input and an unavailable tag: show a useful rejection and no motion.
 Gripper feedback must describe measured state, including an externally changed
 opening. An interrupted wait must not release later queued motion.
 
-Automated: [manual dispatch](../test/workflows/test_manual_movement_dispatch.py),
-[input validation](../test/workflows/test_motion_input_validation.py),
-[gripper](../test/workflows/test_gripper_execution.py),
-[measured arm completion](../test/workflows/test_arm_precision_execution.py).
+Automated: [manual dispatch](../test/workflows/operator_control/test_manual_movement_dispatch.py),
+[input validation](../test/workflows/operator_control/test_motion_input_validation.py),
+[gripper](../test/workflows/operator_control/test_gripper_execution.py),
+[measured arm completion](../test/workflows/operator_control/test_arm_precision_execution.py).
 
 ### 05 Manual base movement and posture — 3 use cases
 
@@ -118,10 +124,10 @@ height slider alone must not send a command. After a height change, walking must
 use its normal height policy. Observe stale posture/tag feedback and exhausted
 corrections as failures rather than success.
 
-Automated: [height workflow](../test/workflows/test_body_height.py),
-[base corrections](../test/test_base_goal_corrections.py),
-[posture controls](../test/workflows/test_posture_toggle.py),
-[walking and physical settling](../test/workflows/test_base_walking_completion.py).
+Automated: [height workflow](../test/workflows/operator_control/test_body_height.py),
+[base corrections](../test/workflows/operator_control/test_base_goal_corrections.py),
+[posture controls](../test/workflows/operator_control/test_posture_toggle.py),
+[walking and physical settling](../test/workflows/operator_control/test_base_walking_completion.py).
 
 ### 06 Surface alignment and approach — 3 use cases
 
@@ -131,8 +137,8 @@ probe-tip actions. Missing or stale depth, an unconfirmed head, or an unreachabl
 target must not produce an accepted success. Compare indicated distance with an
 independent reference when using it as experimental accuracy evidence.
 
-Automated: [surface actions](../test/workflows/test_surface_action_controls.py),
-[surface approach](../test/test_probe_surface_approach.py).
+Automated: [surface actions](../test/workflows/operator_control/test_surface_action_controls.py),
+[surface approach](../test/workflows/planning_safety/test_probe_surface_approach.py).
 
 ### 07 Mapping and navigation — 5 use cases
 
@@ -143,20 +149,20 @@ navigation, localization feedback, and retained saved data after restart. Try a
 missing waypoint and lost localization; neither may report arrival. Review
 requested versus confirmed landmark corrections in the feedback history.
 
-Automated: [navigation setup](../test/workflows/test_navigation_setup_coordinator.py),
-[map selection UI](../test/workflows/test_navigation_map_selection_semantics.py),
-[mapping start](../test/workflows/test_enable_slam_lifecycle.py),
-[localization and shutdown](../test/workflows/test_mapping_runtime_lifecycle.py),
-[saved-map protection](../test/workflows/test_map_protection.py).
+Automated: [navigation setup](../test/workflows/mapping_navigation/test_navigation_setup_coordinator.py),
+[map selection UI](../test/workflows/mapping_navigation/test_navigation_map_selection_semantics.py),
+[mapping start](../test/workflows/mapping_navigation/test_enable_slam_lifecycle.py),
+[localization and shutdown](../test/workflows/mapping_navigation/test_mapping_runtime_lifecycle.py),
+[saved-map protection](../test/workflows/mapping_navigation/test_map_protection.py).
 
-Teaching and revisiting: [waypoint capture and save](../test/workflows/test_waypoint_save_request.py),
-[landmark capture and save](../test/workflows/test_landmark_save_request.py),
-[independent waypoint names and tag selection](../test/workflows/test_tag_selection_dropdowns.py),
-[active-map admission](../test/workflows/test_waypoint_active_map.py).
+Teaching and revisiting: [waypoint capture and save](../test/workflows/mapping_navigation/test_waypoint_save_request.py),
+[landmark capture and save](../test/workflows/mapping_navigation/test_landmark_save_request.py),
+[independent waypoint names and tag selection](../test/workflows/mapping_navigation/test_tag_selection_dropdowns.py),
+[active-map admission](../test/workflows/mapping_navigation/test_waypoint_active_map.py).
 
-Localization evidence: [recovery](../test/workflows/test_landmark_recovery.py),
-[refinement and persistence](../test/workflows/test_landmark_refinement_integration.py),
-[operator feedback](../test/workflows/test_landmark_feedback.py).
+Localization evidence: [recovery](../test/workflows/mapping_navigation/test_landmark_recovery.py),
+[refinement and persistence](../test/workflows/mapping_navigation/test_landmark_refinement_integration.py),
+[operator feedback](../test/workflows/mapping_navigation/test_landmark_feedback.py).
 
 ### 08 Sensor configuration — 5 use cases
 
@@ -166,16 +172,16 @@ the definition and verify transform, units, channels and geometry. Pending
 selection must remain distinct from confirmed attachment. Check offline and
 mismatched-head feedback; inspect endpoint reveal/copy controls and reconnect.
 
-Automated: [mount import and draft preservation](../test/workflows/test_sensor_transform_import_ui.py),
-[create, edit and delete controls](../test/workflows/test_sensor_ui_layout.py),
-[geometry upload and persistence](../test/workflows/test_sensor_geometry_transport.py),
-[attachment and geometry](../test/workflows/test_sensor_attachment_geometry.py),
-[confirmation feedback](../test/workflows/test_sensor_status_presentation.py),
-[head connection feedback](../test/workflows/test_sensor_head_connection_ui.py).
+Automated: [mount import and draft preservation](../test/workflows/sensors_recording/test_sensor_transform_import_ui.py),
+[create, edit and delete controls](../test/workflows/sensors_recording/test_sensor_ui_layout.py),
+[geometry upload and persistence](../test/workflows/sensors_recording/test_sensor_geometry_transport.py),
+[attachment and geometry](../test/workflows/sensors_recording/test_sensor_attachment_geometry.py),
+[confirmation feedback](../test/workflows/sensors_recording/test_sensor_status_presentation.py),
+[head connection feedback](../test/workflows/sensors_recording/test_sensor_head_connection_ui.py).
 
-Detailed owners: [registry](../test/test_sensor_registry_creation.py),
-[attachment transport](../test/test_sensor_attachment_client.py),
-[head connection](../test/test_sensor_head_connection.py).
+Detailed owners: [registry](../test/workflows/sensors_recording/test_sensor_registry_creation.py),
+[attachment transport](../test/workflows/sensors_recording/test_sensor_attachment_client.py),
+[head connection](../test/workflows/sensors_recording/test_sensor_head_connection.py).
 
 ### 09 Objects and routine preparation — 10 use cases
 
@@ -186,10 +192,10 @@ routine and an object. Verify persistence after reopening and independence of
 other objects/routines. Changing selection during pending work must not apply a
 late result to the newly selected routine.
 
-Automated: [definition controls](../test/workflows/test_inspection_definition_management_rework.py),
-[saved map and waypoint assignment](../test/workflows/test_routine_navigation_setup.py),
-[routine navigation](../test/workflows/test_routine_navigation_commands.py),
-[setup concurrency](../test/test_probe_setup_concurrency.py).
+Automated: [definition controls](../test/workflows/point_teaching/test_inspection_definition_management_rework.py),
+[saved map and waypoint assignment](../test/workflows/mapping_navigation/test_routine_navigation_setup.py),
+[routine navigation](../test/workflows/mapping_navigation/test_routine_navigation_commands.py),
+[setup concurrency](../test/workflows/point_teaching/test_probe_setup_concurrency.py).
 
 ### 10 Point creation and refinement — 7 use cases
 
@@ -200,13 +206,13 @@ path after reopening. Orientation changes must preserve unrelated candidate
 state. A save request must not be presented as completed retraction; failed or
 cancelled motion must not leave the UI claiming the candidate was reached.
 
-Automated: [custom workflow](../test/workflows/test_custom_probe_workflow.py),
-[path authoring and persistence](../test/workflows/test_pre_approach_path.py),
-[path controls and approval feedback](../test/workflows/test_pre_approach_path_ui.py),
-[surface completion and save admission](../test/workflows/test_probe_surface_navigation.py),
-[preview lifecycle](../test/workflows/test_probe_setup_client_preview_lifecycle.py),
-[save, retract and recover](../test/workflows/test_async_probe_workflows.py).
-Detailed setup transitions remain in [the coordinator tests](../test/test_probe_setup_coordinator.py).
+Automated: [custom workflow](../test/workflows/point_teaching/test_custom_probe_workflow.py),
+[path authoring and persistence](../test/workflows/point_teaching/test_pre_approach_path.py),
+[path controls and approval feedback](../test/workflows/point_teaching/test_pre_approach_path_ui.py),
+[surface completion and save admission](../test/workflows/point_teaching/test_probe_surface_navigation.py),
+[preview lifecycle](../test/workflows/point_teaching/test_probe_setup_client_preview_lifecycle.py),
+[save, retract and recover](../test/workflows/point_teaching/test_async_probe_workflows.py).
+Detailed setup transitions remain in [the coordinator tests](../test/workflows/point_teaching/test_probe_setup_coordinator.py).
 
 ### 11 Saved point execution — 4 use cases
 
@@ -216,10 +222,10 @@ Spot and check object-relative targeting using a fresh observation. Compare
 success, cancellation, lost reference and recording failure. Queue a second
 point and verify ordering and the association of feedback with the right point.
 
-Automated: [execution, recording and return sequence](../test/workflows/test_saved_probe_execution.py),
-[live geometry](../test/workflows/test_saved_probe_motion_live_geometry.py),
-[saved-point queue](../test/workflows/test_saved_probe_queue.py).
-Detailed execution and failure matrices remain in [the execution tests](../test/test_execute_probe_point.py).
+Automated: [execution, recording and return sequence](../test/workflows/inspection_execution/test_saved_probe_execution.py),
+[live geometry](../test/workflows/inspection_execution/test_saved_probe_motion_live_geometry.py),
+[saved-point queue](../test/workflows/inspection_execution/test_saved_probe_queue.py).
+Detailed execution and failure matrices remain in [the execution tests](../test/workflows/inspection_execution/test_execute_probe_point.py).
 
 ### 12 Measurement recording — 3 use cases
 
@@ -230,10 +236,10 @@ Verify object, routine, point (or manual context), head and channel identity
 against the files. Distinguish acquisition timestamps from receipt timestamps,
 physical samples from geometry-only data, and gaps from empty channels.
 
-Automated: [recording controls](../test/workflows/test_sensor_acquisition_controls.py),
-[acquisition and durable results](../test/workflows/test_sensor_acquisition_coordinator.py),
-[recording sources](../test/workflows/test_measurement_recording_sources.py),
-[measurement storage](../test/test_measurement_repository.py).
+Automated: [recording controls](../test/workflows/sensors_recording/test_sensor_acquisition_controls.py),
+[acquisition and durable results](../test/workflows/sensors_recording/test_sensor_acquisition_coordinator.py),
+[recording sources](../test/workflows/sensors_recording/test_measurement_recording_sources.py),
+[measurement storage](../test/workflows/sensors_recording/test_measurement_repository.py).
 
 ### 13 Command recording and playback — 7 use cases
 
@@ -243,10 +249,10 @@ saved order and selected policy after reopening. Rejected actions must not be
 recorded as executed commands. On failure, verify the retry limit, recovery
 prerequisite and skipped group; cancellation must not start the next command.
 
-Automated: [record and play back](../test/workflows/test_semantic_record_manager.py),
-[recording persistence](../test/test_recording_repository.py),
-[command lifecycle](../test/test_command_lifecycle_consumers.py),
-[recovery and skip](../test/workflows/test_collision_recording_skip.py).
+Automated: [record and play back](../test/workflows/inspection_execution/test_semantic_record_manager.py),
+[recording persistence](../test/workflows/inspection_execution/test_recording_repository.py),
+[command lifecycle](../test/workflows/planning_safety/test_command_lifecycle_consumers.py),
+[recovery and skip](../test/workflows/inspection_execution/test_collision_recording_skip.py).
 
 ### 14 Settings — 6 use cases
 
@@ -256,9 +262,9 @@ apply, discard and reset edits. Check units, bounds, saved values after restart
 and the restart notice. Invalid saves must preserve the previous file. Editing
 one tab must preserve other settings; resetting must restore inherited defaults.
 
-Automated: [basic settings](../test/workflows/test_basic_settings.py),
-[advanced settings](../test/workflows/test_advanced_settings.py),
-[persistence](../test/test_settings_persistence.py).
+Automated: [basic settings](../test/workflows/operator_control/test_basic_settings.py),
+[advanced settings](../test/workflows/operator_control/test_advanced_settings.py),
+[persistence](../test/workflows/operator_control/test_settings_persistence.py).
 
 ### 15 Installation and diagnostics — 3 use cases
 
@@ -268,9 +274,9 @@ a fresh supported environment for installation evidence. Locate a failure's
 request and result in logs and its partial recording if one exists. On shutdown,
 verify that outstanding work is accounted for and owned processes/resources end.
 
-Automated: [installation](../test/workflows/test_workspace_install.py),
-[shutdown reconciliation](../test/workflows/test_shutdown_reconciliation.py),
-[shutdown during dispatch](../test/workflows/test_runner_dispatch_shutdown.py).
+Automated: [installation](../test/workflows/runtime/test_workspace_install.py),
+[shutdown reconciliation](../test/workflows/runtime/test_shutdown_reconciliation.py),
+[shutdown during dispatch](../test/workflows/runtime/test_runner_dispatch_shutdown.py).
 
 ## Evidence for the research questions
 
@@ -318,12 +324,12 @@ every remaining case is minimal:
 
 | Behavior | Owning check and change |
 | --- | --- |
-| Visible tag selection | [Navigation controls](../test/workflows/test_tag_selection_dropdowns.py) exercise refresh, preserved selection, disappearing tags and dispatch; three isolated dropdown checks were removed. |
-| Waypoint observations acquired before Save | [Capture through the API and repository](../test/workflows/test_waypoint_save_request.py) retains rejection; the repeated source-only scenario was removed. |
-| Recording format | [Repository and codec tests](../test/test_recording_repository.py) own serialization, including four cases moved out of the ROS recorder suite. |
-| Invalid mount data | [Parser tests](../test/test_sensor_head_import.py) own the error variants; [import UI](../test/workflows/test_sensor_transform_import_ui.py) owns a representative corrupt package, unchanged draft and visible error. |
-| Sensor transport resources | [Constructed clients](../test/test_sensor_ui_clients.py) check actual message/service types and cleanup, replacing redundant source-text checks. |
-| Saved mount view | [Upload, save and reload](../test/workflows/test_sensor_geometry_transport.py) checks decoded values, replacing an isolated fake-message example. |
+| Visible tag selection | [Navigation controls](../test/workflows/mapping_navigation/test_tag_selection_dropdowns.py) exercise refresh, preserved selection, disappearing tags and dispatch; three isolated dropdown checks were removed. |
+| Waypoint observations acquired before Save | [Capture through the API and repository](../test/workflows/mapping_navigation/test_waypoint_save_request.py) retains rejection; the repeated source-only scenario was removed. |
+| Recording format | [Repository and codec tests](../test/workflows/inspection_execution/test_recording_repository.py) own serialization, including four cases moved out of the ROS recorder suite. |
+| Invalid mount data | [Parser tests](../test/workflows/sensors_recording/test_sensor_head_import.py) own the error variants; [import UI](../test/workflows/sensors_recording/test_sensor_transform_import_ui.py) owns a representative corrupt package, unchanged draft and visible error. |
+| Sensor transport resources | [Constructed clients](../test/workflows/sensors_recording/test_sensor_ui_clients.py) check actual message/service types and cleanup, replacing redundant source-text checks. |
+| Saved mount view | [Upload, save and reload](../test/workflows/sensors_recording/test_sensor_geometry_transport.py) checks decoded values, replacing an isolated fake-message example. |
 | Motion speed and planning | Actual duration and angular-speed checks replace selector-identity and variable-name checks. Planner rejection now starts through the public executor method; scene gates remain without an exact full service transcript. |
 | Point editing and saving | Existing button, approval and path-save workflows retain direction, feedback and persisted values. Exact page-count/caption checks and a save test whose name overstated atomicity were removed. |
 

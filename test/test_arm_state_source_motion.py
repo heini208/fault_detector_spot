@@ -5,7 +5,7 @@ import pytest
 from fault_detector_spot.manipulation.arm_state_source import (
     ArmStowState,
 )
-from test_arm_state_source_force import (
+from workflows.planning_safety.test_arm_state_source_force import (
     arm_state_source, manipulator_state as force_and_velocity_state,
 )
 

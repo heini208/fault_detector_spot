@@ -17,7 +17,7 @@ from fault_detector_spot.application.controllers.command_controller import (
 )
 from fault_detector_spot.application.behaviour_tree.behaviours.reset_software_stop import ResetSoftwareStop
 from fault_detector_spot.application.ros.command_transport import RosCommandTransport
-from workflows.test_command_ros_transport import FakeNode, FakePublisher, make_request
+from workflows.runtime.test_command_ros_transport import FakeNode, FakePublisher, make_request
 
 
 def pipeline():
@@ -172,7 +172,7 @@ def test_stop_fences_a_delayed_original_and_confirms_each_lane_owner():
 
 @pytest.mark.parametrize("fresh_stop", [True, False])
 def test_base_tag_timeout_finishes_failed_only_with_physical_stop_proof(fresh_stop):
-    from test_base_goal_corrections import make_movement, complete_stationary_handoff
+    from workflows.operator_control.test_base_goal_corrections import make_movement, complete_stationary_handoff
     from fault_detector_spot.navigation.base_movement_executor import BaseMovementOutcome
 
     executor, _, _, poll, complete = make_movement("tag", tag_observation_timeout_sec=1.0)
