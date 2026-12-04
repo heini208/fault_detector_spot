@@ -112,6 +112,7 @@ def test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses(tmp_path
     source = ProbeSetupMotionStateSource(bus)
     request.addfinalizer(source._tf_listener.unregister)
     request.addfinalizer(source.close)
+    bus.transform("map", "odom", [0, 0, 0], Rotation.identity())
     bus.transform("flat_body", "body", [0, 0, 0], Rotation.identity(), static=True)
     bus.transform("hand", "hall_probe_probe", mount_xyz, mount_rotation, static=True)
     bus.transform("hand", "hand_color_image_sensor", [0, 0, 0],
@@ -212,10 +213,16 @@ def test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses(tmp_path
     step, = executable_path(command)
     original_offset = deepcopy(step.offset)
 
-    # Independently scripted object-in-body observations after two robot moves.
-    for translation, angles in (([.7, .1, -.2], [0, 0, 0]), ([.2, -.4, .3], [20, -15, 70])):
+    # Change map->odom alone, robot pose alone, then both. Body-relative targets
+    # follow the live object observation and must not inherit the map change.
+    for translation, angles, map_xyz, map_yaw in (
+        (teach_translation, [0, 0, 90], [5, -3, .2], 35),
+        ([.7, .1, -.2], [0, 0, 0], [0, 0, 0], 0),
+        ([.2, -.4, .3], [20, -15, 70], [-4, 2, .1], -55),
+    ):
         rotation = Rotation.from_euler("xyz", angles, degrees=True)
         bus.seconds += 5.  # Previous observations fall outside the stabilization window.
+        bus.transform("map", "odom", map_xyz, Rotation.from_euler("z", map_yaw, degrees=True))
         bus.observe_tag(translation, rotation)
         resolved = planner.resolve_tag(step, live_tags)
         expected_xyz = translation + rotation.apply(approved_xyz)

@@ -60,7 +60,8 @@ pure-test runner retains its separate dependency restrictions across both groups
 The teach-and-revisit scenario connects synthetic RGB-D geometry, refinement,
 approval, disk storage and live target resolution, with independent position and
 orientation expectations. It includes a nontrivial sensor mount and two changed
-robot poses. Surface points restore the aligned approach and request a live
+robot poses, with map-to-odometry changes tested separately and together. Surface
+points restore the aligned approach and request a live
 surface distance; this check does not establish physical placement accuracy.
 
 The three-point scenario connects real playback, command handling, saved-point

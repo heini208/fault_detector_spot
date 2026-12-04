@@ -309,10 +309,10 @@ physical measurements establish accuracy. Keep those claims distinct.
 
 | Question | Exact pytest node ID | Observed result | Established behavior | Remaining physical evidence |
 | --- | --- | --- | --- | --- |
-| RQ1, teaching and revisiting | [`test/workflows/point_teaching/test_teach_and_revisit.py::test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses`](../test/workflows/point_teaching/test_teach_and_revisit.py) | Pass, 2026-12-04 | A stored synthetic RGB-D reference produces the independently calculated pose; refinement dispatch and real TF approval preserve it through disk reload and two changed live tag observations. Probe-to-hand conversion uses the rotated, offset mount. | Achieved physical position/orientation, repeatability, calibration error and navigation/localization under real map conditions. |
+| RQ1, teaching and revisiting | [`test/workflows/point_teaching/test_teach_and_revisit.py::test_rgbd_point_is_refined_saved_and_revisited_from_new_robot_poses`](../test/workflows/point_teaching/test_teach_and_revisit.py) | Pass, 2026-12-04 | A stored synthetic RGB-D reference produces the independently calculated pose; refinement dispatch and real TF approval preserve it through disk reload, a map-to-odometry change alone, a changed robot observation alone, and both together. Probe-to-hand conversion uses the rotated, offset mount. | Achieved physical position/orientation, repeatability, calibration error and navigation/localization under real map conditions. |
 
 Read this scenario in order: known plane/pixel and mount, observed teaching pose,
-refinement command, approval, saved point, then two revisit targets. Expected
+refinement command, approval, saved point, then three revisit conditions. Expected
 coordinates and rotations use analytic geometry and independent NumPy/SciPy
 calculations. ROS subscription callbacks, TF, geometry, repositories, command
 translation and target resolution run locally; physical movement completion is
@@ -321,10 +321,13 @@ does not validate the live capture synchronization workflow.
 
 Surface points store an approved aligned approach and requested surface distance.
 Their final approach uses live sensing; the calculated draft endpoint is not a
-promise of achieved placement. No map-to-odometry transform is injected because
-this target path uses the live object tag in the robot frame. Map behavior has
-separate checks in workflow 07. Native MoveIt collision planning remains outside
-this combined evidence.
+promise of achieved placement. The scenario changes map-to-odometry TF and the
+live object observation independently and together. This target path uses the
+object tag in the robot frame, so map-only changes must leave its calculated
+target unchanged. This establishes frame independence, not successful
+relocalization or physical accuracy after map updates; workflow 07 has separate
+map behavior checks. Native MoveIt collision planning is separate from this
+geometry scenario.
 
 Reproduce the scenario from the package root:
 
