@@ -204,34 +204,10 @@ class ReferenceViewInputSynchronizer:
         minimum_input_sequence: int,
     ) -> Optional[ReferenceViewInputs]:
         """Return the globally closest RGB-depth pair in the window."""
-        self._validate_sequence(minimum_input_sequence)
-        now_nanoseconds = time.monotonic_ns()
-        with self._lock:
-            collection = self._collection
-            if collection is None:
-                raise RuntimeError(
-                    "No reference-view collection is active"
-                )
-            if (
-                collection.minimum_input_sequence
-                != minimum_input_sequence
-            ):
-                raise RuntimeError(
-                    "The active collection does not match the request"
-                )
-            if now_nanoseconds < collection.ends_at_nanoseconds:
-                raise RuntimeError(
-                    "Reference-view collection is not complete"
-                )
-            if (
-                collection.rgb_camera_info is None
-                or collection.depth_camera_info is None
-            ):
-                return None
-            rgb_images = tuple(collection.rgb_images)
-            depth_images = tuple(collection.depth_images)
-            rgb_camera_info = deepcopy(collection.rgb_camera_info)
-            depth_camera_info = deepcopy(collection.depth_camera_info)
+        snapshot = self._collection_snapshot(minimum_input_sequence)
+        if snapshot is None:
+            return None
+        rgb_images, depth_images, rgb_camera_info, depth_camera_info = snapshot
 
         selected = self._select_best_pair(rgb_images, depth_images)
         if selected is None:
@@ -263,6 +239,29 @@ class ReferenceViewInputSynchronizer:
                     "Timestamp anchors must be positive integer nanoseconds"
                 )
 
+        snapshot = self._collection_snapshot(minimum_input_sequence)
+        if snapshot is None:
+            return None
+        rgb_images, depth_images, rgb_camera_info, depth_camera_info = snapshot
+
+        selected = self._select_best_triplet(
+            rgb_images,
+            depth_images,
+            anchor_timestamps,
+        )
+        if selected is None:
+            return None
+        rgb_image, depth_image, anchor_index = selected
+        return (
+            deepcopy(rgb_image),
+            deepcopy(depth_image),
+            rgb_camera_info,
+            depth_camera_info,
+            anchor_index,
+        )
+
+    def _collection_snapshot(self, minimum_input_sequence):
+        """Copy a completed collection's samples and calibrations under lock."""
         self._validate_sequence(minimum_input_sequence)
         now_nanoseconds = time.monotonic_ns()
         with self._lock:
@@ -287,26 +286,12 @@ class ReferenceViewInputSynchronizer:
                 or collection.depth_camera_info is None
             ):
                 return None
-            rgb_images = tuple(collection.rgb_images)
-            depth_images = tuple(collection.depth_images)
-            rgb_camera_info = deepcopy(collection.rgb_camera_info)
-            depth_camera_info = deepcopy(collection.depth_camera_info)
-
-        selected = self._select_best_triplet(
-            rgb_images,
-            depth_images,
-            anchor_timestamps,
-        )
-        if selected is None:
-            return None
-        rgb_image, depth_image, anchor_index = selected
-        return (
-            deepcopy(rgb_image),
-            deepcopy(depth_image),
-            rgb_camera_info,
-            depth_camera_info,
-            anchor_index,
-        )
+            return (
+                tuple(collection.rgb_images),
+                tuple(collection.depth_images),
+                deepcopy(collection.rgb_camera_info),
+                deepcopy(collection.depth_camera_info),
+            )
 
     def input_diagnostics(self) -> str:
         """Describe the current warmup state for this camera."""

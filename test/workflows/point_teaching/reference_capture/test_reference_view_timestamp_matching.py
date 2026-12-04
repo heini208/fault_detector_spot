@@ -2,6 +2,7 @@
 
 from unittest.mock import Mock
 
+import pytest
 from sensor_msgs.msg import CameraInfo, Image
 
 from fault_detector_spot.inspection.setup.reference_view_input_synchronizer import (
@@ -54,24 +55,27 @@ def test_selects_global_minimum_from_all_raw_combinations():
 
 def test_triplet_matching_can_choose_a_less_exact_rgb_depth_pair():
     synchronizer = make_synchronizer()
-    rgb_images = [
-        (1, make_image(100_000_000)),
-        (2, make_image(145_000_000)),
-    ]
-    depth_images = [
-        (3, make_image(101_000_000)),
-        (4, make_image(149_000_000)),
-    ]
+    synchronizer.begin_collection(1)
+    synchronizer._rgb_callback(make_image(100_000_000))
+    synchronizer._rgb_callback(make_image(145_000_000))
+    synchronizer._depth_callback(make_image(101_000_000))
+    synchronizer._depth_callback(make_image(149_000_000))
+    synchronizer.finish_collection()
 
-    selected = synchronizer._select_best_triplet(
-        rgb_images,
-        depth_images,
-        (10_152_000_000,),
+    selected = synchronizer.best_snapshot_with_timestamp_anchor(
+        1, (20_000_000_000, 10_152_000_000),
     )
 
     assert selected[0].header.stamp.nanosec == 145_000_000
     assert selected[1].header.stamp.nanosec == 149_000_000
-    assert selected[2] == 0
+    assert selected[4] == 1
+
+
+def test_anchor_validation_precedes_collection_validation():
+    synchronizer = make_synchronizer()
+    assert synchronizer.best_snapshot_with_timestamp_anchor(-1, ()) is None
+    with pytest.raises(ValueError, match="Timestamp anchors"):
+        synchronizer.best_snapshot_with_timestamp_anchor(-1, (0,))
 
 
 def test_rejects_every_pair_outside_limit():
