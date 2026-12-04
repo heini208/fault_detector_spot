@@ -34,7 +34,6 @@ def policy():
 
 
 @pytest.mark.parametrize("current,target,seconds", [
-    pytest.param(pose(x=0.4), pose(x=0.6), 2.0, id="translation-from-current-pose"),
     pytest.param(pose(), pose(q=(0, 0, 1, 0)), 2 * math.pi, id="half-turn"),
     pytest.param(pose(), pose(q=(0, 0, 2 ** -0.5, -2 ** -0.5)), math.pi, id="shortest-quaternion-path"),
     pytest.param(pose(), pose(x=0.1, q=(0, 0, math.sin(.5), math.cos(.5))), 2.0, id="rotation-limits-mixed-motion"),

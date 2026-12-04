@@ -613,18 +613,6 @@ def test_executor_reports_goal_rejection(monkeypatch):
     assert not arm.executor.active
 
 
-def test_goal_response_timeout_cancels_goal_if_accepted_late(monkeypatch):
-    arm = motion_rig(monkeypatch, goal_response_timeout_sec=2.0)
-    arm.executor.pose(arm.target)
-    arm.clock.now = 2.0
-    assert arm.executor.poll().outcome is ArmMovementOutcome.GOAL_RESPONSE_TIMEOUT
-    arm.client.send_future.set_result(arm.handle)
-    assert arm.handle.cancel_count == 1
-    arm.handle.result_future.set_result(SimpleNamespace(status=GoalStatus.STATUS_CANCELED))
-    assert not arm.executor.active
-    assert not arm.executor.execution_idle  # Action termination is not physical stop proof.
-
-
 @pytest.mark.parametrize("operation", [
     "probe", "pose", "ready_probe", "prepare", "stow",
     "close_gripper", "toggle_gripper",

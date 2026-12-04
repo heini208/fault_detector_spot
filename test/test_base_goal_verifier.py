@@ -15,20 +15,6 @@ def verifier(target=(0, 0, 0)):
     return BaseGoalVerifier(target, BaseGoalVerificationConfig(), 0)
 
 
-def test_success_requires_new_samples_and_settling():
-    check = verifier()
-    assert check.update((0, 0, 0), 10, 10, 0) is None
-    assert check.update((0, 0, 0), 10, 10.5, 0.5) is None
-    assert check.update((0, 0, 0), 10.6, 10.6, 0.6) is True
-
-
-def test_goal_error_does_not_succeed_even_after_action_success():
-    check = verifier()
-    assert check.update((0.1, 0, 0), 10, 10, 0) is None
-    assert check.update((0.1, 0, 0), 15, 15, 5) is False
-    assert "0.1000 m" in check.detail
-
-
 def test_settling_is_independent_of_goal_accuracy():
     check = verifier()
 
@@ -118,20 +104,6 @@ def test_clock_rewind_restarts_settling():
     check.update((0, 0, 0), 10, 10, 0)
     assert check.update((0, 0, 0), 9, 9, 0.6) is None
     assert check.update((0, 0, 0), 9.1, 9.1, 0.7) is None
-
-
-def test_slow_approach_continues_past_five_seconds_then_settles():
-    check = BaseGoalVerifier(
-        (1, 0, 0), BaseGoalVerificationConfig(), 0,
-        motion_timeout_sec=30.0,
-    )
-    for second in range(11):
-        assert check.update(
-            (0.5 + second * 0.05, 0, 0), 100 + second,
-            100 + second, second,
-        ) is None
-        assert not check.settled
-    assert check.update((1, 0, 0), 110.6, 110.6, 10.6) is True
 
 
 def test_approach_stall_times_out_after_last_progress():

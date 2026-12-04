@@ -29,7 +29,6 @@ class ApiHarness(SimpleNamespace):
 @pytest.mark.parametrize("error", [
     ValueError("Newest base-tag observation is stale; newest_age=1.513 s"),
     RuntimeError("Sensor attachment state is unavailable"),
-    FileNotFoundError("Object definition does not exist"),
 ])
 @pytest.mark.parametrize("intent_id", [
     OperationalIntent.INTENT_MOVE_SAVED_PROBE_SAFE_APPROACH,

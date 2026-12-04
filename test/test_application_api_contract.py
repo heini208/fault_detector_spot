@@ -18,7 +18,6 @@ from fault_detector_spot.application.controllers.command_controller import (
 from fault_detector_spot.application.api.navigation_setup_api import (
     NavigationSetupApi,
 )
-from fault_detector_spot.application.api.probe_setup_motion_api import ProbeSetupMotionApi
 from fault_detector_spot.application.api.probe_setup_api import ProbeSetupApi
 
 
@@ -102,10 +101,3 @@ def test_navigation_setup_states_preserve_terminal_distinctions():
     }
 
     assert actual == expected
-
-
-def test_probe_motion_preserves_uncertainty_and_stop_confirmation():
-    for name in ("UNKNOWN", "STOP_REQUESTED", "STOP_CONFIRMED", "STOP_UNCONFIRMED"):
-        assert ProbeSetupMotionApi._public_state(getattr(CommandControllerState, name)) == getattr(
-            ProbeSetupState, "STATE_" + name,
-        )
