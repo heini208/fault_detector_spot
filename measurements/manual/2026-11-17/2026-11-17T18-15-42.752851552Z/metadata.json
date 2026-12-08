@@ -1,0 +1,21 @@
+{
+  "object_id": "",
+  "routine_id": "",
+  "probe_point_id": "",
+  "sensor_id": "offline_sensor",
+  "attachment_revision": 618,
+  "started_at_ns": 1794939342752851552,
+  "finished_at_ns": 1794939402872446568,
+  "configured_channels": [
+    {
+      "channel_id": "spot_geometry",
+      "topic": "",
+      "message_type": "",
+      "source_kind": "spot_geometry"
+    }
+  ],
+  "completion_state": "complete",
+  "sample_counts": {
+    "spot_geometry": 600
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "owner": "application_api",
+  "unresolved": {
+    "commands": "Software stop latched; execution ownership or physical stopping is unconfirmed"
+  },
+  "version": 1
+}

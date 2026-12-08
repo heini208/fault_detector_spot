@@ -1,0 +1,192 @@
+{
+  "object_id": "PILLAR_TEST",
+  "routine_id": "CONSTRUCTION_MONITORING",
+  "capture_set_id": "set_1794843264_841891672",
+  "view_id": "slot1_frontleft",
+  "camera_id": "frontleft",
+  "slot_index": 0,
+  "fixed_frame": "odom",
+  "controlled_frame": "frontleft_fisheye",
+  "controlled_frame_pose_object": {
+    "position": {
+      "x": 0.028717444678580728,
+      "y": -0.2993021392732089,
+      "z": 0.5023934044413174
+    },
+    "orientation": {
+      "x": 0.04639884161353784,
+      "y": -0.9491212052307718,
+      "z": 0.2374585463676312,
+      "w": 0.20156766614509497
+    }
+  },
+  "rgb": {
+    "frame_id": "frontleft_fisheye",
+    "timestamp": {
+      "sec": 1794843261,
+      "nanosec": 404404761
+    },
+    "width": 640,
+    "height": 480,
+    "encoding": "bgr8",
+    "step": 1920
+  },
+  "depth": {
+    "frame_id": "frontleft_fisheye",
+    "timestamp": {
+      "sec": 1794843261,
+      "nanosec": 404404761
+    },
+    "width": 640,
+    "height": 480,
+    "encoding": "16UC1",
+    "step": 1280
+  },
+  "rgb_camera_info": {
+    "frame_id": "frontleft_fisheye",
+    "timestamp": {
+      "sec": 1794843261,
+      "nanosec": 737805849
+    },
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "d": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k": [
+      330.82110595703125,
+      0.0,
+      326.04852294921875,
+      0.0,
+      331.1494140625,
+      233.42578125,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "r": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "p": [
+      330.82110595703125,
+      0.0,
+      326.04852294921875,
+      0.0,
+      0.0,
+      331.1494140625,
+      233.42578125,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    "binning_x": 0,
+    "binning_y": 0,
+    "roi": {
+      "x_offset": 0,
+      "y_offset": 0,
+      "height": 0,
+      "width": 0,
+      "do_rectify": false
+    }
+  },
+  "depth_camera_info": {
+    "frame_id": "frontleft_fisheye",
+    "timestamp": {
+      "sec": 1794843261,
+      "nanosec": 404404761
+    },
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "d": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k": [
+      330.82110595703125,
+      0.0,
+      326.04852294921875,
+      0.0,
+      331.1494140625,
+      233.42578125,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "r": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "p": [
+      330.82110595703125,
+      0.0,
+      326.04852294921875,
+      0.0,
+      0.0,
+      331.1494140625,
+      233.42578125,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    "binning_x": 0,
+    "binning_y": 0,
+    "roi": {
+      "x_offset": 0,
+      "y_offset": 0,
+      "height": 0,
+      "width": 0,
+      "do_rectify": false
+    }
+  },
+  "reference_tag": {
+    "id": 0,
+    "frame_id": "body",
+    "timestamp": {
+      "sec": 1794843261,
+      "nanosec": 536472327
+    }
+  },
+  "rgb_depth_skew_sec": 0.0,
+  "maximum_rgb_depth_skew_sec": 0.05,
+  "rgb_tag_skew_sec": 0.132067566,
+  "rgb_depth_overlap_region": {
+    "x": 0,
+    "y": 0,
+    "width": 640,
+    "height": 480
+  },
+  "rgb_depth_selectable_region": {
+    "x": 0,
+    "y": 49,
+    "width": 592,
+    "height": 371
+  }
+}

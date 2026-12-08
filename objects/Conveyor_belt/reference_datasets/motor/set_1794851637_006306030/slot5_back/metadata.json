@@ -1,0 +1,192 @@
+{
+  "object_id": "Conveyor_belt",
+  "routine_id": "motor",
+  "capture_set_id": "set_1794851637_006306030",
+  "view_id": "slot5_back",
+  "camera_id": "back",
+  "slot_index": 4,
+  "fixed_frame": "odom",
+  "controlled_frame": "back_fisheye",
+  "controlled_frame_pose_object": {
+    "position": {
+      "x": 0.25229486651455346,
+      "y": 0.6140422512660422,
+      "z": 1.4474831632541836
+    },
+    "orientation": {
+      "x": -0.11332748175821772,
+      "y": -0.09998002468668955,
+      "z": 0.705962326052967,
+      "w": 0.6919379095958497
+    }
+  },
+  "rgb": {
+    "frame_id": "back_fisheye",
+    "timestamp": {
+      "sec": 1794851636,
+      "nanosec": 45460736
+    },
+    "width": 640,
+    "height": 480,
+    "encoding": "bgr8",
+    "step": 1920
+  },
+  "depth": {
+    "frame_id": "back_fisheye",
+    "timestamp": {
+      "sec": 1794851636,
+      "nanosec": 45460736
+    },
+    "width": 640,
+    "height": 480,
+    "encoding": "16UC1",
+    "step": 1280
+  },
+  "rgb_camera_info": {
+    "frame_id": "back_fisheye",
+    "timestamp": {
+      "sec": 1794851636,
+      "nanosec": 912312832
+    },
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "d": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k": [
+      329.7602844238281,
+      0.0,
+      323.4246826171875,
+      0.0,
+      330.1336975097656,
+      233.4256134033203,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "r": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "p": [
+      329.7602844238281,
+      0.0,
+      323.4246826171875,
+      0.0,
+      0.0,
+      330.1336975097656,
+      233.4256134033203,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    "binning_x": 0,
+    "binning_y": 0,
+    "roi": {
+      "x_offset": 0,
+      "y_offset": 0,
+      "height": 0,
+      "width": 0,
+      "do_rectify": false
+    }
+  },
+  "depth_camera_info": {
+    "frame_id": "back_fisheye",
+    "timestamp": {
+      "sec": 1794851636,
+      "nanosec": 912312832
+    },
+    "width": 640,
+    "height": 480,
+    "distortion_model": "plumb_bob",
+    "d": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k": [
+      329.7602844238281,
+      0.0,
+      323.4246826171875,
+      0.0,
+      330.1336975097656,
+      233.4256134033203,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "r": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "p": [
+      329.7602844238281,
+      0.0,
+      323.4246826171875,
+      0.0,
+      0.0,
+      330.1336975097656,
+      233.4256134033203,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    "binning_x": 0,
+    "binning_y": 0,
+    "roi": {
+      "x_offset": 0,
+      "y_offset": 0,
+      "height": 0,
+      "width": 0,
+      "do_rectify": false
+    }
+  },
+  "reference_tag": {
+    "id": 3,
+    "frame_id": "body",
+    "timestamp": {
+      "sec": 1794851635,
+      "nanosec": 847728477
+    }
+  },
+  "rgb_depth_skew_sec": 0.0,
+  "maximum_rgb_depth_skew_sec": 0.05,
+  "rgb_tag_skew_sec": 0.197732259,
+  "rgb_depth_overlap_region": {
+    "x": 0,
+    "y": 0,
+    "width": 640,
+    "height": 480
+  },
+  "rgb_depth_selectable_region": {
+    "x": 5,
+    "y": 48,
+    "width": 634,
+    "height": 375
+  }
+}

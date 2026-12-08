@@ -1,0 +1,352 @@
+object_id: Fuse_Box_test
+display_name: Fust_Box
+routines:
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: FUSE_FIELD_TEST
+  display_name: FUSE_FIELD_TEST
+  reference_tag:
+    tag_id: 3
+    tag_family: 36h11
+  reference_views:
+  - controlled_frame_pose_object:
+      position:
+        x: 0.2534109408576781
+        y: -0.0714637350645404
+        z: 0.5573898757174192
+      orientation:
+        x: 0.054385174040039286
+        y: -0.9408077754349988
+        z: 0.2535524874569963
+        w: 0.21825241952852012
+    controlled_frame: frontleft_fisheye
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot1_frontleft
+    view_id: slot1_frontleft
+    camera_id: frontleft
+    slot_index: 0
+  - controlled_frame_pose_object:
+      position:
+        x: 0.253651401416076
+        y: -0.14434383616369928
+        z: 0.557315456275937
+      orientation:
+        x: -0.05841239256816694
+        y: -0.9377466742995455
+        z: -0.2652596696056965
+        w: 0.21646356486781138
+    controlled_frame: frontright_fisheye
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot2_frontright
+    view_id: slot2_frontright
+    camera_id: frontright
+    slot_index: 1
+  - controlled_frame_pose_object:
+      position:
+        x: 0.3402176083702313
+        y: -0.0017647637512823167
+        z: 1.023285042016468
+      orientation:
+        x: -0.5591249170417252
+        y: 0.42500422388895426
+        z: 0.5653082201832464
+        w: 0.43263998083034566
+    controlled_frame: left_fisheye
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot3_left
+    view_id: slot3_left
+    camera_id: left
+    slot_index: 2
+  - controlled_frame_pose_object:
+      position:
+        x: 0.33886354733352686
+        y: -0.2245098047622207
+        z: 1.032202099303909
+      orientation:
+        x: 0.5638126999319355
+        y: 0.43271475559695816
+        z: -0.5586581412880454
+        w: 0.42752106481051033
+    controlled_frame: right_fisheye
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot4_right
+    view_id: slot4_right
+    camera_id: right
+    slot_index: 3
+  - controlled_frame_pose_object:
+      position:
+        x: 0.3153123916413363
+        y: -0.07840965279248735
+        z: 1.357129012942444
+      orientation:
+        x: -0.09364541025906219
+        y: -0.09130063760041669
+        z: 0.7030047306384145
+        w: 0.6990558485637465
+    controlled_frame: back_fisheye
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot5_back
+    view_id: slot5_back
+    camera_id: back
+    slot_index: 4
+  - controlled_frame_pose_object:
+      position:
+        x: 0.6487462145568865
+        y: -0.12453921537147039
+        z: 0.48704243052794993
+      orientation:
+        x: -0.7207090641835368
+        y: 0.6868609979607592
+        z: -0.014911783833893114
+        w: 0.09261777900021212
+    controlled_frame: hand_color_image_sensor
+    reference_dataset_path: reference_datasets/FUSE_FIELD_TEST/set_1794850532_972169414/slot6_hand
+    view_id: slot6_hand
+    camera_id: hand
+    slot_index: 5
+  probe_points:
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: top_middle_fuse
+    display_name: top_middle_fuse
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.864416232837895
+        y: -0.1597796210472788
+        z: 0.23814137615925624
+      orientation:
+        x: 0.03510558161358597
+        y: 0.6975229044559935
+        z: 0.03310743807068249
+        w: 0.7149358666644461
+    target_surface_distance_m: 0.03
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: top_right
+    display_name: top_right
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.842574348646215
+        y: -0.40773115831269313
+        z: 0.2391827646848811
+      orientation:
+        x: 0.03753733611826272
+        y: 0.6829070834897838
+        z: 0.0345705909461592
+        w: 0.7287206172177753
+    target_surface_distance_m: 0.03
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: top_left
+    display_name: top_left
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.8623325008804394
+        y: 0.052271884695707274
+        z: 0.2191773076847664
+      orientation:
+        x: 0.019736989658828568
+        y: 0.7125363768273598
+        z: 0.015463001232579819
+        w: 0.7011870353406625
+    target_surface_distance_m: 0.03
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+  safe_approach_pose_object:
+    position:
+      x: 0.8692856618579913
+      y: -0.15236442567536246
+      z: 0.37522935547570846
+    orientation:
+      x: 0.03177198119410416
+      y: 0.7051412264037956
+      z: 0.044967040094307624
+      w: 0.7069259914177082
+  base_position:
+    position:
+      x: -1.0993635226286724
+      y: -0.11657753440394776
+      z: 0.0
+    orientation:
+      x: 0.0
+      y: 0.0
+      z: 0.001925103244911836
+      w: 0.9999981469870314
+  map_id: DEMO_ROOM_MAP
+  waypoint_id: SURFACE_TEST
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: lower_fuse_box
+  display_name: lower_fuse_box
+  reference_tag:
+    tag_id: 3
+    tag_family: 36h11
+  reference_views:
+  - controlled_frame_pose_object:
+      position:
+        x: 0.2727985115355873
+        y: -0.07610326166476966
+        z: 0.6712988447381534
+      orientation:
+        x: 0.06042592843438714
+        y: -0.939323471897024
+        z: 0.24774141646478431
+        w: 0.22944348516396199
+    controlled_frame: frontleft_fisheye
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot1_frontleft
+    view_id: slot1_frontleft
+    camera_id: frontleft
+    slot_index: 0
+  - controlled_frame_pose_object:
+      position:
+        x: 0.27328234969065934
+        y: -0.14893189822218744
+        z: 0.6703857049904158
+      orientation:
+        x: -0.058961868100556446
+        y: -0.9334588647379072
+        z: -0.26960383700494983
+        w: 0.22911092733546942
+    controlled_frame: frontright_fisheye
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot2_frontright
+    view_id: slot2_frontright
+    camera_id: frontright
+    slot_index: 1
+  - controlled_frame_pose_object:
+      position:
+        x: 0.3711957964735
+        y: -0.011476826903233928
+        z: 1.1356501134281203
+      orientation:
+        x: -0.5500811477610562
+        y: 0.42622889603158076
+        z: 0.5755332389755069
+        w: 0.42953597043779806
+    controlled_frame: left_fisheye
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot3_left
+    view_id: slot3_left
+    camera_id: left
+    slot_index: 2
+  - controlled_frame_pose_object:
+      position:
+        x: 0.3707648799727039
+        y: -0.234366492771926
+        z: 1.1419538113303105
+      orientation:
+        x: 0.5584635106994266
+        y: 0.44227891650051887
+        z: -0.5625396397926856
+        w: 0.41959149288124775
+    controlled_frame: right_fisheye
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot4_right
+    view_id: slot4_right
+    camera_id: right
+    slot_index: 3
+  - controlled_frame_pose_object:
+      position:
+        x: 0.35917450025289654
+        y: -0.0924072522004451
+        z: 1.4682789159199174
+      orientation:
+        x: -0.07901360550899944
+        y: -0.08618799535767903
+        z: 0.7050904314390484
+        w: 0.699411154539152
+    controlled_frame: back_fisheye
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot5_back
+    view_id: slot5_back
+    camera_id: back
+    slot_index: 4
+  - controlled_frame_pose_object:
+      position:
+        x: 0.6918314895593702
+        y: -0.08923492424351309
+        z: 0.5014477165238134
+      orientation:
+        x: -0.7043356374626589
+        y: 0.7068444310052832
+        z: -0.03881871420407285
+        w: 0.05268175760574006
+    controlled_frame: hand_color_image_sensor
+    reference_dataset_path: reference_datasets/lower_fuse_box/set_1794851023_959565990/slot6_hand
+    view_id: slot6_hand
+    camera_id: hand
+    slot_index: 5
+  probe_points:
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: middle
+    display_name: middle
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.5625888327718324
+        y: -0.1508957293774293
+        z: 0.24043073159151696
+      orientation:
+        x: 0.032570570944186326
+        y: 0.7193647920000165
+        z: 0.02097367821385024
+        w: 0.6935514103232181
+    target_surface_distance_m: 0.05
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+    reference_pixel:
+      u: 385
+      v: 442
+    reference_view_id: slot6_hand
+  safe_approach_pose_object:
+    position:
+      x: 0.6231358067534014
+      y: -0.09409540094874788
+      z: 0.40152145113455495
+    orientation:
+      x: -0.004031527065667051
+      y: 0.7113671627658146
+      z: -0.0006118394956472202
+      w: 0.7028087450939023
+  base_position:
+    position:
+      x: -1.2140519416156845
+      y: -0.07045534037148496
+      z: 0.0
+    orientation:
+      x: 0.0
+      y: 0.0
+      z: -0.00841162194643111
+      w: 0.9999646216823025
+  base_body_height_m: -0.07
+  map_id: DEMO_ROOM_MAP
+  waypoint_id: SURFACE_TEST

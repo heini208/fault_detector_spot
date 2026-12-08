@@ -1,0 +1,21 @@
+{
+  "object_id": "plants",
+  "routine_id": "plant_health",
+  "probe_point_id": "bottom_left",
+  "sensor_id": "offline_sensor",
+  "attachment_revision": 600,
+  "started_at_ns": 1794864712892099409,
+  "finished_at_ns": 1794864718099735830,
+  "configured_channels": [
+    {
+      "channel_id": "spot_geometry",
+      "topic": "",
+      "message_type": "",
+      "source_kind": "spot_geometry"
+    }
+  ],
+  "completion_state": "complete",
+  "sample_counts": {
+    "spot_geometry": 51
+  }
+}

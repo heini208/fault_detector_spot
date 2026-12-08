@@ -1,0 +1,10 @@
+settings:
+  arm_mode: precision
+  base_mode: precision
+  close_surface.approach_near_speed_mps: 0.006
+  close_surface.contact_search_speed_mps: 0.005
+  close_surface.observation_custom_region_enabled: false
+  close_surface.observation_reference_u: 0.84
+  close_surface.observation_reference_v: 0.96
+  mount_approval_at_startup: true
+version: 2

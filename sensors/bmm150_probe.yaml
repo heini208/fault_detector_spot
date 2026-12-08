@@ -1,0 +1,40 @@
+sensor_id: bmm150_probe
+display_name: Hal_Mount
+hand_to_probe:
+  position:
+    x: 0.043528984613386404
+    y: -0.0004866550598144198
+    z: -0.04469174304259707
+  orientation:
+    x: 1.1101643981277646e-16
+    y: -0.010276639540431363
+    z: 1.1409361833560187e-18
+    w: 0.9999471939456384
+channels:
+- channel_id: spot_geometry
+  topic: ''
+  message_type: ''
+  source_kind: spot_geometry
+- channel_id: hal_topic
+  topic: /sensors/bmm150_probe/magnetic_field
+  message_type: sensor_msgs/msg/MagneticField
+  source_kind: ros_topic
+head_geometry:
+  collision_sha256: 32889b7e3bae9834e1772e9c180feb004c435a75c8e58ff39cfefa280bae58a1
+  collision_byte_count: 1150484
+  hand_to_geometry:
+    position:
+      x: -0.11208867798506154
+      y: 0.041992
+      z: -0.06489429454966204
+    orientation:
+      x: 0.7070694416674207
+      y: -0.007266681506848822
+      z: 0.007266681506848822
+      w: 0.7070694416674207
+  mounting_template_id: spot-hand-reference-v1
+  mounting_template_revision: 1
+  reference_model_fingerprint: a5746b4090dafe81c140c62d69be15dc682d5835d5384c6bbda8592e53391f46
+  mounting_template_verified: false
+  clearance_m: 0.0
+  configuration_method: manual
