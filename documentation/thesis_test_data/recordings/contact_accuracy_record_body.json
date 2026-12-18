@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "commands": [
+    {
+      "command_id": "move_to_waypoint",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "mobi_lab",
+      "waypoint_name": "test_station",
+      "inspection": {
+        "object_id": "accuracy_test",
+        "routine_id": "contact_test",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "move_base_to_tag",
+      "tag": {
+        "id": 0,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "Tag_0",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": -0.8773164230300212,
+          "y": -0.019030258402860656,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.009480275466174838,
+          "w": 0.999955061178794
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "accuracy_test",
+        "routine_id": "contact_test",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "follow_move_to_tag_path",
+      "tag": {
+        "id": 0,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "filtered_fiducial_0",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.44374220701780215,
+          "y": -0.0321749336107492,
+          "z": 0.10600032662700376
+        },
+        "orientation": {
+          "x": 0.015163490957534916,
+          "y": 0.7128681574473235,
+          "z": 0.008973550897931035,
+          "w": 0.7010766962493629
+        }
+      },
+      "orientation_mode": "custom",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "accuracy_test",
+        "routine_id": "contact_test",
+        "probe_point_id": "1"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "move_close_to_surface",
+      "tag": {
+        "id": 0,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "filtered_fiducial_0",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.44374220701780215,
+          "y": -0.0321749336107492,
+          "z": 0.10600032662700376
+        },
+        "orientation": {
+          "x": 0.015163490957534916,
+          "y": 0.7128681574473235,
+          "z": 0.008973550897931035,
+          "w": 0.7010766962493629
+        }
+      },
+      "orientation_mode": "custom",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.25,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "accuracy_test",
+        "routine_id": "contact_test",
+        "probe_point_id": "1"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": true
+    },
+    {
+      "command_id": "stow_arm",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "",
+        "routine_id": "",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    }
+  ]
+}

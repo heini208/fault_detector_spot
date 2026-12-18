@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arm force during motion and contact</title><style>
+:root { color-scheme: light; --ink: #19333b; --muted: #50636a; --rule: #cbd9d7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f6f5; color: var(--ink); font: 1.01rem/1.53 "Source Sans 3","Segoe UI",sans-serif; }
+main { max-width: 56rem; margin: 1.6rem auto 3rem; padding: 2rem clamp(1.15rem, 5vw, 3.75rem) 2.8rem; background: white; border-top: 5px solid #00616b; }
+a { color: #005967; text-underline-offset: .17em; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #ba701d; outline-offset: 3px; }
+nav { margin-bottom: 1.7rem; font-size: .94rem; }
+h1, h2, h3 { line-height: 1.17; }
+h1 { margin: 0 0 1.1rem; font-size: clamp(2rem,4vw,2.8rem); letter-spacing: -.035em; }
+h2 { margin: 1.8rem 0 .75rem; font-size: 1.43rem; }
+h3 { margin: .95rem 0 .25rem; font-size: 1.08rem; }
+p { margin: .4rem 0 .75rem; }
+.intro, small { color: var(--muted); }
+article { padding: .8rem 0 .85rem; border-top: 1px solid var(--rule); }
+article h3 { margin: 0 0 .24rem; }
+article p { margin: 0; }
+.links { font-size: .94rem; }
+.links a { display: inline-block; margin: .35rem 1rem .1rem 0; }
+.table-scroll { max-width: 100%; overflow-x: auto; margin: .85rem 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: .52rem .7rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+thead { background: #e6efee; }
+tbody tr:nth-child(even) { background: #f6f9f8; }
+details { border-top: 1px solid var(--rule); padding: .62rem 0; }
+summary { color: #124e58; font-weight: 650; cursor: pointer; }
+details[open] > summary { margin-bottom: .85rem; }
+details ul { margin: .4rem 0 .9rem; }
+pre { background: #f2f5f4; padding: .85rem; max-width: 100%; overflow: auto; font: .84rem/1.45 "IBM Plex Mono",Consolas,monospace; tab-size: 4; }
+:target { scroll-margin-top: 1rem; }
+@media (max-width: 600px) { main { margin: 0; } th,td { padding: .45rem .38rem; } }
+@media print {
+  @page { margin: 16mm; }
+  body, main { background: white; }
+  main { margin: 0; padding: 0; border-top: 0; max-width: none; }
+  nav, details:not([open]) { display: none; }
+  a { color: inherit; }
+  h2, h3, summary { break-after: avoid; }
+  tr, article { break-inside: avoid; }
+  .table-scroll { overflow: visible; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+</style></head>
+<body><main><nav aria-label="Evidence navigation"><a href="../README.md">Experimental data</a></nav><h1>Arm force during motion and contact</h1>
+<h2 id="force-samples">Four samples from two triggers</h2><p>The notes identify one false trigger as the arm folded inward during a backward move and one physical contact with a wall.</p><div class="table-scroll"><table aria-label="Opposing force and commanded translation progress"><thead><tr><th scope="col">Event</th><th scope="col">Time (s)</th><th scope="col">Opposing force (N)</th><th scope="col">Translation progress (%)</th></tr></thead><tbody>
+<tr><td>False trigger</td><td>0.698</td><td>42.1</td><td>0.047</td></tr>
+<tr><td>False trigger</td><td>0.752</td><td>39.9</td><td>0.060</td></tr>
+<tr><td>Wall contact</td><td>1.633</td><td>10.7</td><td>18.9</td></tr>
+<tr><td>Wall contact</td><td>1.733</td><td>11.2</td><td>21.4</td></tr></tbody></table></div><p>The higher opposing force occurred while the arm had completed less than <strong>0.1%</strong> of the commanded translation. The wall contact occurred after roughly <strong>19% to 21%</strong> progress. These two examples explain the value of interpreting force together with motion progress.</p><p class="intro">The labels and values come from the development notes. An exact match to the archived telemetry remains unverified.</p>
+</main></body></html>

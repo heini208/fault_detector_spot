@@ -1,0 +1,145 @@
+object_id: Motor_test
+display_name: Motor_test
+routines:
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: Motor_monitoring
+  display_name: Motor_monitoring
+  reference_tag:
+    tag_id: 5
+    tag_family: 36h11
+  reference_views: []
+  probe_points:
+  - fully_custom: true
+    final_probe_pose_object:
+      position:
+        x: 0.40550481645155656
+        y: 0.45755069206488386
+        z: -0.3610128568138301
+      orientation:
+        x: -0.016539915943526717
+        y: 0.728437319887168
+        z: -0.018502339215439766
+        w: 0.6846628116231651
+    final_probe_path:
+    - name: '1'
+      pose_object:
+        position:
+          x: 0.4213268525321341
+          y: 0.47096198276893564
+          z: -0.25884270587268077
+        orientation:
+          x: -0.010716615879152387
+          y: 0.717537422194773
+          z: -0.004735837002957916
+          w: 0.6964214052871007
+      position_tolerance_m: 0.01
+      arm_speed_scale: 0.2
+      precision_mode: false
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path:
+    - name: '1'
+      pose_object:
+        position:
+          x: 0.4875046305178713
+          y: 0.4910085015334449
+          z: -0.018472333592785106
+        orientation:
+          x: 0.00018282743381231942
+          y: 0.700327750656498
+          z: 0.002044643835414919
+          w: 0.7138184836960485
+      position_tolerance_m: 0.01
+      arm_speed_scale: 1.0
+      precision_mode: false
+    - name: '2'
+      pose_object:
+        position:
+          x: 0.48183775055786027
+          y: 0.4833011885069449
+          z: -0.12733864798746108
+        orientation:
+          x: -0.007915872736783094
+          y: 0.7068017686013761
+          z: -0.000316838106834044
+          w: 0.7073673009649202
+      position_tolerance_m: 0.01
+      arm_speed_scale: 1.0
+      precision_mode: false
+    probe_point_id: lower_motor
+    display_name: lower_motor
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.48295147810721195
+        y: 0.4735986866311572
+        z: -0.2618272652778678
+      orientation:
+        x: -0.010511202564705556
+        y: 0.7118912257546816
+        z: -0.0017403937093342335
+        w: 0.7022089207236528
+    target_surface_distance_m: 0.0
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.087
+    measurement_duration_sec: 1.0
+    aligned_preapproach_distance_m: 0.0
+  - fully_custom: true
+    final_probe_pose_object:
+      position:
+        x: 0.7339211137302217
+        y: 0.47150756200475247
+        z: -0.2236147619225276
+      orientation:
+        x: 0.007979456374007411
+        y: 0.6956584318736146
+        z: 0.008045709506226047
+        w: 0.7182833291937523
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: upper_motor
+    display_name: upper_motor
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.7301780718669482
+        y: 0.48330563421883144
+        z: 0.027145294904007078
+      orientation:
+        x: 0.00990578057897816
+        y: 0.6845852917739951
+        z: 0.0090271193421879
+        w: 0.7288095532539465
+    target_surface_distance_m: 0.0
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.087
+    measurement_duration_sec: 1.0
+    aligned_preapproach_distance_m: 0.0
+  safe_approach_pose_object:
+    position:
+      x: 0.5744951563700518
+      y: 0.5046132717950798
+      z: 0.019823122349810984
+    orientation:
+      x: 0.005442318911956466
+      y: 0.6848501127476904
+      z: 0.002834869784935342
+      w: 0.7286581281696093
+  base_position:
+    position:
+      x: -0.5492412188336483
+      y: 0.29753085125172685
+      z: 0.0
+    orientation:
+      x: 0.0
+      y: 0.0
+      z: 0.00011110924834621334
+      w: 0.9999999938273675
+  map_id: DEMO_ROOM_MAP
+  waypoint_id: MOTOR_TEST

@@ -1,0 +1,48 @@
+{
+  "map_id": "staircase_map_extension_test",
+  "display_name": "staircase_map_extension_test",
+  "localization_frame": "feet_center",
+  "waypoints": [
+    {
+      "waypoint_id": "charging_station",
+      "display_name": "charging_station",
+      "pose_map": {
+        "position": {
+          "x": -5.8352314835551375,
+          "y": 2.5552953233514675,
+          "z": -0.2639044306291841
+        },
+        "orientation": {
+          "x": -0.0019647612933160323,
+          "y": -0.0029195863522929275,
+          "z": 0.7547773979370168,
+          "w": 0.6559715659173176
+        }
+      }
+    }
+  ],
+  "localization_landmarks": [
+    {
+      "landmark_id": "Tag_20",
+      "display_name": "Tag_20",
+      "reference_tag": {
+        "tag_id": 20,
+        "tag_family": "36h11"
+      },
+      "pose_map": {
+        "position": {
+          "x": -5.536449934127843,
+          "y": 1.2923228816074506,
+          "z": -0.5696564883066315
+        },
+        "orientation": {
+          "x": -0.45572782214373225,
+          "y": -0.5659820472241404,
+          "z": -0.4246433876739165,
+          "w": 0.5400504306533991
+        }
+      }
+    }
+  ],
+  "object_approaches": []
+}

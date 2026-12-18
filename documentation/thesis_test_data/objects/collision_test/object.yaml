@@ -1,0 +1,75 @@
+object_id: collision_test
+display_name: collision_test
+routines:
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: point_1
+  display_name: point_1
+  reference_tag:
+    tag_id: 4
+    tag_family: 36h11
+  reference_views: []
+  probe_points: []
+  safe_approach_pose_object:
+    position:
+      x: 0.26177664910734216
+      y: -0.00012799099764984265
+      z: -0.26252419802144056
+    orientation:
+      x: -0.000402233760049219
+      y: 0.6922497617121384
+      z: 0.012347787911444733
+      w: 0.7215522418724677
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: point_save
+  display_name: base_point
+  reference_tag:
+    tag_id: 4
+    tag_family: 36h11
+  reference_views: []
+  probe_points: []
+  safe_approach_pose_object:
+    position:
+      x: 0.6726454021612853
+      y: 0.038161930778035265
+      z: 0.35886689969123176
+    orientation:
+      x: -0.03184545675570457
+      y: 0.6957016354604186
+      z: -0.025066366562226966
+      w: 0.7171867110934833
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: point_left
+  display_name: point_left
+  reference_tag:
+    tag_id: 4
+    tag_family: 36h11
+  reference_views: []
+  probe_points: []
+  safe_approach_pose_object:
+    position:
+      x: 0.35215815686274143
+      y: 0.340430128859687
+      z: -0.1232236809501529
+    orientation:
+      x: -0.013289690261391748
+      y: 0.7548796130691067
+      z: 0.006981337793020051
+      w: 0.6556915546413664
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: save_left
+  display_name: save_left
+  reference_tag:
+    tag_id: 4
+    tag_family: 36h11
+  reference_views: []
+  probe_points: []
+  safe_approach_pose_object:
+    position:
+      x: 0.6540462208663871
+      y: 0.368259333271643
+      z: 0.35979008300434734
+    orientation:
+      x: -0.02236766379335497
+      y: 0.6955879421584787
+      z: -0.0010611723451590853
+      w: 0.7180918995876602

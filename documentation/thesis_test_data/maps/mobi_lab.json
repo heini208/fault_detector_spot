@@ -1,0 +1,82 @@
+{
+  "map_id": "mobi_lab",
+  "display_name": "mobi_lab",
+  "localization_frame": "feet_center",
+  "waypoints": [
+    {
+      "waypoint_id": "localization",
+      "display_name": "localization",
+      "pose_map": {
+        "position": {
+          "x": 17.432842550815163,
+          "y": -34.57387344388404,
+          "z": 0.06291492201715504
+        },
+        "orientation": {
+          "x": -0.001984622240318444,
+          "y": 0.001626314886435546,
+          "z": 0.6255987745210424,
+          "w": 0.7801407499241553
+        }
+      }
+    },
+    {
+      "waypoint_id": "right",
+      "display_name": "right",
+      "pose_map": {
+        "position": {
+          "x": 19.02535675494069,
+          "y": -37.36731859309377,
+          "z": 0.02689240405288673
+        },
+        "orientation": {
+          "x": -0.0044173304635035425,
+          "y": 0.0011452558197613347,
+          "z": 0.6008205755472916,
+          "w": 0.7993708848711623
+        }
+      }
+    },
+    {
+      "waypoint_id": "test_station",
+      "display_name": "test_station",
+      "pose_map": {
+        "position": {
+          "x": 20.096854501309974,
+          "y": -35.203876093059264,
+          "z": 0.06047864809105333
+        },
+        "orientation": {
+          "x": -0.003616828264337757,
+          "y": -0.00039306583924411323,
+          "z": 0.40125098583882207,
+          "w": 0.9159609218825472
+        }
+      }
+    }
+  ],
+  "localization_landmarks": [
+    {
+      "landmark_id": "Tag_21",
+      "display_name": "Tag_21",
+      "reference_tag": {
+        "tag_id": 21,
+        "tag_family": "36h11"
+      },
+      "pose_map": {
+        "position": {
+          "x": 17.605519021449343,
+          "y": -33.50354907264331,
+          "z": -0.2826390564274181
+        },
+        "orientation": {
+          "x": 0.4501519717047391,
+          "y": -0.545614409188067,
+          "z": 0.44528470950637344,
+          "w": 0.5489896595897934
+        }
+      }
+    }
+  ],
+  "object_approaches": []
+}

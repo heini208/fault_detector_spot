@@ -1,0 +1,103 @@
+{
+  "map_id": "staircase",
+  "display_name": "staircase",
+  "localization_frame": "feet_center",
+  "waypoints": [
+    {
+      "waypoint_id": "charging_station",
+      "display_name": "charging_station",
+      "pose_map": {
+        "position": {
+          "x": -4.695037796138082,
+          "y": 1.3571973988572335,
+          "z": 0.9782418853041406
+        },
+        "orientation": {
+          "x": 0.00036741179235063047,
+          "y": 0.0021314889701648902,
+          "z": 0.7803717018338411,
+          "w": 0.6253121850246478
+        }
+      }
+    },
+    {
+      "waypoint_id": "staircase_rug",
+      "display_name": "staircase_rug",
+      "pose_map": {
+        "position": {
+          "x": -6.928438577885909,
+          "y": 5.729440559004212,
+          "z": 0.9782032338577156
+        },
+        "orientation": {
+          "x": -0.004314371214379212,
+          "y": 0.00032013059227732605,
+          "z": 0.7976378231879366,
+          "w": 0.6031212040190914
+        }
+      }
+    },
+    {
+      "waypoint_id": "electircal _room",
+      "display_name": "electircal _room",
+      "pose_map": {
+        "position": {
+          "x": -11.726659227614206,
+          "y": 6.395975237471803,
+          "z": 0.9672469925634637
+        },
+        "orientation": {
+          "x": -0.0018245024039357295,
+          "y": -0.0023705689819129797,
+          "z": 0.7774908896311535,
+          "w": 0.6288870869514156
+        }
+      }
+    }
+  ],
+  "localization_landmarks": [
+    {
+      "landmark_id": "Tag_20",
+      "display_name": "Tag_20",
+      "reference_tag": {
+        "tag_id": 20,
+        "tag_family": "36h11"
+      },
+      "pose_map": {
+        "position": {
+          "x": -4.547215280322307,
+          "y": 0.6196078062219408,
+          "z": 0.6643826810218373
+        },
+        "orientation": {
+          "x": -0.4394151666000492,
+          "y": -0.561307680126995,
+          "z": -0.4276035342838085,
+          "w": 0.5558805780563825
+        }
+      }
+    },
+    {
+      "landmark_id": "Tag_21",
+      "display_name": "Tag_21",
+      "reference_tag": {
+        "tag_id": 21,
+        "tag_family": "36h11"
+      },
+      "pose_map": {
+        "position": {
+          "x": -7.716722913368314,
+          "y": 4.413593326134373,
+          "z": 0.6265183716053884
+        },
+        "orientation": {
+          "x": 0.5590496714714052,
+          "y": -0.43870392339732683,
+          "z": 0.5517384658396888,
+          "w": 0.4365627076794044
+        }
+      }
+    }
+  ],
+  "object_approaches": []
+}

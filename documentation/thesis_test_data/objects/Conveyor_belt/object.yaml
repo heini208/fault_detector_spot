@@ -1,0 +1,183 @@
+object_id: Conveyor_belt
+display_name: Conveyor_belt
+routines:
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: motor
+  display_name: motor
+  reference_tag:
+    tag_id: 3
+    tag_family: 36h11
+  reference_views:
+  - controlled_frame_pose_object:
+      position:
+        x: 0.22648423863765466
+        y: 0.6059024857436697
+        z: 0.6450331351040077
+      orientation:
+        x: 0.05297378554365631
+        y: -0.942090344920066
+        z: 0.26376678218621435
+        w: 0.20021649449707146
+    controlled_frame: frontleft_fisheye
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot1_frontleft
+    view_id: slot1_frontleft
+    camera_id: frontleft
+    slot_index: 0
+  - controlled_frame_pose_object:
+      position:
+        x: 0.22765039391610653
+        y: 0.5341320443439628
+        z: 0.6456652693122535
+      orientation:
+        x: -0.0506197121349623
+        y: -0.9441609603997231
+        z: -0.256589598322865
+        w: 0.20039836235098568
+    controlled_frame: frontright_fisheye
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot2_frontright
+    view_id: slot2_frontright
+    camera_id: frontright
+    slot_index: 1
+  - controlled_frame_pose_object:
+      position:
+        x: 0.29586232680362734
+        y: 0.6859995712747917
+        z: 1.1117502117207536
+      orientation:
+        x: -0.5753688211951683
+        y: 0.4192903072015625
+        z: 0.5535440971997259
+        w: 0.43212878906483676
+    controlled_frame: left_fisheye
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot3_left
+    view_id: slot3_left
+    camera_id: left
+    slot_index: 2
+  - controlled_frame_pose_object:
+      position:
+        x: 0.2907676148584919
+        y: 0.4627401825881634
+        z: 1.1263561910040565
+      orientation:
+        x: 0.5686945466772411
+        y: 0.4225598752390763
+        z: -0.5482069596363941
+        w: 0.4444083638093739
+    controlled_frame: right_fisheye
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot4_right
+    view_id: slot4_right
+    camera_id: right
+    slot_index: 3
+  - controlled_frame_pose_object:
+      position:
+        x: 0.25229486651455346
+        y: 0.6140422512660422
+        z: 1.4474831632541836
+      orientation:
+        x: -0.11332748175821772
+        y: -0.09998002468668955
+        z: 0.705962326052967
+        w: 0.6919379095958497
+    controlled_frame: back_fisheye
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot5_back
+    view_id: slot5_back
+    camera_id: back
+    slot_index: 4
+  - controlled_frame_pose_object:
+      position:
+        x: 0.5805760996284981
+        y: 0.5645566338096586
+        z: 0.38740396007700184
+      orientation:
+        x: -0.7021233242409437
+        y: 0.7100678767636914
+        z: -0.016577381005170002
+        w: 0.05051374450740316
+    controlled_frame: hand_color_image_sensor
+    reference_dataset_path: reference_datasets/motor/set_1794851637_006306030/slot6_hand
+    view_id: slot6_hand
+    camera_id: hand
+    slot_index: 5
+  probe_points:
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: left
+    display_name: left
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.5119182822806471
+        y: 0.6340271164282433
+        z: 0.2569305071035223
+      orientation:
+        x: 0.03301155030729191
+        y: 0.7100808315542492
+        z: 0.031042196500086
+        w: 0.7026605384123867
+    target_surface_distance_m: 0.03
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+    reference_pixel:
+      u: 218
+      v: 391
+    reference_view_id: slot6_hand
+  - fully_custom: false
+    final_probe_pose_object: null
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: right
+    display_name: right
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.5357583541883508
+        y: 0.47432900254780774
+        z: 0.235989526062662
+      orientation:
+        x: -0.0012846129856079432
+        y: 0.7249883253595191
+        z: 0.010407805711842077
+        w: 0.688681316315567
+    target_surface_distance_m: 0.03
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.25
+    reference_pixel:
+      u: 484
+      v: 375
+    reference_view_id: slot6_hand
+  safe_approach_pose_object:
+    position:
+      x: 0.5071013570113017
+      y: 0.552278970803896
+      z: 0.2817640920204607
+    orientation:
+      x: 0.01924656658579996
+      y: 0.7199938139972913
+      z: 0.017612232094620858
+      w: 0.6934899327033793
+  base_position:
+    position:
+      x: -1.0235313143189804
+      y: 0.5623279720445011
+      z: 0.0
+    orientation:
+      x: 0.0
+      y: 0.0
+      z: -0.002166986532917404
+      w: 0.9999976520819267
+  map_id: DEMO_ROOM_MAP
+  waypoint_id: SURFACE_TEST

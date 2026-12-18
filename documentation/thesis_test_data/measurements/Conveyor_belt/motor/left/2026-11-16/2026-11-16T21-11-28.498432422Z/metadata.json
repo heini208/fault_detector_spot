@@ -1,0 +1,21 @@
+{
+  "object_id": "Conveyor_belt",
+  "routine_id": "motor",
+  "probe_point_id": "left",
+  "sensor_id": "offline_sensor",
+  "attachment_revision": 599,
+  "started_at_ns": 1794863488498432422,
+  "finished_at_ns": 1794863496638795173,
+  "configured_channels": [
+    {
+      "channel_id": "spot_geometry",
+      "topic": "",
+      "message_type": "",
+      "source_kind": "spot_geometry"
+    }
+  ],
+  "completion_state": "complete",
+  "sample_counts": {
+    "spot_geometry": 81
+  }
+}

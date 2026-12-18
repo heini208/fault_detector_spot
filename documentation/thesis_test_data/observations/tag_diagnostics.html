@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AprilTag observation timing</title><style>
+:root { color-scheme: light; --ink: #19333b; --muted: #50636a; --rule: #cbd9d7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f6f5; color: var(--ink); font: 1.01rem/1.53 "Source Sans 3","Segoe UI",sans-serif; }
+main { max-width: 56rem; margin: 1.6rem auto 3rem; padding: 2rem clamp(1.15rem, 5vw, 3.75rem) 2.8rem; background: white; border-top: 5px solid #00616b; }
+a { color: #005967; text-underline-offset: .17em; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #ba701d; outline-offset: 3px; }
+nav { margin-bottom: 1.7rem; font-size: .94rem; }
+h1, h2, h3 { line-height: 1.17; }
+h1 { margin: 0 0 1.1rem; font-size: clamp(2rem,4vw,2.8rem); letter-spacing: -.035em; }
+h2 { margin: 1.8rem 0 .75rem; font-size: 1.43rem; }
+h3 { margin: .95rem 0 .25rem; font-size: 1.08rem; }
+p { margin: .4rem 0 .75rem; }
+.intro, small { color: var(--muted); }
+article { padding: .8rem 0 .85rem; border-top: 1px solid var(--rule); }
+article h3 { margin: 0 0 .24rem; }
+article p { margin: 0; }
+.links { font-size: .94rem; }
+.links a { display: inline-block; margin: .35rem 1rem .1rem 0; }
+.table-scroll { max-width: 100%; overflow-x: auto; margin: .85rem 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: .52rem .7rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+thead { background: #e6efee; }
+tbody tr:nth-child(even) { background: #f6f9f8; }
+details { border-top: 1px solid var(--rule); padding: .62rem 0; }
+summary { color: #124e58; font-weight: 650; cursor: pointer; }
+details[open] > summary { margin-bottom: .85rem; }
+details ul { margin: .4rem 0 .9rem; }
+pre { background: #f2f5f4; padding: .85rem; max-width: 100%; overflow: auto; font: .84rem/1.45 "IBM Plex Mono",Consolas,monospace; tab-size: 4; }
+:target { scroll-margin-top: 1rem; }
+@media (max-width: 600px) { main { margin: 0; } th,td { padding: .45rem .38rem; } }
+@media print {
+  @page { margin: 16mm; }
+  body, main { background: white; }
+  main { margin: 0; padding: 0; border-top: 0; max-width: none; }
+  nav, details:not([open]) { display: none; }
+  a { color: inherit; }
+  h2, h3, summary { break-after: avoid; }
+  tr, article { break-inside: avoid; }
+  .table-scroll { overflow: visible; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+</style></head>
+<body><main><nav aria-label="Evidence navigation"><a href="../README.md">Experimental data</a></nav><h1>AprilTag observation timing</h1>
+<h2 id="timing">Publication and observation timing</h2><p>Two checks of <code>/fault_detector/state/base_tags</code> reported about <strong>20 Hz</strong>. A separate timestamp check in the same August log captured 30 distinct observations of tag 2. All 29 intervals were <strong>1.067 s</strong> at the recorded precision, about <strong>0.94 Hz</strong>.</p><p>Several messages can carry the same observation. Checking the observation timestamp after a move distinguishes a fresh reading from an earlier one. These rates apply to this tag and software configuration.</p><details id="observations"><summary>View all 30 distinct tag observations</summary>
+<div class="table-scroll"><table aria-label="Tag 2 timestamp output"><thead><tr><th scope="col">Observation</th><th scope="col">Interval (s)</th><th scope="col">Age (s)</th><th scope="col">Received messages¹</th></tr></thead><tbody>
+<tr><td>1</td><td>n/a</td><td>1.060</td><td>1</td></tr>
+<tr><td>2</td><td>1.067</td><td>0.442</td><td>9</td></tr>
+<tr><td>3</td><td>1.067</td><td>0.225</td><td>17</td></tr>
+<tr><td>4</td><td>1.067</td><td>0.408</td><td>25</td></tr>
+<tr><td>5</td><td>1.067</td><td>0.298</td><td>19</td></tr>
+<tr><td>6</td><td>1.067</td><td>0.175</td><td>19</td></tr>
+<tr><td>7</td><td>1.067</td><td>0.257</td><td>23</td></tr>
+<tr><td>8</td><td>1.067</td><td>0.291</td><td>22</td></tr>
+<tr><td>9</td><td>1.067</td><td>0.277</td><td>21</td></tr>
+<tr><td>10</td><td>1.067</td><td>0.258</td><td>21</td></tr>
+<tr><td>11</td><td>1.067</td><td>0.193</td><td>20</td></tr>
+<tr><td>12</td><td>1.067</td><td>0.223</td><td>22</td></tr>
+<tr><td>13</td><td>1.067</td><td>0.266</td><td>22</td></tr>
+<tr><td>14</td><td>1.067</td><td>0.241</td><td>21</td></tr>
+<tr><td>15</td><td>1.067</td><td>0.272</td><td>22</td></tr>
+<tr><td>16</td><td>1.067</td><td>0.205</td><td>20</td></tr>
+<tr><td>17</td><td>1.067</td><td>0.240</td><td>22</td></tr>
+<tr><td>18</td><td>1.067</td><td>0.222</td><td>21</td></tr>
+<tr><td>19</td><td>1.067</td><td>0.256</td><td>22</td></tr>
+<tr><td>20</td><td>1.067</td><td>0.288</td><td>22</td></tr>
+<tr><td>21</td><td>1.067</td><td>0.171</td><td>19</td></tr>
+<tr><td>22</td><td>1.067</td><td>0.210</td><td>22</td></tr>
+<tr><td>23</td><td>1.067</td><td>0.237</td><td>22</td></tr>
+<tr><td>24</td><td>1.067</td><td>0.271</td><td>22</td></tr>
+<tr><td>25</td><td>1.067</td><td>0.253</td><td>21</td></tr>
+<tr><td>26</td><td>1.067</td><td>0.136</td><td>19</td></tr>
+<tr><td>27</td><td>1.067</td><td>0.170</td><td>22</td></tr>
+<tr><td>28</td><td>1.067</td><td>0.207</td><td>22</td></tr>
+<tr><td>29</td><td>1.067</td><td>0.246</td><td>22</td></tr>
+<tr><td>30</td><td>1.067</td><td>0.218</td><td>21</td></tr></tbody></table></div><small>¹ Value printed by the diagnostic script for each observation.</small>
+</details>
+</main></body></html>

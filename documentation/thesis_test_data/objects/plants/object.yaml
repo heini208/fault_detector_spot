@@ -1,0 +1,138 @@
+object_id: plants
+display_name: plants
+routines:
+- safe_approach_position_tolerance_m: 0.1
+  routine_id: plant_health
+  display_name: plant_health
+  reference_tag:
+    tag_id: 4
+    tag_family: 36h11
+  reference_views: []
+  probe_points:
+  - fully_custom: true
+    final_probe_pose_object:
+      position:
+        x: 0.47104434039268583
+        y: -0.08908308207342996
+        z: 0.6132636295723676
+      orientation:
+        x: -0.008369718037870868
+        y: 0.7015067862397242
+        z: 0.0013232306081499409
+        w: 0.712612395163274
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 1.0
+    final_position_tolerance_m: 0.1
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: bottom_right
+    display_name: bottom_right
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.5890883953379472
+        y: 0.0464754545145964
+        z: 0.6086688010864371
+      orientation:
+        x: -0.030970981878180266
+        y: 0.702802947095709
+        z: -0.01878802211804639
+        w: 0.7104616992209921
+    target_surface_distance_m: 0.0
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.0
+  - fully_custom: true
+    final_probe_pose_object:
+      position:
+        x: 0.5749801626924372
+        y: 0.17833728191471848
+        z: 0.5673513666823023
+      orientation:
+        x: -0.014997969118410902
+        y: 0.7342161067886208
+        z: -0.0078696562093607
+        w: 0.6787045292066571
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: bottom_left
+    display_name: bottom_left
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.6225200288034666
+        y: 0.03569600758488019
+        z: 0.5726071926047778
+      orientation:
+        x: -0.030904851640630344
+        y: 0.7203139570796768
+        z: -0.013929535184115082
+        w: 0.6928193569977983
+    target_surface_distance_m: 0.0
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.0
+  - fully_custom: true
+    final_probe_pose_object:
+      position:
+        x: 0.8094557851875555
+        y: 0.06427778875462795
+        z: 0.5795650643201291
+      orientation:
+        x: -0.04011741442390729
+        y: 0.5459538932456941
+        z: -0.011067504039076371
+        w: 0.8367810047223555
+    final_probe_path: []
+    pre_approach_speed_scale: 1.0
+    final_probe_speed_scale: 0.2
+    final_position_tolerance_m: 0.01
+    aligned_precision_mode: false
+    final_precision_mode: false
+    pre_approach_path: []
+    probe_point_id: top_row
+    display_name: top_row
+    aligned_preapproach_pose_object:
+      position:
+        x: 0.8139888735603398
+        y: 0.05913642184051727
+        z: 0.5743901785211699
+      orientation:
+        x: -0.03735998571772343
+        y: 0.5490344163998764
+        z: -0.01000575975133643
+        w: 0.8349043812601639
+    target_surface_distance_m: 0.0
+    position_tolerance_m: 0.01
+    orientation_tolerance_rad: 0.1
+    measurement_duration_sec: 4.0
+    aligned_preapproach_distance_m: 0.0
+  safe_approach_pose_object:
+    position:
+      x: 0.5563937214087906
+      y: 0.038407805663339574
+      z: 0.736381789695971
+    orientation:
+      x: 0.0062217261656633965
+      y: 0.6794011308926479
+      z: 0.0068267522422096666
+      w: 0.7337089265636164
+  base_position:
+    position:
+      x: -1.3414187384908445
+      y: -0.004681447754171675
+      z: 0.0
+    orientation:
+      x: 0.0
+      y: 0.0
+      z: -0.0010587650187935459
+      w: 0.9999994395081604
+  map_id: DEMO_ROOM_MAP
+  waypoint_id: PLANT_TEST

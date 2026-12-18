@@ -1,0 +1,82 @@
+{
+  "map_id": "mobi_lab_2",
+  "display_name": "mobi_lab_2",
+  "localization_frame": "feet_center",
+  "waypoints": [
+    {
+      "waypoint_id": "localization",
+      "display_name": "localization",
+      "pose_map": {
+        "position": {
+          "x": 17.63914550523902,
+          "y": -33.98143652310681,
+          "z": 1.682819970232966
+        },
+        "orientation": {
+          "x": -0.004002861040915031,
+          "y": -2.6356985157377835e-05,
+          "z": 0.6608129019248628,
+          "w": 0.7505399956420965
+        }
+      }
+    },
+    {
+      "waypoint_id": "test_station",
+      "display_name": "test_station",
+      "pose_map": {
+        "position": {
+          "x": 20.136062150126236,
+          "y": -34.710740437619506,
+          "z": 1.6832363606933474
+        },
+        "orientation": {
+          "x": -0.004137328248314584,
+          "y": 0.001656419425759321,
+          "z": 0.4207803009757183,
+          "w": 0.9071516285056406
+        }
+      }
+    },
+    {
+      "waypoint_id": "test_pos_1",
+      "display_name": "test_pos_1",
+      "pose_map": {
+        "position": {
+          "x": 14.89968696136091,
+          "y": -35.54858416497374,
+          "z": 1.6338683940769314
+        },
+        "orientation": {
+          "x": 0.00033334529007677946,
+          "y": 0.0023513216413321592,
+          "z": 0.21516183650092147,
+          "w": 0.9765755189850949
+        }
+      }
+    }
+  ],
+  "localization_landmarks": [
+    {
+      "landmark_id": "Tag_21",
+      "display_name": "Tag_21",
+      "reference_tag": {
+        "tag_id": 21,
+        "tag_family": "36h11"
+      },
+      "pose_map": {
+        "position": {
+          "x": 17.75505457768097,
+          "y": -32.721057222667326,
+          "z": 1.341513120507877
+        },
+        "orientation": {
+          "x": 0.4502672309179608,
+          "y": -0.5454031348340472,
+          "z": 0.44760633596292626,
+          "w": 0.5472142261313296
+        }
+      }
+    }
+  ],
+  "object_approaches": []
+}

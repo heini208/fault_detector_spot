@@ -1,0 +1,28 @@
+{
+  "object_id": "",
+  "routine_id": "",
+  "probe_point_id": "",
+  "sensor_id": "bmm150_probe",
+  "attachment_revision": 478,
+  "started_at_ns": 1792506469750999260,
+  "finished_at_ns": 1792506492469397718,
+  "configured_channels": [
+    {
+      "channel_id": "spot_geometry",
+      "topic": "",
+      "message_type": "",
+      "source_kind": "spot_geometry"
+    },
+    {
+      "channel_id": "hal_topic",
+      "topic": "/sensors/bmm150_probe/magnetic_field",
+      "message_type": "sensor_msgs/msg/MagneticField",
+      "source_kind": "ros_topic"
+    }
+  ],
+  "completion_state": "complete",
+  "sample_counts": {
+    "spot_geometry": 0,
+    "hal_topic": 208
+  }
+}

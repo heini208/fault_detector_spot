@@ -1,0 +1,43 @@
+{
+  "map_id": "small_stairs",
+  "display_name": "small_stairs",
+  "localization_frame": "feet_center",
+  "waypoints": [
+    {
+      "waypoint_id": "top",
+      "display_name": "top",
+      "pose_map": {
+        "position": {
+          "x": 5.662577201939062,
+          "y": -27.385237797586633,
+          "z": 2.5126583631163677
+        },
+        "orientation": {
+          "x": -0.005917536816016538,
+          "y": 0.00021890442552002264,
+          "z": 0.7768826943130809,
+          "w": 0.6296175141430961
+        }
+      }
+    },
+    {
+      "waypoint_id": "bot",
+      "display_name": "bot",
+      "pose_map": {
+        "position": {
+          "x": 6.993810371134304,
+          "y": -31.476637442939676,
+          "z": 2.512139714816538
+        },
+        "orientation": {
+          "x": -0.003515687408399312,
+          "y": -0.002474848748181492,
+          "z": 0.8620274288520229,
+          "w": 0.5068433949184805
+        }
+      }
+    }
+  ],
+  "localization_landmarks": [],
+  "object_approaches": []
+}

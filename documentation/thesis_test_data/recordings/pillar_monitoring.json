@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "commands": [
+    {
+      "command_id": "move_to_waypoint",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "DEMO_ROOM_MAP",
+      "waypoint_name": "PILLAR_TEST",
+      "inspection": {
+        "object_id": "PILLAR_TEST",
+        "routine_id": "CONSTRUCTION_MONITORING",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false,
+      "playback_retries": 3
+    },
+    {
+      "command_id": "move_base_to_tag",
+      "tag": {
+        "id": 0,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "Tag_0",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": -0.8368928337576836,
+          "y": -0.3677901639743818,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.023095928119571608,
+          "w": 0.9997332534752936
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "PILLAR_TEST",
+        "routine_id": "CONSTRUCTION_MONITORING",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.07,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "probe_setup_move_safe_approach",
+      "tag": {
+        "id": 0,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "filtered_fiducial_0",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.5839440550637612,
+          "y": -0.3325153830158896,
+          "z": 0.36671294000377774
+        },
+        "orientation": {
+          "x": 0.016814929981264434,
+          "y": 0.6826296233598825,
+          "z": 0.007738044183815657,
+          "w": 0.7305300665362648
+        }
+      },
+      "orientation_mode": "custom",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "PILLAR_TEST",
+        "routine_id": "CONSTRUCTION_MONITORING",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.2,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "execute_probe_point",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 5.0,
+      "retries": 1,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "PILLAR_TEST",
+        "routine_id": "CONSTRUCTION_MONITORING",
+        "probe_point_id": "pillar_middle"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "execute_probe_point",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 5.0,
+      "retries": 1,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "PILLAR_TEST",
+        "routine_id": "CONSTRUCTION_MONITORING",
+        "probe_point_id": "pillar_top"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "stow_arm",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "",
+        "routine_id": "",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    }
+  ]
+}

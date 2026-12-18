@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "commands": [
+    {
+      "command_id": "move_to_waypoint",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "DEMO_ROOM_MAP",
+      "waypoint_name": "SURFACE_TEST",
+      "inspection": {
+        "object_id": "Conveyor_belt",
+        "routine_id": "motor",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false,
+      "playback_retries": 3
+    },
+    {
+      "command_id": "move_base_to_tag",
+      "tag": {
+        "id": 3,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "Tag_3",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": -1.0235313143189804,
+          "y": 0.5623279720445011,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -0.002166986532917404,
+          "w": 0.9999976520819267
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "Conveyor_belt",
+        "routine_id": "motor",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "probe_setup_move_safe_approach",
+      "tag": {
+        "id": 3,
+        "pose": {
+          "frame_id": "",
+          "stamp_sec": 0,
+          "stamp_nanosec": 0,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "orientation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 0.0
+          }
+        }
+      },
+      "offset": {
+        "frame_id": "filtered_fiducial_3",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.5071013570113017,
+          "y": 0.552278970803896,
+          "z": 0.2817640920204607
+        },
+        "orientation": {
+          "x": 0.01924656658579996,
+          "y": 0.7199938139972913,
+          "z": 0.017612232094620858,
+          "w": 0.6934899327033793
+        }
+      },
+      "orientation_mode": "custom",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "Conveyor_belt",
+        "routine_id": "motor",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.1,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "execute_probe_point",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 8.0,
+      "retries": 2,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "Conveyor_belt",
+        "routine_id": "motor",
+        "probe_point_id": "left"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "execute_probe_point",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 8.0,
+      "retries": 3,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "Conveyor_belt",
+        "routine_id": "motor",
+        "probe_point_id": "right"
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    },
+    {
+      "command_id": "stow_arm",
+      "tag": null,
+      "offset": {
+        "frame_id": "",
+        "stamp_sec": 0,
+        "stamp_nanosec": 0,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "orientation_mode": "",
+      "wait_time": 0.0,
+      "retries": 0,
+      "target_surface_distance_m": 0.0,
+      "surface_tolerance_m": 0.0,
+      "aligned_preapproach_distance_m": 0.0,
+      "map_name": "",
+      "waypoint_name": "",
+      "inspection": {
+        "object_id": "",
+        "routine_id": "",
+        "probe_point_id": ""
+      },
+      "body_height_m": 0.0,
+      "tag_position_tolerance_m": 0.01,
+      "precision_mode": false,
+      "precision_orientation_tolerance_rad": 0.03490658503988659,
+      "arm_speed_scale": 1.0,
+      "walking_profile": "",
+      "pre_approach_offsets": [],
+      "pre_approach_tolerances_m": [],
+      "pre_approach_speed_scales": [],
+      "pre_approach_precision_modes": [],
+      "ignore_environment_collisions": false
+    }
+  ]
+}
