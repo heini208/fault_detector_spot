@@ -218,6 +218,12 @@ class SemanticCommand:
             raise TypeError(
                 "Inspection selection must be InspectionSelection"
             )
+        if (command_id is CommandID.START_SENSOR_RECORDING
+                and self.inspection != InspectionSelection()):
+            raise ValueError(
+                "Standalone recording cannot specify object, routine or probe point IDs. "
+                "Execute a probe point for object-relative recording."
+            )
         if not isinstance(self.motion_sensor_id, str):
             raise TypeError("Motion sensor ID must be a string")
         object.__setattr__(self, "body_height_m", validate_body_height(self.body_height_m))

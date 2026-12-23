@@ -202,6 +202,18 @@ def test_recording_round_trip_preserves_full_semantic_command():
     assert restored == command
 
 
+@pytest.mark.parametrize("legacy", [True, False])
+def test_playback_rejects_standalone_recording_with_inspection_target(legacy):
+    command = SemanticCommand(CommandID.START_SENSOR_RECORDING)
+    data = serialize_recorded_command(command)
+    assert deserialize_recorded_command(data, legacy=legacy) == command
+    data["inspection"].update(
+        object_id="motor", routine_id="scan", probe_point_id="bearing",
+    )
+    with pytest.raises(ValueError, match="Standalone recording"):
+        deserialize_recorded_command(data, legacy=legacy)
+
+
 def test_runtime_sensor_binding_is_not_persisted():
     command = SemanticCommand(
         command_id=CommandID.ORIENT_TO_SURFACE,

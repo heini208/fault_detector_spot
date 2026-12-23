@@ -277,8 +277,7 @@ def operational_intent_to_command(
     ):
         _required_text(intent.object_id, "Object ID")
         _required_text(intent.routine_id, "Routine ID")
-    if intent.intent in (OperationalIntent.INTENT_START_SENSOR_RECORDING,
-                         OperationalIntent.INTENT_EXECUTE_PROBE_POINT):
+    if intent.intent == OperationalIntent.INTENT_EXECUTE_PROBE_POINT:
         validate_measurement_context(
             intent.object_id,
             intent.routine_id,

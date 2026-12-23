@@ -47,7 +47,8 @@ def test_adapter_round_trip_preserves_request_metadata():
 def test_wire_payload_flattens_inspection_selection():
     request = CommandRequest.create(
         command=SemanticCommand(
-            command_id=CommandID.START_SENSOR_RECORDING,
+            command_id=CommandID.EXECUTE_PROBE_POINT,
+            wait_time=1.0,
             inspection=InspectionSelection(
                 object_id="pump",
                 routine_id="bearing",
@@ -66,6 +67,16 @@ def test_wire_payload_flattens_inspection_selection():
     assert message.payload.routine_id == "bearing"
     assert message.payload.probe_point_id == "point_1"
     assert restored.command.inspection == request.command.inspection
+
+
+def test_wire_rejects_standalone_recording_with_inspection_target():
+    message = command_request_to_message(make_request())
+    message.payload.command_id = CommandID.START_SENSOR_RECORDING.value
+    message.payload.object_id = "pump"
+    message.payload.routine_id = "bearing"
+    message.payload.probe_point_id = "point_1"
+    with pytest.raises(ValueError, match="Standalone recording"):
+        command_request_from_message(message)
 
 
 def test_adapter_rejects_empty_command_id():

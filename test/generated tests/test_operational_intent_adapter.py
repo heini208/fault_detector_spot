@@ -93,17 +93,21 @@ def test_requires_complete_waypoint_identity():
         operational_intent_to_command(intent)
 
 
+@pytest.mark.parametrize("field", ["object_id", "routine_id", "probe_point_id"])
+def test_standalone_recording_rejects_inspection_ids(field):
+    start = OperationalIntent()
+    start.intent = OperationalIntent.INTENT_START_SENSOR_RECORDING
+    setattr(start, field, "unexpected")
+    with pytest.raises(ValueError, match="Standalone recording"):
+        operational_intent_to_command(start)
+
+
 def test_translates_sensor_recording_intents():
     start = OperationalIntent()
     start.intent = OperationalIntent.INTENT_START_SENSOR_RECORDING
-    start.object_id = "motor_a"
-    start.routine_id = "magnetic_scan"
-    start.probe_point_id = "bearing_1"
-
     start_command = operational_intent_to_command(start)
-
     assert start_command.command_id is CommandID.START_SENSOR_RECORDING
-    assert start_command.inspection.object_id == "motor_a"
+    assert start_command.inspection == InspectionSelection()
 
     stop = OperationalIntent()
     stop.intent = OperationalIntent.INTENT_STOP_SENSOR_RECORDING
@@ -112,12 +116,6 @@ def test_translates_sensor_recording_intents():
         operational_intent_to_command(stop).command_id
         is CommandID.STOP_SENSOR_RECORDING
     )
-
-    manual_start = OperationalIntent()
-    manual_start.intent = OperationalIntent.INTENT_START_SENSOR_RECORDING
-    assert operational_intent_to_command(
-        manual_start
-    ).inspection == InspectionSelection()
 
 
 def test_rejects_unspecified_intent():
