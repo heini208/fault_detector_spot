@@ -8,7 +8,7 @@ For base and arm verification from the preceding master’s project, see the [ea
 
 | ID | Test | YouTube recording | Duration | Passage |
 | --- | --- | --- | ---: | --- |
-| V01 | D3 | [Mapping, teaching the pillar and replaying the complete inspection](https://youtu.be/bz3M22iUF3Q) | 12:45 | Inspection from 5:57 |
+| V01 | D3 | [Mapping, teaching the pillar and replaying the complete inspection](https://youtu.be/gvP_BDYd7eg) | 12:29 | Inspection from 6:39 |
 | V02 | D1, D3 | [Replaying the four station sequences](https://youtu.be/vX5c6k4xKk0) | 27:57 | Full recording |
 | V03 | D1 | [Mapping the demo room](https://youtu.be/85qyK1VuKMk) | 2:05 | Full recording |
 | V04 | M4 | [Adding the demo-room landmark](https://youtu.be/hUbF8srtUok) | 0:45 | Full recording |
