@@ -2,7 +2,6 @@
 
 import sys
 import time
-from threading import Lock
 from typing import Callable
 
 import py_trees
@@ -15,6 +14,7 @@ from rclpy.clock import Clock, ClockType
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 
+from fault_detector_spot.shared.ros.timer_dispatch import TimerDispatch
 from fault_detector_spot.shared.ros.shutdown_coordinator import (
     ShutdownCoordinator, shutdown_signals,
 )
@@ -33,12 +33,6 @@ from fault_detector_spot.application.behaviour_tree.behaviours.new_command_guard
 )
 from fault_detector_spot.application.behaviour_tree.behaviours.wait_for_duration import (
     WaitForDuration,
-)
-from fault_detector_spot.inspection.behaviours.publish_live_inspection_object import (
-    PublishLiveInspectionObject,
-)
-from fault_detector_spot.inspection.behaviours.resolve_live_inspection_object import (
-    ResolveLiveInspectionObject,
 )
 from fault_detector_spot.manipulation.behaviours.close_gripper_action import (
     CloseGripperAction,
@@ -77,9 +71,6 @@ from fault_detector_spot.mapping.behaviours.enable_slam import EnableSLAM
 from fault_detector_spot.mapping.behaviours.stop_mapping import StopMapping
 from fault_detector_spot.mapping.behaviours.set_mapping_visualization import SetMappingVisualization
 from fault_detector_spot.mapping.behaviours.swap_map import SwapMap
-from fault_detector_spot.navigation.behaviours.landmark_relocalizer import (
-    LandmarkRelocalizer,
-)
 from fault_detector_spot.navigation.behaviours.base_goal_behaviour import (
     BaseGoalBehaviour,
 )
@@ -104,17 +95,10 @@ from fault_detector_spot.application.behaviour_tree.behaviours.buffer_and_status
 from fault_detector_spot.application.behaviour_tree.behaviours.command_subscriber import (
     CommandSubscriber,
 )
-from fault_detector_spot.sensing.behaviours.tag_state_subscriber import (
-    TagStateSubscriber,
-)
-from fault_detector_spot.sensing.behaviours.visible_tag_to_map import (
-    VisibleTagToMap,
-)
 from fault_detector_spot.inspection.behaviours.execute_probe_point import ExecuteProbePoint
 from fault_detector_spot.application.commanding.command_ids import CommandID
-from fault_detector_spot.navigation.behaviours.last_localization_pose import (
-    LastLocalizationPose,
-)
+from fault_detector_spot.navigation.localization_node import LocalizationNode
+from fault_detector_spot.sensing.battery_monitor import BatteryMonitor
 
 
 helper_initializer: HelperInitializer = None
@@ -126,37 +110,8 @@ def read_parameter(node, name, default):
     return node.get_parameter(name).value
 
 
-class _TreeDispatch:
-    """Fence queued timer callbacks and retain already-running tick ownership."""
-
-    def __init__(self, tick):
-        self._tick = tick
-        self._lock = Lock()
-        self._paused = False
-        self._active = 0
-
-    def tick(self):
-        with self._lock:
-            if self._paused:
-                return
-            self._active += 1
-        try:
-            return self._tick()
-        finally:
-            with self._lock:
-                self._active -= 1
-
-    def pause(self):
-        with self._lock:
-            self._paused = True
-
-    def status(self):
-        with self._lock:
-            return self._active == 0, f"{self._active} behavior-tree ticks awaiting completion"
-
-
 def start_tree_ticking(tree, period_ms=50.0):
-    tree._shutdown_dispatch = _TreeDispatch(tree.tick)
+    tree._shutdown_dispatch = TimerDispatch(tree.tick)
     tree.timer = tree.node.create_timer(
         period_ms / 1000.0,
         tree._shutdown_dispatch.tick,
@@ -178,110 +133,32 @@ def create_behavior_tree(node: rclpy.node.Node):
         policy=py_trees.common.ParallelPolicy.SuccessOnAll(synchronise=False),
     )
     root.add_children([
-        build_sensing_tree(node, status_ledger=status_ledger),
-        build_buffered_command_tree(node, status_ledger=status_ledger),
-        build_publisher_tree(node, status_ledger=status_ledger),
+        build_command_input(node, status_ledger=status_ledger),
+        build_command_execution(node, status_ledger=status_ledger),
+        build_command_output(node, status_ledger=status_ledger),
     ])
     return root
 
 
-def build_sensing_tree(node: rclpy.node.Node, *, status_ledger=None) -> py_trees.behaviour.Behaviour:
-    tag_state_timeout_sec = float(
-        read_parameter(
-            node,
-            "tag_sensing.state_timeout_sec",
-            3.0,
-        )
-    )
-    probe_max_age_sec = float(
-        read_parameter(
-            node,
-            "tag_sensing.probe_max_age_sec",
-            3.0,
-        )
-    )
-    active_object_id = read_parameter(
-        node,
-        "inspection.active_object_id",
-        "",
-    )
-    active_routine_id = read_parameter(
-        node,
-        "inspection.active_routine_id",
-        "",
-    )
-    inspection_object_root = read_parameter(
-        node,
-        "inspection.object_root",
-        "",
-    )
-    inspection_execution_frame = read_parameter(
-        node,
-        "inspection.execution_frame",
-        "odom",
-    )
-
-    sensing_seq = py_trees.composites.Parallel(
-        "Sensing",
-        policy=py_trees.common.ParallelPolicy.SuccessOnAll(),
-    )
+def build_command_input(node: rclpy.node.Node, *, status_ledger=None) -> py_trees.behaviour.Behaviour:
     helpers = get_helper_container(node)
     cmd_sub = CommandSubscriber(
         name="UI Command Listener", defer_subscription=True,
         status_ledger=status_ledger,
         robot_command_resources=helpers.robot_command_resources,
     )
-    pose_sub = LastLocalizationPose(name="LastLocalizationPose")
-    tag_scan_sequence = py_trees.composites.Sequence(
-        name="ScanForTags",
-        memory=True,
-    )
-    tag_state_subscriber = TagStateSubscriber(
-        name="TagStateSubscriber",
-        state_timeout_sec=tag_state_timeout_sec,
-    )
-    helpers = get_helper_container(node)
-    tf_buffer = helpers.robot_command_resources.get_tf_listener(node).buffer
-    live_object_resolver = ResolveLiveInspectionObject(
-        object_id=active_object_id,
-        routine_id=active_routine_id,
-        tf_buffer=tf_buffer,
-        execution_frame=inspection_execution_frame,
-        maximum_age_sec=probe_max_age_sec,
-        object_root=inspection_object_root or None,
-        name="ResolveLiveInspectionObject",
-    )
-    live_object_publisher = PublishLiveInspectionObject(
-        name="PublishLiveInspectionObject",
-    )
-    world_frame_transformer = VisibleTagToMap(
-        rtabmap_runtime=helpers.rtabmap_runtime,
-        tf_buffer=tf_buffer,
-        name="VisibleTagToMap",
-    )
-    tag_scan_sequence.add_children([
-        tag_state_subscriber,
-        live_object_resolver,
-        live_object_publisher,
-        world_frame_transformer,
-    ])
-    sensing_seq.add_children([
-        tag_scan_sequence,
-        cmd_sub,
-        pose_sub,
-    ])
-    return sensing_seq
+    return py_trees.composites.Sequence("Command Input", memory=False, children=[cmd_sub])
 
 
-def build_buffered_command_tree(
+def build_command_execution(
     node: rclpy.node.Node, *, status_ledger=None,
 ) -> py_trees.behaviour.Behaviour:
     buffered_command_tree = py_trees.composites.Parallel(
-        "BufferedCommandTree",
+        "Command Execution",
         policy=py_trees.common.ParallelPolicy.SuccessOnAll(),
     )
     command_tree = build_repeat_guarded_cancelable_command_tree(node, status_ledger=status_ledger)
-    buffer = CommandManager(name="CommandManager")
+    buffer = CommandManager(interlock=get_helper_container(node).interlock)
     buffered_command_tree.add_children([
         buffer,
         command_tree,
@@ -297,7 +174,6 @@ def get_helper_container(node: rclpy.node.Node):
             node=node,
         )
         helper_initializer.setup(timeout=10)
-        helper_initializer.tick_once()
     return helper_initializer
 
 
@@ -568,17 +444,11 @@ def build_cancelable_command_tree(
     )
 
 
-def build_publisher_tree(
+def build_command_output(
     node: rclpy.node.Node,
     *, status_ledger=None,
 ) -> py_trees.behaviour.Behaviour:
     helpers = get_helper_container(node)
-    runtime = helpers.rtabmap_runtime
-
-    def execution_idle():
-        return (helpers.robot_command_resources.execution_idle()
-                and not runtime.has_pending_operation()
-                and not runtime.nav2_runtime.has_pending_operation())
 
     def stop_runtime_idle():
         # Mapping shutdown is not physical stop evidence. The owners cancel
@@ -587,22 +457,9 @@ def build_publisher_tree(
 
     cmd_pub = BufferStatusPublisher(
         name="CommandStatusPublisher", status_ledger=status_ledger,
-        execution_idle=execution_idle, stop_runtime_idle=stop_runtime_idle,
+        execution_idle=helpers.execution_idle, stop_runtime_idle=stop_runtime_idle,
     )
-    init_pose_pub = LandmarkRelocalizer(
-        helpers.rtabmap_runtime,
-        tf_buffer=helpers.robot_command_resources.get_tf_listener(node).buffer,
-        name="InitPosePublisher",
-    )
-    publisher_tree = py_trees.composites.Parallel(
-        "PublisherTree",
-        policy=py_trees.common.ParallelPolicy.SuccessOnAll(),
-    )
-    publisher_tree.add_children([
-        cmd_pub,
-        init_pose_pub,
-    ])
-    return publisher_tree
+    return py_trees.composites.Sequence("Command Output", memory=False, children=[cmd_pub])
 
 
 def build_repeat_guarded_cancelable_command_tree(
@@ -690,13 +547,17 @@ def build_navigate_to_goal_pose_tree(
     return sequence
 
 
-def make_shutdown_coordinator(node, tree, executor):
+def make_shutdown_coordinator(node, tree, executor, localization=None):
     """Detach physical owners, retain diagnostics and drain local callbacks."""
     helper = helper_initializer
     resources = helper.robot_command_resources if helper is not None else None
     subscribers = ([item for item in tree.root.iterate()
                     if isinstance(item, CommandSubscriber)] if tree is not None else [])
     admission = {}
+    if localization is not None:
+        helper.interlock.close()
+        localization.dispatch.pause()
+        admission["localization"] = localization.timer.cancel
     if resources is not None:
         # Freeze submissions and resource lookup before taking teardown
         # snapshots. This operation does not wait for an execution owner.
@@ -716,6 +577,8 @@ def make_shutdown_coordinator(node, tree, executor):
         admission["tree dispatch"] = pause_dispatch
 
     requests, confirmations, passive_confirmations, cleanup = {}, {}, {}, {}
+    if localization is not None:
+        confirmations["localization"] = localization.dispatch.status
     for index, subscriber in enumerate(subscribers):
         passive_confirmations[f"prior ownership/{index}"] = subscriber.shutdown_ownership_status
     if tree is not None and dispatch is not None:
@@ -767,6 +630,8 @@ def make_shutdown_coordinator(node, tree, executor):
     if tree is not None:
         cleanup["behavior tree"] = lambda: tree.shutdown(destroy_node=False)
     cleanup["callback executor"] = lambda: executor.shutdown(timeout_sec=1.0)
+    if localization is not None:
+        cleanup["localization node"] = localization.destroy_node
     cleanup["ROS node"] = node.destroy_node
     cleanup["ROS context"] = rclpy.try_shutdown
     def confirm_sessions():
@@ -797,16 +662,24 @@ def main(args=None):
         # ROS's default signal handler invalidates the context before finally,
         # which would make local callback and runtime cleanup unavailable.
         rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
-        node = rclpy.create_node("bt_driver")
-        executor = MultiThreadedExecutor(num_threads=2)
+        node = rclpy.create_node("bt_runner")
+        executor = MultiThreadedExecutor(num_threads=3)
         executor.add_node(node)
         tree = None
+        localization = None
         failed = False
         try:
             root = create_root(node)
             tree = py_trees_ros.trees.BehaviourTree(root=root, unicode_tree_debug=False)
             tree.setup(node=node, timeout=15.0)
-            resources = get_helper_container(node).robot_command_resources
+            helper = get_helper_container(node)
+            resources = helper.robot_command_resources
+            BatteryMonitor(node)
+            localization = LocalizationNode(
+                helper.rtabmap_runtime, resources.get_tf_listener(node).buffer,
+                helper.tag_state_source, helper.interlock,
+            )
+            executor.add_node(localization)
             resources.prepare_stop(node)
             if not shutdown_requested.is_set():
                 for behaviour in root.iterate():
@@ -824,7 +697,7 @@ def main(args=None):
             failed = True
             node.get_logger().error(f"Behavior tree setup failed: {exception}")
         finally:
-            coordinator = make_shutdown_coordinator(node, tree, executor)
+            coordinator = make_shutdown_coordinator(node, tree, executor, localization)
             report = coordinator.close()
             if report.cleanup_errors:
                 # The ROS logger may already be destroyed; retain a diagnostic

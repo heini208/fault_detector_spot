@@ -9,9 +9,7 @@ from PyQt5.QtWidgets import QLabel, QPushButton, QWidget
 from spot_msgs.msg import PowerState
 from std_msgs.msg import Float32
 
-from fault_detector_spot.application.behaviour_tree.behaviours.buffer_and_status_publisher import (
-    BufferStatusPublisher,
-)
+from fault_detector_spot.sensing.battery_monitor import BatteryMonitor
 from fault_detector_spot.ui.shared.status_overview_panel import (
     StatusOverviewPanel,
 )
@@ -22,6 +20,9 @@ from runtime_test_support import FakePublisher
 class FakeNode:
     def __init__(self):
         self.subscription_args = None
+
+    def create_publisher(self, *args):
+        return FakePublisher()
 
     def create_subscription(self, *args):
         self.subscription_args = args
@@ -52,29 +53,27 @@ def make_status_panel(parent=None):
 
 
 def test_battery_percentage_is_published_only_when_value_changes():
-    behavior = BufferStatusPublisher()
-    behavior.battery_percentage_pub = FakePublisher()
+    behavior = BatteryMonitor(FakeNode())
 
     power_state = PowerState()
     power_state.locomotion_charge_percentage = 63.4
     behavior._process_power_state(power_state)
 
-    behavior._publish_battery_percentage_if_changed()
-    behavior._publish_battery_percentage_if_changed()
 
-    messages = behavior.battery_percentage_pub.messages
+    behavior._process_power_state(power_state)
+    messages = behavior.publisher.messages
     assert len(messages) == 1
     assert messages[0].data == pytest.approx(63.4)
 
 
 def test_battery_percentage_is_clamped_to_valid_display_range():
-    behavior = BufferStatusPublisher()
+    behavior = BatteryMonitor(FakeNode())
     power_state = PowerState()
     power_state.locomotion_charge_percentage = 105.0
 
     behavior._process_power_state(power_state)
 
-    assert behavior.latest_battery_percentage == 100.0
+    assert behavior.last_percentage == 100.0
 
 
 def test_battery_subscription_updates_visible_percentage(application):

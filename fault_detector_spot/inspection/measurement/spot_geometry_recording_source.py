@@ -39,7 +39,7 @@ class SpotGeometryRecordingSource:
         repository: MeasurementRepository,
         recording: MeasurementRecording,
         channel: SensorChannel,
-        object_pose_execution: PoseData,
+        object_pose_execution: Optional[PoseData],
         probe_frame: str,
         execution_frame: str = "odom",
         body_frame: str = "body",
@@ -61,7 +61,10 @@ class SpotGeometryRecordingSource:
         recording.validate()
         if channel not in recording.configured_channels:
             raise ValueError("Channel is not part of the recording snapshot")
-        object_pose_execution.validate()
+        if object_pose_execution is not None:
+            object_pose_execution.validate()
+        elif recording.object_id:
+            raise ValueError("Object-relative geometry requires an object pose")
         frames = {
             "execution": str(execution_frame).strip(),
             "body": str(body_frame).strip(),
@@ -168,7 +171,7 @@ class SpotGeometryRecordingSource:
                 probe_pose_object = relative_pose(
                     self._object_pose_execution,
                     probe_pose,
-                )
+                ) if self._object_pose_execution is not None else None
                 sample = {
                     "receive_time_ns": sample_time_ns,
                     "source_time_ns": sample_time_ns,
@@ -182,11 +185,14 @@ class SpotGeometryRecordingSource:
                         },
                         "object_pose_execution": (
                             self._object_pose_execution.to_dict()
+                            if self._object_pose_execution is not None else None
                         ),
                         "body_pose_execution": body_pose.to_dict(),
                         "hand_pose_execution": hand_pose.to_dict(),
                         "probe_pose_execution": probe_pose.to_dict(),
-                        "probe_pose_object": probe_pose_object.to_dict(),
+                        "probe_pose_object": (
+                            probe_pose_object.to_dict() if probe_pose_object is not None else None
+                        ),
                     },
                 }
                 self._repository.append_sample(

@@ -148,6 +148,10 @@ class RtabmapRuntimeManager(RuntimeManager):
         """Reference frame passed to the last successfully launched RTAB-Map."""
         return self._localization_frame
 
+    @property
+    def active_map_name(self):
+        return self.bb.active_map_name
+
     def _publish_active_map(self):
         if self.bb.active_map_name:
             msg = String()

@@ -14,7 +14,7 @@ from workflows.mapping_navigation.test_landmark_recovery import (
     tag as recovery_tag,
 )
 from workflows.mapping_navigation.test_navigation_setup_coordinator import coordinator
-from fault_detector_spot.navigation.behaviours.landmark_relocalizer import LandmarkRecoveryConfig
+from fault_detector_spot.navigation.landmark_relocalizer import LandmarkRecoveryConfig
 from fault_detector_spot.navigation.ros.landmark_feedback import LandmarkFeedbackEvent
 
 
@@ -41,8 +41,8 @@ def reported_unlocalized_pose(stamp):
 
 
 def receive_pose(rig, message):
-    rig.bb["last_pose_estimation"] = message
-    rig.bb["visible_tags"] = {7: recovery_tag(rig.clock[0])}
+    rig.observations.pose = message
+    rig.observations.visible_tags = {7: recovery_tag(rig.clock[0])}
     rig.tick()
 
 
@@ -51,7 +51,7 @@ def tick_visible_tag(rig, duration):
     while duration > 1e-8:
         step = min(0.1, duration)
         rig.advance(step)
-        rig.bb["visible_tags"] = {7: recovery_tag(rig.clock[0])}
+        rig.observations.visible_tags = {7: recovery_tag(rig.clock[0])}
         rig.tick()
         duration -= step
 
@@ -132,7 +132,7 @@ def test_slow_accepted_results_confirm_recovery_without_another_seed(recovery_ri
     # Three rebuild the post-seed tag window; two more complete confirmation.
     for gap in REPORTED_GAPS:
         tick_visible_tag(rig, gap)
-        rig.bb["last_localization_info"] = registration(rig.clock[0])
+        rig.observations.info = registration(rig.clock[0])
         receive_pose(rig, recovery_localization(rig.clock[0]))
     assert rig.behavior.attempts == 0
     rig.publisher.publish.assert_called_once()
@@ -229,17 +229,17 @@ def test_fresh_delayed_confident_localization_never_resets_robot(recovery_rig, d
     recovery_rig.advance(delay + 0.1)
     for _ in range(4):
         stamp = recovery_rig.clock[0] - delay
-        recovery_rig.bb["last_pose_estimation"] = recovery_localization(stamp, x=mismatch)
-        recovery_rig.bb["last_localization_info"] = registration(stamp)
+        recovery_rig.observations.pose = recovery_localization(stamp, x=mismatch)
+        recovery_rig.observations.info = registration(stamp)
         for _ in range(8):
-            recovery_rig.bb["visible_tags"] = {7: recovery_tag(recovery_rig.clock[0])}
+            recovery_rig.observations.visible_tags = {7: recovery_tag(recovery_rig.clock[0])}
             recovery_rig.tick()
             recovery_rig.advance(0.1)
 
     recovery_rig.publisher.publish.assert_not_called()
     assert recovery_rig.behavior.attempts == 0
     assert recovery_rig.behavior._quality_error(
-        recovery_rig.bb["last_pose_estimation"],
+        recovery_rig.observations.pose,
         Time(seconds=recovery_rig.clock[0]).nanoseconds,
         recovery_rig.steady[0],
     ) == ""

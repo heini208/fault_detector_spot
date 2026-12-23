@@ -5,7 +5,7 @@ import math
 import pytest
 from rclpy.time import Time
 
-from fault_detector_spot.navigation.behaviours.landmark_relocalizer import LandmarkRecoveryConfig
+from fault_detector_spot.navigation.landmark_relocalizer import LandmarkRecoveryConfig
 from workflows.mapping_navigation.test_landmark_recovery import localization, registration, rig, tag  # noqa: F401
 
 
@@ -34,7 +34,7 @@ def tick_camera(rig, seconds):
     while seconds > 1e-8:
         step = min(seconds, 0.25)
         rig.advance(step)
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
         rig.tick()
         seconds -= step
 
@@ -45,13 +45,13 @@ def finite_sample(rig, *, position_std=0.8, yaw_deg=3.0, outcome="failed",
     stamp = rig.clock[0] - delay
     pose = localization(stamp, variance=position_std ** 2)
     pose.pose.covariance[35] = math.radians(yaw_deg) ** 2
-    rig.bb["last_pose_estimation"] = pose
+    rig.observations.pose = pose
     if interleaved:
         before = rig.publisher.publish.call_count
         rig.tick()
         assert rig.publisher.publish.call_count == before
         tick_camera(rig, 0.25)
-    rig.bb["last_localization_info"] = lidar_result(stamp, outcome)
+    rig.observations.info = lidar_result(stamp, outcome)
     rig.tick()
 
 
@@ -63,7 +63,7 @@ def test_moderate_uncertainty_never_seeds_or_relaxes_save_quality(rig, position_
     rig.publisher.publish.assert_not_called()
     assert "below landmark recovery thresholds" in rig.behavior.feedback_message
     assert rig.behavior._quality_error(
-        rig.bb["last_pose_estimation"], Time(seconds=rig.clock[0]).nanoseconds, rig.steady[0],
+        rig.observations.pose, Time(seconds=rig.clock[0]).nanoseconds, rig.steady[0],
     )  # Saving/confirmation still reject this uncertainty.
     assert rig.behavior.quality_config.maximum_position_std_m == 0.30
     assert rig.behavior.quality_config.maximum_yaw_std_rad == math.radians(10.0)

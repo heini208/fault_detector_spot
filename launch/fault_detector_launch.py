@@ -214,7 +214,6 @@ def generate_launch_description():
         Node(
             package="fault_detector_spot",
             executable="bt_runner",
-            name="bt_runner",
             output="screen",
             sigterm_timeout="45.0",
             sigkill_timeout="5.0",

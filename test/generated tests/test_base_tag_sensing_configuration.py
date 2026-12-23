@@ -13,7 +13,7 @@ from fault_detector_spot.sensing import tag_observation_node as module
 def test_tag_sensing_uses_raw_visibility_and_aligned_freshness(monkeypatch, configured):
     path = Path(__file__).parents[2] / "config/tag_sensing.yaml"
     settings = yaml.safe_load(path.read_text())["/**"]["ros__parameters"]
-    assert settings["tag_sensing.base_max_age_sec"] == settings["tag_sensing.probe_max_age_sec"] == 3.0
+    assert settings["tag_sensing.base_max_age_sec"] == settings["tag_sensing.state_timeout_sec"] == 3.0
     monkeypatch.setattr(module.Node, "__init__", lambda *_: None)
     monkeypatch.setattr(module.TagObservationNode, "_parameter",
                         lambda self, key, default: settings.get(key, default) if configured else default)

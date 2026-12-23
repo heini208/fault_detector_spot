@@ -5,7 +5,6 @@ import math
 import time
 
 import numpy as np
-import py_trees
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.duration import Duration
 from rclpy.time import Time
@@ -96,19 +95,22 @@ class LandmarkRecoveryConfig:
         return cls(**values)
 
 
-class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
+class LandmarkRelocalizer:
     """Request bounded pose resets; only fresh accepted results confirm recovery."""
 
     def __init__(self, rtabmap_runtime, tf_buffer, map_repository=None, node=None,
-                 name="LandmarkRelocalizer", *,
+                 *, interlock, tags, estimates,
                  config=None, quality_config=None, refinement_config=None,
                  monotonic_clock=time.monotonic, wall_clock=time.time):
-        super().__init__(name)
         self.rtabmap_runtime = rtabmap_runtime
         self.map_repository = map_repository if map_repository is not None else MapRepository(
             rtabmap_runtime.maps_dir,
         )
         self.tf_buffer = tf_buffer
+        self.interlock = interlock
+        self.tags = tags
+        self.estimates = estimates
+        self.feedback_message = ""
         self.node = node
         self.base_frame = None  # Loaded from the active map's pose convention.
         self.map_frame = "map"
@@ -118,7 +120,6 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         self.refinement_config = refinement_config
         self._monotonic_clock = monotonic_clock
         self._wall_clock = wall_clock
-        self.blackboard = self.attach_blackboard_client()
         self.initialpose_pub = None
         self.initialpose_sub = None
         self._event_publisher = None
@@ -136,8 +137,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         self._last_ros_ns = None
         self._reset_recovery(0)
 
-    def setup(self, **kwargs):
-        self.node = kwargs.get("node", self.node)
+    def setup(self):
         if self.config is None:
             self.config = LandmarkRecoveryConfig.from_node(self.node)
         if self.quality_config is None:
@@ -150,10 +150,6 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             maximum_position_std_m=self.refinement_config.maximum_localization_position_std_m,
             maximum_yaw_std_rad=self.refinement_config.maximum_localization_yaw_std_rad,
         )
-        for key in ("visible_tags", "active_map_name", "last_pose_estimation", "last_localization_info", "command_tree_status"):
-            self.blackboard.register_key(key, access=py_trees.common.Access.READ)
-        self.blackboard.register_key("localization_reset_hold_until", access=py_trees.common.Access.WRITE)
-        self.blackboard.set("localization_reset_hold_until", 0.0)
         self.initialpose_pub = self.node.create_publisher(
             PoseWithCovarianceStamped, "/initialpose", INITIALPOSE_QOS,
         )
@@ -184,7 +180,6 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         if self.initialpose_pub is not None:
             self.node.destroy_publisher(self.initialpose_pub)
             self.initialpose_pub = None
-            self.blackboard.set("localization_reset_hold_until", 0.0)
 
     def _observe_pose_seed(self, _message):
         # A pose accepted after a seed may still inherit that seed's bias. Do
@@ -193,7 +188,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         if process is not self._seeded_process:
             self._seeded_process = process
             self._seeded_maps = set()
-        map_name = self._read("active_map_name")
+        map_name = self.rtabmap_runtime.active_map_name
         if map_name not in self._seeded_maps and self.refinement_config.enabled:
             self.node.get_logger().info(
                 "Landmark refinement paused for this localization session after a pose reset",
@@ -292,9 +287,6 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             raise ValueError("Invalid timestamp")
         return int(stamp.sec) * 1_000_000_000 + int(stamp.nanosec)
 
-    def _read(self, key):
-        return self.blackboard.get(key) if self.blackboard.exists(key) else None
-
     def _lookup(self, target, source, stamp):
         transform = self.tf_buffer.lookup_transform(target, source, stamp, timeout=Duration())
         if transform.header.frame_id != target or transform.child_frame_id != source:
@@ -308,9 +300,9 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         self._odometry_detail = ""
         try:
             matrix, stamp = self._lookup(self.odom_frame, self.base_frame, Time())
-            # TF may advance on its listener thread after this tree tick began.
+            # TF may advance on its listener thread after this timer callback began.
             # Compare the returned latest transform with the clock at lookup,
-            # not the older tick-start time.
+            # not the earlier callback time.
             now_ns = self.node.get_clock().now().nanoseconds
             steady_now = self._monotonic_clock()
             stamp_ns = self._stamp_ns(stamp)
@@ -351,7 +343,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             return None, None
 
     def _candidates(self, now_ns, steady_now):
-        visible = self._read("visible_tags") or {}
+        visible = self._visible or {}
         candidates = []
         details = []
         # A missing image or briefly unavailable capture-time TF is not a
@@ -488,7 +480,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
                 self._recovery_wait_reason = "Localization uncertainty below landmark recovery thresholds"
                 return False
             duration = max(duration, self.config.lidar_recovery_grace_sec)
-            info = self._read("last_localization_info")
+            info = self.estimates.info
             if info is None or info.header.stamp != pose.header.stamp:
                 # Pose and Info callbacks can interleave. Preserve a bounded
                 # streak while waiting, but never count missing Info as failure.
@@ -531,21 +523,20 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         return float(np.linalg.norm(difference)), abs(math.atan2(math.sin(yaw), math.cos(yaw)))
 
     def _registration_matches(self, pose):
-        info = self._read("last_localization_info")
+        info = self.estimates.info
         return (info is not None and info.header.frame_id == self.map_frame
                 and info.header.stamp == pose.header.stamp and accepted_localization(info))
 
     def update(self):
+        self._generation = self.interlock.idle_generation()
+        self._visible = self.tags.visible_snapshot()
         self._update_recovery()
         if self._status_publisher is not None:
-            map_name = self._read("active_map_name") or "none"
+            map_name = self.rtabmap_runtime.active_map_name or "none"
             self._status_publisher.publish(f"Map: {map_name}\n{self.feedback_message}")
-        # Supervision itself never fails or blocks the command tree. The command
-        # manager owns a brief normal-dispatch pause after a reset is published.
-        return py_trees.common.Status.SUCCESS
 
     def _refine_landmarks(self, map_name, pose, quality_error, now_ns, steady_now):
-        visible = self._read("visible_tags") or {}
+        visible = self._visible or {}
         fresh = {}
         for tag_id, tag in visible.items():
             try:
@@ -556,9 +547,8 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             except (AttributeError, TypeError, ValueError):
                 continue
         self._refiner.observe_visibility(set(fresh), steady_now)
-        command_status = self._read("command_tree_status")
         if (not self.refinement_config.enabled or quality_error
-                or command_status is None or command_status == py_trees.common.Status.RUNNING
+                or self._generation is None
                 or self._refinement_seeded(map_name)):
             self._refiner.reset_observations()
             return False
@@ -578,7 +568,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             self._refiner.reset_observations()
             return False
         due = set()
-        info = self._read("last_localization_info")
+        info = self.estimates.info
         if info is not None and info.header.stamp == pose.header.stamp:
             if not self._registration_matches(pose) or not accepted_lidar_localization(info):
                 self._refiner.reset_observations()
@@ -630,7 +620,8 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
                 )
                 if proposed is None:
                     continue
-                if (map_name != self._read("active_map_name")
+                if (self.interlock.idle_generation() != self._generation
+                        or map_name != self.rtabmap_runtime.active_map_name
                         or (map_name, id(self.rtabmap_runtime.process)) != self._context
                         or self.rtabmap_runtime.get_running_mode() != RtabmapRuntimeManager.MODE_LOCALIZATION
                         or self._refinement_seeded(map_name)):
@@ -655,7 +646,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
     def _update_recovery(self):
         now_ns = self.node.get_clock().now().nanoseconds
         steady_now = self._monotonic_clock()
-        map_name = self._read("active_map_name")
+        map_name = self.rtabmap_runtime.active_map_name
         try:
             mode = self.rtabmap_runtime.get_running_mode()
         except RuntimeError as exception:
@@ -684,7 +675,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         if not self.landmark_map:
             self.feedback_message = "No landmarks for active map"
             return
-        pose = self._read("last_pose_estimation")
+        pose = self.estimates.pose
         quality = self._assess_localization(pose, now_ns, steady_now)
         uncertain = self._persistent_uncertainty(quality, pose, steady_now)
         if self._refine_landmarks(map_name, pose, quality.detail, now_ns, steady_now):
@@ -712,10 +703,10 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         elapsed = float("inf") if self._last_request_at is None else steady_now - self._last_request_at
         if quality.healthy:
             self.feedback_message = CONFIRMATION_PENDING
-            info = self._read("last_localization_info")
+            info = self.estimates.info
             # Pose and Info arrive independently. Do not consume a pose until
             # its matching report arrives, and never redo geometry for the
-            # same report on every tree tick.
+            # same report on every timer callback.
             if info is None or info.header.stamp != pose.header.stamp:
                 return
             stamp_ns = self._stamp_ns(pose.header.stamp)
@@ -770,7 +761,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         )
         if quality.healthy and agrees:
             stamp_ns = self._stamp_ns(pose.header.stamp)
-            info = self._read("last_localization_info")
+            info = self.estimates.info
             if info is None or info.header.stamp != pose.header.stamp:
                 # Separate callbacks can interleave. A missing acknowledgement
                 # never turns a confident pose into permission for another seed.
@@ -810,8 +801,7 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
         if exhausted:
             self.feedback_message = failure_detail
             return
-        command_status = self._read("command_tree_status")
-        if command_status is None or command_status == py_trees.common.Status.RUNNING:
+        if self._generation is None:
             self._stationary_reference = None
             self._stationary = False
             self.feedback_message = "Landmark recovery pending; waiting for the running command to finish"
@@ -838,18 +828,30 @@ class LandmarkRelocalizer(py_trees.behaviour.Behaviour):
             message.pose.covariance[index] = self.config.maximum_position_spread_m ** 2
         for index in (21, 28, 35):
             message.pose.covariance[index] = self.config.maximum_rotation_spread_rad ** 2
+        # A long TF or repository operation can invalidate a previously fresh sample.
+        publish_ns = self.node.get_clock().now().nanoseconds
+        tag_ns = self._stamp_ns(self._visible[tag_id].pose.header.stamp)
+        if (publish_ns < now_ns
+                or not 0 <= publish_ns - tag_ns <= self.config.maximum_tag_age_sec * 1e9
+                or not 0 <= publish_ns - self._stamp_ns(odom_stamp) <= self.config.maximum_odometry_age_sec * 1e9):
+            self.feedback_message = "Landmark recovery deferred; observation or odometry expired"
+            return
+
         # RTAB-Map consumes the pose as a seed, not a covariance-weighted update.
-        self._observe_pose_seed(message)
-        self.initialpose_pub.publish(message)
-        # Keep newly queued motion from starting during nominal scan processing.
-        # This bounded pause is not an acknowledgement of seed consumption. Do
-        # not shorten it on metadata/clock resets: the seed is already in flight.
-        self.blackboard.set(
-            "localization_reset_hold_until", steady_now + self.config.settle_time_sec,
-        )
+        def publish():
+            self._observe_pose_seed(message)
+            self.initialpose_pub.publish(message)
+
+        if ((self.rtabmap_runtime.active_map_name, id(self.rtabmap_runtime.process)) != self._context
+                or self.rtabmap_runtime.get_running_mode() != RtabmapRuntimeManager.MODE_LOCALIZATION
+                or self._monotonic_clock() - steady_now > min(
+                    self.config.maximum_odometry_age_sec, self.config.maximum_tag_age_sec)
+                or not self.interlock.correct(self._generation, publish, self.config.settle_time_sec)):
+            self.feedback_message = "Landmark recovery deferred; rechecking runtime and motion"
+            return
         self.attempts += 1
-        self._last_request_ns = now_ns
-        self._last_request_at = steady_now
+        self._last_request_ns = publish_ns
+        self._last_request_at = self._monotonic_clock()
         self._last_request_tag_id = tag_id
         # Each retry must be justified by fresh post-seed uncertainty evidence.
         self._persistent_uncertainty(LocalizationAssessment(), None, steady_now)

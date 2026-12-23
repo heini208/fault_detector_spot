@@ -1,5 +1,7 @@
 import py_trees
 
+from fault_detector_spot.application.commanding.localization_interlock import LocalizationInterlock
+
 from fault_detector_spot.mapping.runtime.rtabmap_runtime_manager import RtabmapRuntimeManager
 from fault_detector_spot.shared.persistence.runtime_paths import (
     default_map_root,
@@ -11,20 +13,27 @@ from fault_detector_spot.sensing.tag_state_source import TagStateSource
 from fault_detector_spot.sensing.lidar_adapter_runtime import LidarAdapterRuntime
 
 
-class HelperInitializer(py_trees.behaviour.Behaviour):
+class HelperInitializer:
     """Initialize resources shared by the behavior-tree runtime."""
 
     def __init__(self, name: str, node):
-        super().__init__(name)
+        self.bb_client = py_trees.blackboard.Client(name=name)
         self.node = node
         self.rtabmap_runtime = None
         self.nav2_runtime = None
         self.lidar_adapter_runtime = None
         self.tag_state_source = None
         self.robot_command_resources = RobotCommandResources()
+        self.interlock = LocalizationInterlock(
+            lambda: not self.robot_command_resources.stop_latched and self.execution_idle()
+        )
+
+    def execution_idle(self):
+        return (self.robot_command_resources.execution_idle()
+                and not self.rtabmap_runtime.has_pending_operation()
+                and not self.nav2_runtime.has_pending_operation())
 
     def setup(self, timeout):
-        self.bb_client = self.attach_blackboard_client()
         self.robot_command_resources.get_arm_state_source(self.node)
 
         if not self.node.has_parameter(
@@ -77,12 +86,6 @@ class HelperInitializer(py_trees.behaviour.Behaviour):
             self.node, self.bb_client, self.rtabmap_runtime, collision_control,
         )
         return True
-
-    def initialise(self):
-        pass
-
-    def update(self):
-        return py_trees.common.Status.SUCCESS
 
     def cleanup_operations(self):
         """Expose child runtimes separately for bounded ordered teardown."""

@@ -1,5 +1,7 @@
 # System Design Document
 
+> The [current command and localization diagram](command_architecture.md) supersedes the earlier sensing, command and feedback subtree descriptions and diagrams in this document.
+
 This work was carried out as part of the Master's program at Hochschule Bonn-Rhein-Sieg in cooperation with Fraunhofer IAO. The system and the accompanying documentation were developed by Marcel Stemmeler in the context of a master's project.
 
 This document provides a comprehensive technical description of the Fault Detector Spot system. It is intended for developers, researchers, and users who wish

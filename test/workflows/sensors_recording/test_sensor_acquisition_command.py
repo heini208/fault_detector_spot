@@ -299,7 +299,8 @@ def test_start_command_waits_for_recording_or_completes_offline_skip(offline):
     dispatch(env)
 
     assert env.coordinator.request.object_id == ""
-    assert env.coordinator.request.object_pose_execution is not None
+    assert env.coordinator.request.object_pose_execution is None
+    assert env.coordinator.request.execution_frame == "odom"
     if not offline:
         assert all(status.state is CommandControllerState.RUNNING
                    for status in env.controller.statuses)

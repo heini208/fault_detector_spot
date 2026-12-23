@@ -21,11 +21,6 @@
     tag_sensing.publish_period_sec: 0.05
     tag_sensing.state_timeout_sec: 3.0
 
-    tag_sensing.probe_max_age_sec: 3.0
-
-    inspection.active_object_id: ''
-    inspection.active_routine_id: ''
-    inspection.execution_frame: odom
     inspection.object_root: ''
 
     inspection.reference_view_rgb_topic: '/camera/hand/image'

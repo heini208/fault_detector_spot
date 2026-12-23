@@ -21,9 +21,9 @@ For the full technical description, refer to the accompanying system design docu
 
 - `fault_detector_spot/`
   - `fault_detector_spot/`
-    - `behaviour_tree/`
-      - `bt_runner.py` – main behaviour tree node
-      - `nodes/…` – custom BT behaviours for sensing, mapping, navigation, manipulation, utility
+    - `application/behaviour_tree/`
+      - `runner.py` – [command tree and localization architecture](documentation/command_architecture.md)
+      - `behaviours/…` – command input, dispatch, supervision and output
       - `commands/…` – internal command classes and `CommandID` definitions
       - `ui_classes/…` – UI and recording control nodes
 - `launch/`
@@ -485,7 +485,8 @@ access also returns a copy, so those edits cannot alter retained server state.
 The **primary launch file** is `fault_detector_launch.py`, which starts:
 
 - `fault_detector_ui` – PyQt5 GUI
-- `bt_runner` – main behaviour tree node
+- `bt_runner` – command tree and battery relay
+- `landmark_localization` – independent recovery timer in the `bt_runner` process
 - `apriltag_node` – AprilTag detection for hand camera (`apriltag_ros`)
 - `tag_observation_node` – tag fusion, TF resolution, and state publishing
 - `record_manager` – command recording & playback node
@@ -1247,7 +1248,7 @@ requests, confirmed recovery, exhausted recovery, and successful refinements,
 with the tag and map included in the UI. The line shows the latest event's time
 and expandable details; a request explicitly says that confirmation is still pending.
 Limits live in [`config/landmark_localization.yaml`](config/landmark_localization.yaml),
-shared by the BT and application API. These initial values need validation with
+shared by the localization node and application API. These initial values need validation with
 recorded data for the installed sensors; covariance alone is not proof that
 localization is correct.
 

@@ -347,9 +347,9 @@ class SensorAcquisitionCoordinator:
         )
         tf_buffer = None
         if geometry:
-            if request.object_pose_execution is None:
+            if request.object_id and request.object_pose_execution is None:
                 raise RuntimeError(
-                    "Live inspection object pose is unavailable"
+                    "Inspection object pose is unavailable"
                 )
             if self._tf_buffer is None:
                 self._tf_buffer = tf2_ros.Buffer()

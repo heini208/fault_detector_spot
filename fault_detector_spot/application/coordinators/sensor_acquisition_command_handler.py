@@ -3,7 +3,6 @@
 from threading import RLock
 from uuid import uuid4
 
-from fault_detector_msgs.msg import LiveInspectionObjectState
 from rclpy.clock import Clock, ClockType
 
 from fault_detector_spot.application.commanding.command_ids import CommandID
@@ -15,11 +14,6 @@ from fault_detector_spot.application.coordinators.sensor_acquisition_coordinator
     SensorAcquisitionRequest,
     SensorAcquisitionStatus,
 )
-from fault_detector_spot.shared.geometry.transforms import pose_to_pose_data
-from fault_detector_spot.shared.ros.qos_profiles import LIVE_OBJECT_QOS
-from fault_detector_spot.shared.geometry.models import (
-    PoseData,
-)
 
 
 class SensorAcquisitionCommandHandler:
@@ -29,7 +23,6 @@ class SensorAcquisitionCommandHandler:
         CommandID.START_SENSOR_RECORDING,
         CommandID.STOP_SENSOR_RECORDING,
     })
-    LIVE_OBJECT_TOPIC = "fault_detector/state/live_inspection_object"
 
     def __init__(self, node, controller, coordinator):
         self.node = node
@@ -48,7 +41,6 @@ class SensorAcquisitionCommandHandler:
         self._state_revision = 0
         self._terminal_statuses = {}
         self._queued_queries = set()
-        self._live_object = None
         self._pending_request = None
         self._execution_started = False
         self._stop_requested = False
@@ -56,12 +48,6 @@ class SensorAcquisitionCommandHandler:
         self._closed = False
         self._cleanup_done = set()
         self._timers = set()
-        self._subscription = node.create_subscription(
-            LiveInspectionObjectState,
-            self.LIVE_OBJECT_TOPIC,
-            self._store_live_object,
-            LIVE_OBJECT_QOS,
-        )
         coordinator.add_state_listener(self._handle_acquisition_state)
         controller.add_status_listener(self._handle_command_status)
 
@@ -210,7 +196,6 @@ class SensorAcquisitionCommandHandler:
                 self._handle_acquisition_state)),
             ("command_listener", lambda: self.controller.remove_status_listener(
                 self._handle_command_status)),
-            ("subscription", lambda: self.node.destroy_subscription(self._subscription)),
         ):
             if name in self._cleanup_done:
                 continue
@@ -259,7 +244,7 @@ class SensorAcquisitionCommandHandler:
                 self._execution_started = True
                 try:
                     if request.command.command_id is CommandID.START_SENSOR_RECORDING:
-                        self.coordinator.start(self._start_request(request.command))
+                        self.coordinator.start(self._start_request())
                     else:
                         self.coordinator.stop()
                 except Exception as exception:
@@ -267,42 +252,13 @@ class SensorAcquisitionCommandHandler:
                     self._state_revision += 1
         self._process_acquisition_state()
 
-    def _start_request(self, command) -> SensorAcquisitionRequest:
-        selection = command.inspection
-        live_object = self._current_live_object(selection.object_id)
-        object_pose = (
-            pose_to_pose_data(live_object.object_pose)
-            if live_object is not None
-            else None
-        )
-        if object_pose is None and not selection.object_id:
-            object_pose = PoseData.identity()
+    @staticmethod
+    def _start_request() -> SensorAcquisitionRequest:
+        # Standalone recordings have no verified object reference.
         return SensorAcquisitionRequest(
-            object_id=selection.object_id,
-            routine_id=selection.routine_id,
-            probe_point_id=selection.probe_point_id,
-            object_pose_execution=object_pose,
-            execution_frame=(
-                live_object.execution_frame
-                if live_object is not None
-                else "odom"
-            ),
+            object_id="", routine_id="", probe_point_id="",
+            object_pose_execution=None, execution_frame="odom",
         )
-
-    def _current_live_object(self, object_id):
-        with self._lock:
-            state = self._live_object
-        if state is None or not state.has_object_pose:
-            return None
-        if state.state != LiveInspectionObjectState.LIVE:
-            return None
-        if object_id and state.object_id != object_id:
-            return None
-        return state
-
-    def _store_live_object(self, state) -> None:
-        with self._lock:
-            self._live_object = state
 
     def _handle_acquisition_state(self, state) -> None:
         # This listener runs under the coordinator lock. Reporting directly to

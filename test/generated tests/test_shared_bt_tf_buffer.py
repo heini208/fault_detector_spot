@@ -12,16 +12,12 @@ from tf2_msgs.msg import TFMessage
 from fault_detector_spot.application.behaviour_tree.behaviours.robot_command_resources import (
     RobotCommandResources,
 )
-from fault_detector_spot.inspection.behaviours.resolve_live_inspection_object import (
-    ResolveLiveInspectionObject,
-)
-from fault_detector_spot.navigation.behaviours.landmark_relocalizer import (
+from fault_detector_spot.navigation.landmark_relocalizer import (
     LandmarkRecoveryConfig,
     LandmarkRelocalizer,
 )
 from fault_detector_spot.navigation.localization_quality import LocalizationQualityConfig
 from fault_detector_spot.navigation.landmark_refinement import LandmarkRefinementConfig
-from fault_detector_spot.sensing.behaviours.visible_tag_to_map import VisibleTagToMap
 
 
 class Node:
@@ -66,16 +62,15 @@ def test_bt_consumers_share_history_without_owning_the_listener():
         buffer = listener.buffer
         runtime = SimpleNamespace(maps_dir="/unused")
         borrowers = [
-            ResolveLiveInspectionObject("", "", tf_buffer=buffer),
-            VisibleTagToMap(runtime, tf_buffer=buffer),
             LandmarkRelocalizer(
-                runtime, tf_buffer=buffer, map_repository=Mock(),
+                runtime, tf_buffer=buffer, map_repository=Mock(), node=node,
+                interlock=Mock(), tags=Mock(), estimates=Mock(),
                 config=LandmarkRecoveryConfig(), quality_config=LocalizationQualityConfig(),
                 refinement_config=LandmarkRefinementConfig(enabled=False),
             ),
         ]
         for borrower in borrowers:
-            borrower.setup(node=node)
+            borrower.setup()
 
         tf_subscriptions = [
             subscription for subscription in node.subscriptions

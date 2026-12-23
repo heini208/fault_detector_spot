@@ -4,7 +4,6 @@ from dataclasses import replace
 import json
 from unittest.mock import Mock
 
-import py_trees
 import pytest
 from rclpy.time import Time
 
@@ -31,9 +30,9 @@ def observe(rig, *, count=14, mismatch=0.05, variance=0.001, accepted=True, dist
     for _ in range(count):
         rig.advance()
         stamp = rig.clock[0]
-        rig.bb["visible_tags"] = {7: tag(stamp, x=distance)}
-        rig.bb["last_pose_estimation"] = localization(stamp, x=mismatch, variance=variance)
-        rig.bb["last_localization_info"] = (
+        rig.observations.visible_tags = {7: tag(stamp, x=distance)}
+        rig.observations.pose = localization(stamp, x=mismatch, variance=variance)
+        rig.observations.info = (
             lidar_registration(stamp) if accepted else registration(stamp, accepted=False)
         )
         rig.tick()
@@ -91,7 +90,7 @@ def test_failed_refinement_has_a_bounded_tf_budget_and_skips_work_during_cooldow
 
 def test_new_encounter_requires_both_absence_and_interval(rig):
     observe(rig)
-    rig.bb["visible_tags"] = {}
+    rig.observations.visible_tags = {}
     rig.tick()
     rig.advance(6.0)
     observe(rig)
@@ -118,7 +117,7 @@ def test_lost_tag_can_refine_again_after_rediscovery_in_range_but_range_alone_ca
     observe(rig, count=32, distance=2.51)
     observe(rig)
     assert saved(rig).refinement.update_count == 1
-    rig.bb["visible_tags"] = {}
+    rig.observations.visible_tags = {}
     rig.tick()
     rig.advance(5.1)
     observe(rig, count=32, distance=2.51)
@@ -135,11 +134,11 @@ def test_confident_slow_lidar_can_refine_with_continuous_stationarity_checks(rig
     for _ in range(6):
         # Each accepted result is new; camera/TF/tree continue between results.
         stamp = rig.clock[0]
-        rig.bb["last_pose_estimation"] = localization(stamp - 2.05, x=0.05, variance=0.001)
-        rig.bb["last_localization_info"] = lidar_registration(stamp - 2.05)
+        rig.observations.pose = localization(stamp - 2.05, x=0.05, variance=0.001)
+        rig.observations.info = lidar_registration(stamp - 2.05)
         remaining = period
         while remaining > 1e-8:
-            rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+            rig.observations.visible_tags = {7: tag(rig.clock[0])}
             rig.tick()
             step = min(0.1, remaining)
             rig.advance(step)
@@ -157,7 +156,7 @@ def test_stationarity_fault_between_lidar_results_discards_refinement_samples(ri
     rig.advance(0.5)
     rig.buffer.position = 0.1 if fault == "motion" else 0.0
     rig.buffer.unavailable = fault == "missing_odometry"
-    rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+    rig.observations.visible_tags = {7: tag(rig.clock[0])}
     rig.tick()  # The localization/Info pair has not changed.
     rig.buffer.position = 0.0
     rig.buffer.unavailable = False
@@ -181,11 +180,11 @@ def test_weak_evidence_or_large_discrepancy_does_not_modify_anchor(rig, variance
 def test_many_camera_captures_with_one_lidar_registration_do_not_qualify(rig):
     rig.advance()
     stamp = rig.clock[0]
-    rig.bb["last_pose_estimation"] = localization(stamp, x=0.05, variance=0.001)
-    rig.bb["last_localization_info"] = lidar_registration(stamp)
+    rig.observations.pose = localization(stamp, x=0.05, variance=0.001)
+    rig.observations.info = lidar_registration(stamp)
     for _ in range(10):
         rig.advance(0.1)
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
         rig.tick()
     assert saved(rig).refinement is None
 
@@ -195,7 +194,7 @@ def test_recovery_stream_gap_does_not_extend_refinement_receipt_freshness(rig, e
     # Receive a healthy pose first; its separate Info callback has not arrived.
     rig.advance()
     stamp = rig.clock[0]
-    rig.bb["last_pose_estimation"] = localization(stamp, x=0.05, variance=0.001)
+    rig.observations.pose = localization(stamp, x=0.05, variance=0.001)
     rig.tick()
     rig.behavior._refiner.begin_samples = Mock(wraps=rig.behavior._refiner.begin_samples)
     rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
@@ -207,12 +206,12 @@ def test_recovery_stream_gap_does_not_extend_refinement_receipt_freshness(rig, e
         rig.clock[0] += 2.0
     else:
         rig.advance(2.0, ros=expired_clock == "both")
-    rig.bb["last_localization_info"] = lidar_registration(stamp)
-    rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+    rig.observations.info = lidar_registration(stamp)
+    rig.observations.visible_tags = {7: tag(rig.clock[0])}
     rig.tick()
 
     assert rig.behavior._quality_error(
-        rig.bb["last_pose_estimation"],
+        rig.observations.pose,
         Time(seconds=rig.clock[0]).nanoseconds,
         rig.steady[0],
     ) == ""
@@ -228,9 +227,9 @@ def test_mismatched_registration_timestamps_do_not_qualify(rig):
     for _ in range(9):
         rig.advance()
         stamp = rig.clock[0]
-        rig.bb["visible_tags"] = {7: tag(stamp)}
-        rig.bb["last_pose_estimation"] = localization(stamp, x=0.05, variance=0.001)
-        rig.bb["last_localization_info"] = lidar_registration(stamp - 0.1)
+        rig.observations.visible_tags = {7: tag(stamp)}
+        rig.observations.pose = localization(stamp, x=0.05, variance=0.001)
+        rig.observations.info = lidar_registration(stamp - 0.1)
         rig.tick()
     assert saved(rig).refinement is None
 
@@ -238,7 +237,7 @@ def test_mismatched_registration_timestamps_do_not_qualify(rig):
 @pytest.mark.parametrize("running,moving", [(True, False), (False, True)])
 def test_refinement_waits_for_idle_stationary_robot(rig, running, moving):
     if running:
-        rig.bb["command_tree_status"] = py_trees.common.Status.RUNNING
+        rig.behavior.interlock.begin_command()
     for _ in range(10):
         if moving:
             rig.buffer.position += 0.1
@@ -304,9 +303,9 @@ def test_capture_time_odometry_accounts_for_motion_between_lidar_and_tag(rig):
         lidar_stamp = stamp - 0.5
         rig.buffer.history[Time(seconds=lidar_stamp).nanoseconds] = 0.0
         rig.buffer.history[Time(seconds=stamp).nanoseconds] = 0.2
-        rig.bb["visible_tags"] = {7: tag(stamp, x=1.8)}
-        rig.bb["last_pose_estimation"] = localization(lidar_stamp, x=0.05, variance=0.001)
-        rig.bb["last_localization_info"] = lidar_registration(lidar_stamp)
+        rig.observations.visible_tags = {7: tag(stamp, x=1.8)}
+        rig.observations.pose = localization(lidar_stamp, x=0.05, variance=0.001)
+        rig.observations.info = lidar_registration(lidar_stamp)
         rig.tick()
     assert saved(rig).pose_map.position.x == pytest.approx(2.005)
 
@@ -341,8 +340,8 @@ def test_nonrelative_tag_or_missing_capture_transform_cannot_refine(rig, frame, 
     for _ in range(9):
         rig.advance()
         stamp = rig.clock[0]
-        rig.bb["visible_tags"] = {7: tag(stamp, frame=frame)}
-        rig.bb["last_pose_estimation"] = localization(stamp, x=0.05, variance=0.001)
-        rig.bb["last_localization_info"] = lidar_registration(stamp)
+        rig.observations.visible_tags = {7: tag(stamp, frame=frame)}
+        rig.observations.pose = localization(stamp, x=0.05, variance=0.001)
+        rig.observations.info = lidar_registration(stamp)
         rig.tick()
     assert saved(rig).refinement is None

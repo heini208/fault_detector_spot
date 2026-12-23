@@ -1,5 +1,6 @@
 """Focused tests for recording-only ROS and Spot geometry sources."""
 
+from dataclasses import replace
 import json
 from types import SimpleNamespace
 
@@ -182,7 +183,8 @@ def test_physical_samples_require_current_capture_time_not_storage_identity(
 
 
 @pytest.mark.parametrize("externally_sampled", [False, True])
-def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, externally_sampled):
+@pytest.mark.parametrize("manual", [True, False])
+def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, externally_sampled, manual):
     channel = SensorChannel(
         channel_id="spot_geometry",
         topic="",
@@ -193,6 +195,8 @@ def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, exte
         channel,
         started_at_ns=1_788_371_731_438_271_924,
     )
+    if manual:
+        recording = replace(recording, object_id="", routine_id="", probe_point_id="")
     repository = MeasurementRepository(tmp_path)
     repository.create(recording)
     node = _Node(nanoseconds=8_000_000_019)
@@ -218,7 +222,7 @@ def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, exte
         repository=repository,
         recording=recording,
         channel=channel,
-        object_pose_execution=_pose(10.0),
+        object_pose_execution=None if manual else _pose(10.0),
         probe_frame="bmm150_probe_probe",
         on_first_sample=lambda channel_id, timestamp: first_samples.append(
             (channel_id, timestamp)
@@ -258,11 +262,16 @@ def test_geometry_source_records_poses_and_deduplicates_tf_errors(tmp_path, exte
         "body": "body",
         "hand": "hand",
         "probe": "bmm150_probe_probe",
-        "object": "motor_01",
+        "object": "" if manual else "motor_01",
     }
-    assert row["data"]["object_pose_execution"]["position"]["x"] == 10.0
     assert row["data"]["probe_pose_execution"]["position"]["x"] == 12.0
-    assert row["data"]["probe_pose_object"]["position"]["x"] == 2.0
+    if manual:
+        assert row["data"]["object_pose_execution"] is None
+        assert row["data"]["probe_pose_object"] is None
+        assert row["data"]["body_pose_execution"] and row["data"]["hand_pose_execution"]
+    else:
+        assert row["data"]["object_pose_execution"]["position"]["x"] == 10.0
+        assert row["data"]["probe_pose_object"]["position"]["x"] == 2.0
     assert errors == [("spot_geometry", "TF is warming up")]
     assert first_samples == [("spot_geometry", 8_000_000_019)]
     assert finalized.sample_counts == {"spot_geometry": 1}

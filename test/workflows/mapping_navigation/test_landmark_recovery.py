@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
-import py_trees
+from fault_detector_spot.application.commanding.localization_interlock import LocalizationInterlock
 import pytest
 from fault_detector_msgs.msg import TagElement
 from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
@@ -17,7 +17,7 @@ from tf2_ros import TransformException
 from fault_detector_spot.inspection.model.models import ReferenceTag
 from fault_detector_spot.mapping.model.models import LocalizationLandmark
 from fault_detector_spot.mapping.repository.map_repository import MapRepository
-from fault_detector_spot.navigation.behaviours.landmark_relocalizer import (
+from fault_detector_spot.navigation.landmark_relocalizer import (
     LandmarkRecoveryConfig, LandmarkRelocalizer,
 )
 from fault_detector_spot.navigation.localization_quality import LocalizationQualityConfig
@@ -25,26 +25,6 @@ from fault_detector_spot.navigation.landmark_refinement import LandmarkRefinemen
 from fault_detector_spot.navigation.ros.landmark_feedback import LandmarkFeedbackEvent
 from fault_detector_spot.shared.geometry.models import PoseData
 from fault_detector_spot.shared.geometry.transforms import pose_to_matrix
-
-
-class Blackboard:
-    def __init__(self):
-        self.values = {
-            "active_map_name": "map_a", "visible_tags": {},
-            "command_tree_status": py_trees.common.Status.FAILURE,
-        }
-
-    def register_key(self, *_args, **_kwargs):
-        pass
-
-    def exists(self, key):
-        return key in self.values
-
-    def get(self, key):
-        return self.values[key]
-
-    def set(self, key, value):
-        self.values[key] = value
 
 
 class TimestampedTF:
@@ -147,17 +127,19 @@ def rig(tmp_path, request):
         recovery_position_tolerance_m=0.1, stationary_duration_sec=0.2,
         uncertain_duration_sec=0.5,
     )
+    runtime.active_map_name = "map_a"
+    observations = SimpleNamespace(visible_tags={}, pose=None, info=None)
     behavior = LandmarkRelocalizer(
-        runtime, buffer, repository, node, config=config,
+        interlock=LocalizationInterlock(lambda: True, clock=lambda: steady[0]),
+        tags=SimpleNamespace(visible_snapshot=lambda: observations.visible_tags), estimates=observations,
+        rtabmap_runtime=runtime, tf_buffer=buffer, map_repository=repository, node=node, config=config,
         quality_config=LocalizationQualityConfig(), monotonic_clock=lambda: steady[0],
         refinement_config=getattr(request, "param", LandmarkRefinementConfig(enabled=False)),
         wall_clock=lambda: 1_700_000_000.0 + steady[0],
     )
-    blackboard = Blackboard()
-    behavior.blackboard = blackboard
     behavior.setup()
     runtime.process = object()
-    assert behavior.update() == py_trees.common.Status.SUCCESS
+    behavior.update()
 
     def advance(seconds=0.25, *, ros=True):
         steady[0] += seconds
@@ -165,21 +147,21 @@ def rig(tmp_path, request):
             clock[0] += seconds
 
     def tick():
-        assert behavior.update() == py_trees.common.Status.SUCCESS
+        behavior.update()
 
     def sample(*, seconds=0.25, variance=9999.0, mismatch=0.0, frame="body", info=None, move=0.0, tag_z=0.0):
         advance(seconds)
         buffer.position += move
         stamp_ns = Time(seconds=clock[0]).nanoseconds
         buffer.history[stamp_ns] = buffer.position
-        blackboard.values["visible_tags"] = {
+        observations.visible_tags = {
             7: tag(clock[0], x=2.0 - buffer.position, z=tag_z, frame=frame),
         }
-        blackboard.values["last_pose_estimation"] = localization(
+        observations.pose = localization(
             clock[0], x=buffer.position + mismatch, variance=variance,
         )
         if info is not None:
-            blackboard.values["last_localization_info"] = registration(clock[0], accepted=info)
+            observations.info = registration(clock[0], accepted=info)
         tick()
 
     def trigger(**kwargs):
@@ -191,7 +173,7 @@ def rig(tmp_path, request):
         pytest.fail(f"No correction: {behavior.feedback_message}")
 
     yield SimpleNamespace(
-        behavior=behavior, bb=blackboard.values, clock=clock, steady=steady,
+        behavior=behavior, observations=observations, clock=clock, steady=steady,
         runtime=runtime, repo=repository, buffer=buffer, node=node,
         publisher=publisher, events=events, statuses=statuses, advance=advance, tick=tick, sample=sample, trigger=trigger,
     )
@@ -235,7 +217,7 @@ def test_recovery_seed_uses_active_maps_robot_pose_reference(rig, reference_fram
     rig.repo.add_landmark(map_name, anchor)
     rig.buffer.frame_heights.update(body=0.6, base_link=0.6, feet_center=0.0)
     rig.runtime.localization_frame = reference_frame
-    rig.bb["active_map_name"] = map_name
+    rig.runtime.active_map_name = map_name
     rig.tick()
 
     seed = rig.trigger(tag_z=0.4)
@@ -255,7 +237,7 @@ def test_runtime_pose_reference_mismatch_with_map_metadata_prevents_correction(r
     rig.repo.create_empty("feet_map")
     rig.repo.add_landmark("feet_map", landmark())
     rig.runtime.localization_frame = "base_link"
-    rig.bb["active_map_name"] = "feet_map"
+    rig.runtime.active_map_name = "feet_map"
 
     for _ in range(8):
         rig.sample()
@@ -287,11 +269,11 @@ def test_runtime_mode_transition_never_fails_the_command_tree(rig):
 def test_published_seed_holds_dispatch_even_if_recovery_context_changes(rig):
     rig.trigger()
     deadline = rig.steady[0] + rig.behavior.config.settle_time_sec
-    assert rig.bb["localization_reset_hold_until"] == deadline
+    assert rig.behavior.interlock._hold_until == deadline
     rig.behavior._reset_recovery(Time(seconds=rig.clock[0]).nanoseconds)
-    assert rig.bb["localization_reset_hold_until"] == deadline
+    assert rig.behavior.interlock._hold_until == deadline
     rig.behavior.shutdown()
-    assert rig.bb["localization_reset_hold_until"] == 0.0
+    assert rig.behavior.interlock._hold_until == deadline
 
 
 def test_source_frame_switch_restarts_observation_window(rig):
@@ -305,11 +287,11 @@ def test_source_frame_switch_restarts_observation_window(rig):
 
 def test_retries_require_new_post_request_tag_captures_and_stop_at_limit(rig):
     rig.trigger()
-    old_tag = deepcopy(rig.bb["visible_tags"])
+    old_tag = deepcopy(rig.observations.visible_tags)
     for _ in range(8):
         rig.advance()
-        rig.bb["visible_tags"] = deepcopy(old_tag)
-        rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+        rig.observations.visible_tags = deepcopy(old_tag)
+        rig.observations.pose = localization(rig.clock[0], variance=9999.0)
         rig.tick()
     assert rig.publisher.publish.call_count == 1
     rig.trigger()
@@ -356,11 +338,11 @@ def test_interleaved_pose_then_matching_info_preserves_confirmation_progress(rig
     # Pose and Info use separate subscriptions; the old Info is still present.
     rig.sample(variance=0.01)
     assert rig.behavior._healthy_count == 1
-    rig.bb["last_localization_info"] = registration(rig.clock[0])
+    rig.observations.info = registration(rig.clock[0])
     rig.tick()
     assert rig.behavior._healthy_count == 2
     rig.sample(variance=0.01)
-    rig.bb["last_localization_info"] = registration(rig.clock[0])
+    rig.observations.info = registration(rig.clock[0])
     rig.tick()
     assert rig.behavior.attempts == 0
 
@@ -371,7 +353,7 @@ def test_confident_localization_withholds_retries_until_independently_confirmed(
     rig.buffer.unavailable = evidence == "missing_tf"
     rig.buffer.lookup_transform = Mock(wraps=rig.buffer.lookup_transform)
     if evidence == "mismatched":
-        rig.bb["last_localization_info"] = registration(rig.clock[0] - 0.1)
+        rig.observations.info = registration(rig.clock[0] - 0.1)
     accepted = {"rejected": False, "disagreement": True, "missing_tf": True}.get(evidence)
     for _ in range(16):
         rig.sample(variance=0.01, info=accepted,
@@ -390,7 +372,7 @@ def test_brief_uncertainty_and_replayed_estimates_do_not_satisfy_duration(rig):
         rig.sample(seconds=0.1)
     for _ in range(6):
         rig.advance(0.2)
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
         rig.tick()
     rig.publisher.publish.assert_not_called()
     # A good estimate breaks the low-confidence run completely.
@@ -422,8 +404,8 @@ def test_invalid_localization_is_not_a_reason_for_landmark_recovery(rig, fault):
             pose.pose.covariance[1] = pose.pose.covariance[6] = 1.0
         else:
             pose.header.frame_id = "odom"
-        rig.bb["last_pose_estimation"] = pose
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+        rig.observations.pose = pose
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
         rig.tick()
     rig.publisher.publish.assert_not_called()
     assert rig.behavior._uncertain_count == 0
@@ -451,10 +433,10 @@ def test_conflicting_visible_landmarks_withhold_recovery(rig):
     rig.tick()
     for _ in range(8):
         rig.advance()
-        rig.bb["visible_tags"] = {
+        rig.observations.visible_tags = {
             7: tag(rig.clock[0]), 8: tag(rig.clock[0], tag_id=8),
         }
-        rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+        rig.observations.pose = localization(rig.clock[0], variance=9999.0)
         rig.tick()
     rig.publisher.publish.assert_not_called()
     assert "Conflicting landmarks" in rig.behavior.feedback_message
@@ -498,7 +480,7 @@ def test_invalid_observation_or_capture_tf_withholds_correction_and_explains_why
     rig.advance(2.0)  # Keep stale observations newer than the map-change boundary.
     for _ in range(8):
         rig.advance()
-        rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+        rig.observations.pose = localization(rig.clock[0], variance=9999.0)
         observation = tag(rig.clock[0])
         if fault in ("stale", "future", "zero"):
             when = {"stale": rig.clock[0] - 2.0, "future": rig.clock[0] + 0.1, "zero": 0.0}[fault]
@@ -515,7 +497,7 @@ def test_invalid_observation_or_capture_tf_withholds_correction_and_explains_why
             rig.buffer.invalid_frame = True
         elif fault == "wrong_tf_time":
             rig.buffer.history_stamp_delta = -0.5
-        rig.bb["visible_tags"] = {} if fault == "absent" else {8 if fault == "unsaved" else 7: observation}
+        rig.observations.visible_tags = {} if fault == "absent" else {8 if fault == "unsaved" else 7: observation}
         rig.tick()
     rig.publisher.publish.assert_not_called()
     assert detail in rig.behavior.feedback_message
@@ -553,7 +535,7 @@ def test_map_clock_or_runtime_change_discards_attempts_and_old_observations(rig,
     elif change == "map":
         rig.repo.create_empty("map_b")
         rig.repo.add_landmark("map_b", landmark())
-        rig.bb["active_map_name"] = "map_b"
+        rig.runtime.active_map_name = "map_b"
     else:
         rig.runtime.process = object()
     rig.tick()
@@ -579,12 +561,12 @@ def test_correction_waits_for_motion_to_stop_even_with_delayed_odometry(rig, odo
 
 
 def test_running_command_defers_correction_while_monitoring_continues(rig):
-    rig.bb["command_tree_status"] = py_trees.common.Status.RUNNING
+    rig.behavior.interlock.begin_command()
     for _ in range(8):
         rig.sample()
     rig.publisher.publish.assert_not_called()
     assert rig.behavior._windows[7].sample_count == rig.behavior.config.required_samples
-    rig.bb["command_tree_status"] = py_trees.common.Status.FAILURE
+    rig.behavior.interlock.finish_command()
     rig.trigger()
 
 
@@ -604,14 +586,14 @@ def test_recovery_accumulates_fresh_captures_across_temporary_gaps(rig, interrup
         assert rig.behavior._windows[7].sample_count == index + 1
         if interruption == "tf_delay":
             rig.advance(0.1)
-            rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+            rig.observations.visible_tags = {7: tag(rig.clock[0])}
             rig.buffer.lookup_transform = pending_capture_tf
         elif interruption == "stale":
             rig.advance(1.6)
         else:
             rig.advance(0.1)
-            rig.bb["visible_tags"] = {}
-        rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+            rig.observations.visible_tags = {}
+        rig.observations.pose = localization(rig.clock[0], variance=9999.0)
         rig.tick()
         assert rig.behavior._windows[7].sample_count == index + 1
         rig.publisher.publish.assert_not_called()
@@ -620,12 +602,12 @@ def test_recovery_accumulates_fresh_captures_across_temporary_gaps(rig, interrup
 
 
 def test_qualified_window_never_seeds_without_current_observation_and_tf(rig):
-    rig.bb["command_tree_status"] = py_trees.common.Status.RUNNING
+    rig.behavior.interlock.begin_command()
     for _ in range(5):
         rig.sample()
     assert rig.behavior._windows[7].sample_count == 3
-    rig.bb["command_tree_status"] = py_trees.common.Status.SUCCESS
-    rig.bb["visible_tags"] = {}
+    rig.behavior.interlock.finish_command()
+    rig.observations.visible_tags = {}
     rig.advance(0.1)
     rig.tick()
     rig.publisher.publish.assert_not_called()
@@ -638,9 +620,9 @@ def test_qualified_window_never_seeds_without_current_observation_and_tf(rig):
 def test_retained_captures_expire_during_a_gap(rig):
     rig.sample()
     rig.sample()
-    rig.bb["visible_tags"] = {}
+    rig.observations.visible_tags = {}
     rig.advance(rig.behavior.config.maximum_sample_span_sec + 0.1)
-    rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+    rig.observations.pose = localization(rig.clock[0], variance=9999.0)
     rig.tick()
     assert not rig.behavior._windows
     assert not rig.behavior._window_origins
@@ -652,12 +634,12 @@ def test_retained_captures_expire_during_a_gap(rig):
 def test_contradictory_capture_still_restarts_retained_window(rig):
     rig.sample()
     rig.sample()
-    rig.bb["visible_tags"] = {}
+    rig.observations.visible_tags = {}
     rig.advance(0.1)
     rig.tick()
     rig.advance(0.1)
-    rig.bb["visible_tags"] = {7: tag(rig.clock[0], x=1.0)}
-    rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+    rig.observations.visible_tags = {7: tag(rig.clock[0], x=1.0)}
+    rig.observations.pose = localization(rig.clock[0], variance=9999.0)
     rig.tick()
     assert rig.behavior._windows[7].sample_count == 1
     assert "unstable" in rig.behavior.feedback_message
@@ -685,8 +667,8 @@ def test_frozen_odometry_cannot_establish_stationarity_with_longer_age_limit(rig
     for _ in range(12):
         rig.advance(0.1)
         rig.buffer.latest_stamp_delta = frozen_stamp - rig.clock[0]
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
-        rig.bb["last_pose_estimation"] = localization(rig.clock[0], variance=9999.0)
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
+        rig.observations.pose = localization(rig.clock[0], variance=9999.0)
         rig.tick()
     assert not rig.behavior._stationary
     rig.publisher.publish.assert_not_called()
@@ -698,13 +680,13 @@ def test_confirmation_geometry_runs_once_per_matching_accepted_result(rig):
     rig.behavior._observe_odometry = Mock(wraps=rig.behavior._observe_odometry)
     rig.sample(variance=0.01)
     rig.behavior._candidates.assert_not_called()
-    rig.bb["last_localization_info"] = registration(rig.clock[0])
+    rig.observations.info = registration(rig.clock[0])
     rig.tick()
     rig.behavior._candidates.assert_called_once()
     rig.behavior._observe_odometry.assert_called_once()
     for _ in range(10):
         rig.advance(0.01)
-        rig.bb["visible_tags"] = {7: tag(rig.clock[0])}
+        rig.observations.visible_tags = {7: tag(rig.clock[0])}
         rig.tick()
     rig.behavior._candidates.assert_called_once()
     rig.behavior._observe_odometry.assert_called_once()
