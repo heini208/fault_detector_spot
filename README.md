@@ -23,26 +23,49 @@ For offline browsing, download the companion repository and open `Documentation_
 
 ## 1. Repository Structure (high level)
 
-- `fault_detector_spot/`
-  - `fault_detector_spot/`
-    - `application/behaviour_tree/`
-      - `runner.py` – [command tree and localization architecture](documentation/command_architecture.md)
-      - `behaviours/…` – command input, dispatch, supervision and output
-      - `commands/…` – internal command classes and `CommandID` definitions
-      - `ui_classes/…` – UI and recording control nodes
-- `launch/`
-  - `fault_detector_launch.py` – main launch file for real robot
-  - `nav2_lidar_launch.py` – Nav2 bringup using the lidar configuration
-  - `lidar_rtab_mapping_launch.py` – RTAB‑Map launch (mapping & localization)
-  - `lidar_frame_adapter_launch.py` – standalone lidar frame adapter and mount TF
-- `config/`
-  - `nav2_lidar_params.yaml` – current Nav2 configuration
-  - `mapping.rviz` – RViz config for mapping/navigation
-  - `my_tags.yaml` – AprilTag configuration for `apriltag_ros`
-- `documentation/`
-  - [Command execution and localization](documentation/command_architecture.md)
-  - [Workflow verification](documentation/testing.md)
-  - [Walking profiles and endpoint correction](documentation/walking_profiles.md)
+The outer `fault_detector_spot/` folder is the repository root. The inner folder of the same name is the Python package. Select a directory to browse its source.
+
+- [`fault_detector_spot/`](./) · Repository root
+  - [`config/`](config/) · Node settings
+  - [`documentation/`](documentation/) · Architecture, testing and walking profiles
+  - [`launch/`](launch/) · ROS 2 launch files
+  - [`fault_detector_spot/`](fault_detector_spot/) · Python package
+    - [`application/`](fault_detector_spot/application/) · Inspection control
+      - [`api/`](fault_detector_spot/application/api/) · ROS 2 requests
+      - [`behaviour_tree/`](fault_detector_spot/application/behaviour_tree/) · Command scheduling and status
+      - [`commanding/`](fault_detector_spot/application/commanding/) · Command definitions and lifecycle
+      - [`controllers/`](fault_detector_spot/application/controllers/) · Command dispatch and sensor registry
+      - [`coordinators/`](fault_detector_spot/application/coordinators/) · Setup and acquisition workflows
+      - [`recording/`](fault_detector_spot/application/recording/) · Command recording and playback
+      - [`ros/`](fault_detector_spot/application/ros/) · Conversion between messages and commands
+      - [`setup/`](fault_detector_spot/application/setup/) · Shared setup state
+    - [`inspection/`](fault_detector_spot/inspection/) · Probe points, routines and measurements
+    - [`manipulation/`](fault_detector_spot/manipulation/) · Arm planning and contact detection
+    - [`mapping/`](fault_detector_spot/mapping/) · RTAB-Map and saved maps
+    - [`navigation/`](fault_detector_spot/navigation/) · Base motion and localization
+    - [`sensing/`](fault_detector_spot/sensing/) · AprilTags, LiDAR and sensor status
+    - [`shared/`](fault_detector_spot/shared/) · Geometry and storage utilities
+    - [`ui/`](fault_detector_spot/ui/) · PyQt5 user interface
+  - [`test/`](test/) · Automated tests
+
+The behaviour tree starts in [runner.py](fault_detector_spot/application/behaviour_tree/runner.py).
+[Command recording](fault_detector_spot/application/recording/) saves the steps to replay. [Measurement storage](fault_detector_spot/inspection/measurement/) saves sensor readings and probe poses at each point.
+
+### Launch files and configuration
+
+- [`fault_detector_launch.py`](launch/fault_detector_launch.py) · main launch file for real robot
+- [`nav2_lidar_launch.py`](launch/nav2_lidar_launch.py) · Nav2 bringup using the lidar configuration
+- [`lidar_rtab_mapping_launch.py`](launch/lidar_rtab_mapping_launch.py) · RTAB‑Map launch (mapping & localization)
+- [`lidar_frame_adapter_launch.py`](launch/lidar_frame_adapter_launch.py) · standalone lidar frame adapter and mount TF
+- [`nav2_lidar_params.yaml`](config/nav2_lidar_params.yaml) · current Nav2 configuration
+- [`mapping.rviz`](config/mapping.rviz) · RViz config for mapping/navigation
+- [`my_tags.yaml`](config/my_tags.yaml) · AprilTag configuration for `apriltag_ros`
+
+### Developer documentation
+
+- [Command execution and localization](documentation/command_architecture.md)
+- [Workflow verification](documentation/testing.md)
+- [Walking profiles and endpoint correction](documentation/walking_profiles.md)
 
 ---
 
