@@ -12,8 +12,12 @@ a behaviour‑tree–based control stack for the Boston Dynamics Spot robot, com
 The system was developed as part of a **Master’s project at Hochschule Bonn‑Rhein‑Sieg**,  
 in cooperation with **Fraunhofer IAO**, by **Marcel Stemmeler**.
 
-For the full technical description, refer to the accompanying system design document:  
-[System_Design.md](documentation%2FSystem_Design.md).
+For the current implementation, start with [command execution and localization](documentation/command_architecture.md).
+The [companion documentation repository](https://github.com/heini208/fault_detector_documentation) contains the original master's project,
+[system diagrams](https://github.com/heini208/fault_detector_documentation/tree/main/documentation/02_System_Architecture),
+[hardware tests](https://github.com/heini208/fault_detector_documentation/tree/main/documentation/06_Tests),
+[experimental data](https://github.com/heini208/fault_detector_documentation/tree/main/documentation/07_Experimental_Data) and [video catalogues](https://github.com/heini208/fault_detector_documentation/tree/main/documentation/08_Videos).
+For offline browsing, download the companion repository and open `Documentation_Guide.html` in its root directory.
 
 ---
 
@@ -36,8 +40,9 @@ For the full technical description, refer to the accompanying system design docu
   - `mapping.rviz` – RViz config for mapping/navigation
   - `my_tags.yaml` – AprilTag configuration for `apriltag_ros`
 - `documentation/`
-  - `System_Design.md` – detailed system design & architecture (you pasted the latest version)
-  - Additional docs, figures and example recordings under `images/System_Design/…`
+  - [Command execution and localization](documentation/command_architecture.md)
+  - [Workflow verification](documentation/testing.md)
+  - [Walking profiles and endpoint correction](documentation/walking_profiles.md)
 
 ---
 
@@ -83,6 +88,13 @@ The retained launches also require `spot_moveit_config`, `spot_description`,
 `moveit_ros_perception`, and `micro_ros_agent`. The workspace installer fetches
 the project's matching `spot_moveit_config` and Humble micro-ROS Agent; cloning
 only this repository does not install those dependencies.
+
+For a manual installation, install and check the rotation library used for probe orientation.
+
+```bash
+sudo apt install python3-scipy
+/usr/bin/python3 -c 'from scipy.spatial.transform import Rotation; print(Rotation.identity().as_quat())'
+```
 
 ### 2.3 Vendor dependencies and rosdep
 
@@ -1085,8 +1097,10 @@ confirm starting/stopping mapping leaves the selected setting unchanged. Ordinar
 clear-space arm movements, the one-shot checkbox, and wall/probe bypasses can then
 be checked in an authorized robot test. Environmental avoidance requires a
 configured obstacle source and a separate planning-only validation first.
-See [MoveIt trajectory execution](https://github.com/heini208/fault_detector_documentation/blob/main/documentation/05_Development/MoveIt_Trajectory_Execution.md) for the limits of replanning and
-[LiDAR ray origin](https://github.com/heini208/fault_detector_documentation/blob/main/documentation/05_Development/LiDAR_Ray_Origin.md) for the point cloud diagnostic.
+The [MoveIt planner](fault_detector_spot/manipulation/moveit_arm_planner.py) plans before execution.
+New scans do not automatically reroute a movement in progress. For the scanner frame
+transformation, see the [LiDAR adapter](fault_detector_spot/sensing/lidar_frame_adapter.py).
+
 For the first authorized passive sensor check, the package includes
 [`config/arm_collision.rviz`](config/arm_collision.rviz): an `odom`-fixed view of
 the planning scene, robot collision geometry and corrected lidar, with optional
@@ -1318,7 +1332,7 @@ to validate the corrected saved occupancy grid. Existing databases and their
 stored grids are not rewritten. Sensor coverage, the 5 cm cutoff, and saved-map
 localization across an odometry reset still need hardware validation.
 
-See Section **10.5 Implementation Overview** and **10.6 Map lifecycle and process control** in [`System_Design.md`](System_Design.md) for the full flow.
+For the mapping and localization workflow, see the [sequence diagrams](https://github.com/heini208/fault_detector_documentation/tree/main/documentation/03_Sequence_Diagrams).
 
 The **lidar frame adapter** prepares a corrected sensor-origin cloud shared by
 MoveIt's native updater and application-managed mapping/localization. It
@@ -1454,8 +1468,8 @@ Nav2's `/navigate_to_pose` action, cancellation, and result propagation.
    - Move between waypoints and to tags
    - Record and replay a sequence
 
-For detailed behaviour descriptions and design rationale, always refer back to  
-[System_Design.md](documentation%2FSystem_Design.md), [detailed_command_descriptions.md](documentation%2Fdetailed_command_descriptions.md) and the [`fault_detector_msgs`](https://github.com/heini208/fault_detector_msgs) message definitions.
+For command execution, see the [controller architecture](documentation/command_architecture.md)
+and the [ROS 2 message definitions](https://github.com/heini208/fault_detector_msgs).
 
 ## Arm-motion settings
 
