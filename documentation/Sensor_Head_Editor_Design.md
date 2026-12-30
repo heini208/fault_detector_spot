@@ -585,6 +585,6 @@ Meaningful offline regression checks include:
   [MoveIt planner](../fault_detector_spot/manipulation/moveit_arm_planner.py),
   [scene adapter](../fault_detector_spot/manipulation/moveit_collision_scene.py),
   and [collision policy](../fault_detector_spot/manipulation/moveit_collision_policy.py).
-- [Existing collision implementation plan](MoveIt_Collision_Avoidance_Implementation_Plan.md),
+- [MoveIt trajectory execution](https://github.com/heini208/fault_detector_documentation/blob/main/documentation/05_Development/MoveIt_Trajectory_Execution.md),
   [Spot robot model](../../spot_moveit_config/config/spot.urdf), and
   [MoveIt launch](../../spot_moveit_config/launch/move_group.launch.py).

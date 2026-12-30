@@ -1085,8 +1085,8 @@ confirm starting/stopping mapping leaves the selected setting unchanged. Ordinar
 clear-space arm movements, the one-shot checkbox, and wall/probe bypasses can then
 be checked in an authorized robot test. Environmental avoidance requires a
 configured obstacle source and a separate planning-only validation first.
-The implementation steps and retained sensor findings are in the
-[collision avoidance plan](documentation/MoveIt_Collision_Avoidance_Implementation_Plan.md).
+See [MoveIt trajectory execution](https://github.com/heini208/fault_detector_documentation/blob/main/documentation/05_Development/MoveIt_Trajectory_Execution.md) for the limits of replanning and
+[LiDAR ray origin](https://github.com/heini208/fault_detector_documentation/blob/main/documentation/05_Development/LiDAR_Ray_Origin.md) for the point cloud diagnostic.
 For the first authorized passive sensor check, the package includes
 [`config/arm_collision.rviz`](config/arm_collision.rviz): an `odom`-fixed view of
 the planning scene, robot collision geometry and corrected lidar, with optional
