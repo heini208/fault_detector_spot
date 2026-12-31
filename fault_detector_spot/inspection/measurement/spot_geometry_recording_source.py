@@ -1,9 +1,7 @@
 """Record derived Spot and probe geometry without a synthetic ROS topic."""
 
 import math
-from collections.abc import Callable
 from copy import deepcopy
-from threading import RLock
 from typing import Optional
 
 from fault_detector_spot.inspection.measurement.measurement_models import (
@@ -15,6 +13,11 @@ from fault_detector_spot.inspection.measurement.measurement_repository import (
 from fault_detector_spot.shared.geometry.models import (
     PoseData,
 )
+from fault_detector_spot.inspection.measurement.recording_source import (
+    FirstSampleCallback,
+    RecordingSource,
+    SourceErrorCallback,
+)
 from fault_detector_spot.inspection.model.sensor_models import (
     SENSOR_PARENT_FRAME,
     SensorChannel,
@@ -24,11 +27,7 @@ from fault_detector_spot.inspection.geometry.pose import relative_pose
 from fault_detector_spot.shared.ros.tf_transforms import lookup_pose_data
 
 
-FirstSampleCallback = Callable[[str, int], None]
-SourceErrorCallback = Callable[[str, Exception], None]
-
-
-class SpotGeometryRecordingSource:
+class SpotGeometryRecordingSource(RecordingSource):
     """Sample body, hand, and probe geometry while a recording is active."""
 
     def __init__(
@@ -82,11 +81,8 @@ class SpotGeometryRecordingSource:
         if not math.isfinite(timeout) or timeout <= 0.0:
             raise ValueError("TF lookup timeout must be positive and finite")
 
-        self._node = node
+        super().__init__(node, repository, recording, channel, on_first_sample, on_error)
         self._tf_buffer = tf_buffer
-        self._repository = repository
-        self._recording = recording
-        self._channel = channel
         self._object_pose_execution = deepcopy(object_pose_execution)
         self._execution_frame = frames["execution"]
         self._body_frame = frames["body"]
@@ -94,27 +90,10 @@ class SpotGeometryRecordingSource:
         self._probe_frame = frames["probe"]
         self._sample_period_sec = 1.0 / rate
         self._transform_timeout_sec = timeout
-        self._on_first_sample = on_first_sample
-        self._on_error = on_error
         self._pose_lookup = pose_lookup
         self._callback_group = callback_group
         self._externally_sampled = externally_sampled
         self._timer = None
-        self._active = False
-        self._first_sample_received = False
-        self._last_error_text = None
-        self._lock = RLock()
-
-    @property
-    def channel_id(self) -> str:
-        """Return the stable configured channel ID."""
-        return self._channel.channel_id
-
-    @property
-    def active(self) -> bool:
-        """Return whether the geometry timer is active."""
-        with self._lock:
-            return self._active
 
     def start(self) -> None:
         """Create the recording-only sampling timer."""
@@ -217,16 +196,6 @@ class SpotGeometryRecordingSource:
             source_frame,
             timeout_sec=self._transform_timeout_sec,
         )
-
-    def _notify_error(self, exception: Exception) -> None:
-        error_callback = None
-        with self._lock:
-            error_text = f"{type(exception).__name__}: {exception}"
-            if error_text != self._last_error_text:
-                self._last_error_text = error_text
-                error_callback = self._on_error
-        if error_callback is not None:
-            error_callback(self._channel.channel_id, exception)
 
 
 __all__ = ["SpotGeometryRecordingSource"]

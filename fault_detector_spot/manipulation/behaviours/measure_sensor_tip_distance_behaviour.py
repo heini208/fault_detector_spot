@@ -56,16 +56,6 @@ class MeasureSensorTipDistanceBehaviour(ProbeExecutionBehaviour):
             continuation_safe=self._execution.continuation_safe,
         )
 
-    def _fail_workflow(self, detail: str, *, continuation_safe=False) -> Status:
-        if self._execution is not None and self._execution.active:
-            self._execution.cancel()
-            continuation_safe = False
-        self._started = False
-        status = super()._fail(detail)
-        if self._command is not None:
-            self._command.continuation_safe = continuation_safe
-        return status
-
 
 __all__ = [
     "MeasureSensorTipDistanceBehaviour",

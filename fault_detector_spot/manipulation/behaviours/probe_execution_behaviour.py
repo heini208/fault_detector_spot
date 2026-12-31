@@ -126,6 +126,16 @@ class ProbeExecutionBehaviour(ArmMovementBehaviour):
             logger=self.node.get_logger() if self.node is not None else None,
         )
 
+    def _fail_workflow(self, detail: str, *, continuation_safe=False) -> Status:
+        if self._execution is not None and self._execution.active:
+            self._execution.cancel()
+            continuation_safe = False
+        self._started = False
+        status = super()._fail(detail)
+        if self._command is not None:
+            self._command.continuation_safe = continuation_safe
+        return status
+
     def _apply_execution_result(self, result) -> Status:
         raise NotImplementedError
 

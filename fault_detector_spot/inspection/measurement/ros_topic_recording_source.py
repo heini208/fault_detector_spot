@@ -1,7 +1,5 @@
 """Record an arbitrary configured ROS message stream as JSONL."""
 
-from collections.abc import Callable
-from threading import RLock
 from typing import Any, Optional
 
 from rclpy.qos import qos_profile_sensor_data
@@ -14,14 +12,15 @@ from fault_detector_spot.inspection.measurement.measurement_models import (
 from fault_detector_spot.inspection.measurement.measurement_repository import (
     MeasurementRepository,
 )
+from fault_detector_spot.inspection.measurement.recording_source import (
+    FirstSampleCallback,
+    RecordingSource,
+    SourceErrorCallback,
+)
 from fault_detector_spot.inspection.model.sensor_models import (
     SensorChannel,
     SensorChannelSource,
 )
-
-
-FirstSampleCallback = Callable[[str, int], None]
-SourceErrorCallback = Callable[[str, Exception], None]
 
 
 def message_source_time_ns(message: Any) -> Optional[int]:
@@ -45,7 +44,7 @@ def message_source_time_ns(message: Any) -> Optional[int]:
     return second * 1_000_000_000 + nanosecond
 
 
-class RosTopicRecordingSource:
+class RosTopicRecordingSource(RecordingSource):
     """Own one temporary ROS subscription for an open measurement."""
 
     def __init__(
@@ -71,12 +70,7 @@ class RosTopicRecordingSource:
         recording.validate()
         if channel not in recording.configured_channels:
             raise ValueError("Channel is not part of the recording snapshot")
-        self._node = node
-        self._repository = repository
-        self._recording = recording
-        self._channel = channel
-        self._on_first_sample = on_first_sample
-        self._on_error = on_error
+        super().__init__(node, repository, recording, channel, on_first_sample, on_error)
         self._qos_profile = qos_profile
         self._message_type_resolver = message_type_resolver
         self._message_converter = message_converter
@@ -85,21 +79,6 @@ class RosTopicRecordingSource:
         self._require_current_sample = require_current_sample
         self._capture_start_ns = None
         self._subscription = None
-        self._active = False
-        self._first_sample_received = False
-        self._last_error_text = None
-        self._lock = RLock()
-
-    @property
-    def channel_id(self) -> str:
-        """Return the stable configured channel ID."""
-        return self._channel.channel_id
-
-    @property
-    def active(self) -> bool:
-        """Return whether the source currently accepts messages."""
-        with self._lock:
-            return self._active
 
     def start(self) -> None:
         """Resolve the type and create the temporary subscription."""
@@ -189,16 +168,6 @@ class RosTopicRecordingSource:
             return
         if first_sample_callback is not None:
             first_sample_callback(self._channel.channel_id, receive_time_ns)
-
-    def _notify_error(self, exception: Exception) -> None:
-        error_callback = None
-        with self._lock:
-            error_text = f"{type(exception).__name__}: {exception}"
-            if error_text != self._last_error_text:
-                self._last_error_text = error_text
-                error_callback = self._on_error
-        if error_callback is not None:
-            error_callback(self._channel.channel_id, exception)
 
 
 __all__ = [

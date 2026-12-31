@@ -6,6 +6,9 @@ from fault_detector_spot.application.behaviour_tree.commands.execution_command i
     ExecutionCommand,
 )
 from fault_detector_spot.manipulation.commands.manipulator_to_tag_command import ManipulatorToTagCommand
+from fault_detector_spot.manipulation.commands.probe_validation import (
+    validate_expected_distance,
+)
 
 
 class MoveCloseToSurfaceCommand(ExecutionCommand):
@@ -36,10 +39,7 @@ class MoveCloseToSurfaceCommand(ExecutionCommand):
             raise ValueError(
                 "Surface tolerance must be non-negative"
             )
-        expected = None if expected_distance_m is None else float(expected_distance_m)
-        if expected is not None and (not math.isfinite(expected) or expected <= 0.0):
-            raise ValueError("Expected sensor tip distance must be positive")
-        self.expected_distance_m = expected
+        self.expected_distance_m = validate_expected_distance(expected_distance_m)
         self.target_surface_distance_m = target
         self.surface_tolerance_m = tolerance
         if return_target is not None and not isinstance(return_target, ManipulatorToTagCommand):

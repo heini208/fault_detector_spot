@@ -3,6 +3,9 @@
 from fault_detector_spot.application.behaviour_tree.commands.execution_command import (
     ExecutionCommand,
 )
+from fault_detector_spot.manipulation.commands.probe_validation import (
+    require_motion_sensor_id,
+)
 
 
 class OrientToTagCommand(ExecutionCommand):
@@ -20,11 +23,7 @@ class OrientToTagCommand(ExecutionCommand):
         normalized_tag_id = int(tag_id)
         if normalized_tag_id < 0:
             raise ValueError("Orient-to-tag command requires a valid tag ID")
-        sensor_id = str(motion_sensor_id).strip()
-        if not sensor_id:
-            raise ValueError(
-                "Orient-to-tag command requires active sensor geometry"
-            )
+        sensor_id = require_motion_sensor_id(motion_sensor_id, "Orient-to-tag command")
         self.tag_id = normalized_tag_id
         self.motion_sensor_id = sensor_id
 

@@ -2,14 +2,13 @@
 
 from dataclasses import dataclass
 from types import MappingProxyType
-from threading import RLock
 from typing import Mapping
 import math
 import time
 
 from sensor_msgs.msg import JointState
 
-from fault_detector_spot.shared.runtime_source import RuntimeSource
+from fault_detector_spot.shared.runtime_source import TimedStateSource
 
 
 ARM_JOINT_STATE_TOPIC = "joint_states"
@@ -41,7 +40,7 @@ class ArmJointStateSample:
     joints: Mapping[str, ArmJointSample]
 
 
-class ArmJointStateSource(RuntimeSource):
+class ArmJointStateSource(TimedStateSource):
     """Cache fresh six-axis arm joint telemetry from the Spot driver."""
 
     def __init__(
@@ -58,23 +57,14 @@ class ArmJointStateSource(RuntimeSource):
         if not callable(monotonic_clock):
             raise TypeError("Monotonic clock must be callable")
 
-        self.node = node
-        self.stale_after_sec = stale_after_sec
-        self._monotonic_clock = monotonic_clock
-        self._lock = RLock()
+        super().__init__(node, stale_after_sec, monotonic_clock)
         self._sample = None
-        self._last_received_at = None
         self._subscription = node.create_subscription(
             JointState,
             ARM_JOINT_STATE_TOPIC,
             self._receive_state,
             10,
         )
-
-    @property
-    def last_received_at(self):
-        with self._lock:
-            return self._last_received_at
 
     def sample(self, now: float = None) -> ArmJointStateSample | None:
         """Return the latest complete fresh arm sample."""
@@ -86,12 +76,6 @@ class ArmJointStateSource(RuntimeSource):
         if not self._is_fresh(sample.received_at, current):
             return None
         return sample
-
-    def is_stale(self, now: float = None) -> bool:
-        current = self._monotonic_clock() if now is None else float(now)
-        with self._lock:
-            received_at = self._last_received_at
-        return not self._is_fresh(received_at, current)
 
     def _receive_state(self, message) -> None:
         received_at = self._monotonic_clock()
@@ -148,11 +132,6 @@ class ArmJointStateSource(RuntimeSource):
     @staticmethod
     def _canonical_joint_name(name: str) -> str:
         return str(name).rsplit("/", 1)[-1]
-
-    def _is_fresh(self, received_at, current: float) -> bool:
-        if received_at is None:
-            return False
-        return current - received_at <= self.stale_after_sec
 
     def destroy(self) -> None:
         subscription = self._subscription

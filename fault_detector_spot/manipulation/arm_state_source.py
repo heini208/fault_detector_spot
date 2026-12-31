@@ -3,14 +3,13 @@
 from dataclasses import dataclass
 from enum import Enum
 import logging
-from threading import RLock
 import math
 import time
 
 from bosdyn_api_msgs.msg import ManipulatorState, ManipulatorStateStowState
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 
-from fault_detector_spot.shared.runtime_source import RuntimeSource
+from fault_detector_spot.shared.runtime_source import TimedStateSource
 
 
 MANIPULATOR_STATE_TOPIC = "manipulation_state"
@@ -70,7 +69,7 @@ class HandForceSample:
         )
 
 
-class ArmStateSource(RuntimeSource):
+class ArmStateSource(TimedStateSource):
     """Cache fresh manipulator state published by the Spot driver."""
 
     def __init__(
@@ -87,16 +86,12 @@ class ArmStateSource(RuntimeSource):
         if not callable(monotonic_clock):
             raise TypeError("Monotonic clock must be callable")
 
-        self.node = node
-        self.stale_after_sec = stale_after_sec
-        self._monotonic_clock = monotonic_clock
-        self._lock = RLock()
+        super().__init__(node, stale_after_sec, monotonic_clock)
         self._callback_group = MutuallyExclusiveCallbackGroup()
         self._stow_state = ArmStowState.UNKNOWN
         self._gripper_open_percentage = None
         self._hand_velocity_sample = None
         self._hand_force_sample = None
-        self._last_received_at = None
         self._force_listeners = set()
         self._subscription = node.create_subscription(
             ManipulatorState,
@@ -105,11 +100,6 @@ class ArmStateSource(RuntimeSource):
             10,
             callback_group=self._callback_group,
         )
-
-    @property
-    def last_received_at(self):
-        with self._lock:
-            return self._last_received_at
 
     def stow_state(self, now: float = None):
         """Return fresh physical stow state, or None when unavailable/stale."""
@@ -156,12 +146,6 @@ class ArmStateSource(RuntimeSource):
         if not self._is_fresh(received_at, current):
             return None
         return sample
-
-    def is_stale(self, now: float = None) -> bool:
-        current = self._monotonic_clock() if now is None else float(now)
-        with self._lock:
-            received_at = self._last_received_at
-        return not self._is_fresh(received_at, current)
 
     def add_force_listener(self, listener) -> None:
         """Observe each force update (including missing force) outside the lock.
@@ -276,11 +260,6 @@ class ArmStateSource(RuntimeSource):
             y_n=values[1],
             z_n=values[2],
         )
-
-    def _is_fresh(self, received_at, current: float) -> bool:
-        if received_at is None:
-            return False
-        return current - received_at <= self.stale_after_sec
 
     def destroy(self) -> None:
         with self._lock:
